@@ -1,11 +1,14 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowDownLeft, ArrowUpRight, Store, Truck, Users, CalendarHeart } from 'lucide-react'
+import { ArrowDownLeft, ArrowUpRight, Store, Truck, Users, CalendarHeart, Bell } from 'lucide-react'
 import Cabecera from '../componentes/Cabecera'
 import NuevoMovimiento from '../componentes/NuevoMovimiento'
 import PorRecibir from '../componentes/PorRecibir'
 import AvisosProveedores from '../componentes/AvisosProveedores'
 import AvisosNomina from '../componentes/AvisosNomina'
+import ResumenNegocio from '../componentes/ResumenNegocio'
+import ActivarNotificaciones from '../componentes/ActivarNotificaciones'
+import { FilaAviso } from './Avisos'
 import { useDatos } from '../servicios/api'
 import { pesos, pesosCorto, hoy } from '../utils/formato'
 
@@ -19,15 +22,27 @@ export default function Inicio({ usuario }) {
   const h = hoy()
   const mes = useDatos(esAdmin ? `/finanzas/resumen?desde=${h.slice(0, 8)}01&hasta=${h}` : null)
   const dia = useDatos(esAdmin ? `/finanzas/resumen?desde=${h}&hasta=${h}` : null)
+  const inicio = useDatos('/inicio')
+  const avisos = useDatos('/avisos')
   const [nuevo, setNuevo] = useState(null)
-  const recargar = () => { mes.recargar(); dia.recargar() }
+  const recargar = () => { mes.recargar(); dia.recargar(); inicio.recargar() }
+  // Las cajas por recibir ya salen en su propia tarjeta (PorRecibir).
+  const atencion = (avisos.datos || []).filter(a => !a.id.startsWith('caja-recibir-'))
+  const nAvisos = (avisos.datos || []).length
 
   const m = mes.datos
   const d = dia.datos
 
   return (
     <>
-      <Cabecera titulo={`${saludo()}, ${usuario.nombre.split(' ')[0]}`} />
+      <Cabecera titulo={`${saludo()}, ${usuario.nombre.split(' ')[0]}`}>
+        <Link to="/avisos" className="icono con-insignia" aria-label={`Avisos (${nAvisos})`}>
+          <Bell size={22} />
+          {nAvisos > 0 && <b className="insignia-nav">{nAvisos}</b>}
+        </Link>
+      </Cabecera>
+
+      <ActivarNotificaciones invitacion texto="Cierres de caja, pagos que vencen y un resumen cada mañana, aunque la app esté cerrada." />
 
       {esAdmin && (
         <>
@@ -43,10 +58,22 @@ export default function Inicio({ usuario }) {
 
           <PorRecibir compacto />
 
+          {atencion.length > 0 && (
+            <section className="tarjeta lista-avisos">
+              <div className="fila-titulo">
+                <h3>Pendiente</h3>
+                {atencion.length > 3 && <Link to="/avisos" className="tenue">Ver los {atencion.length}</Link>}
+              </div>
+              {atencion.slice(0, 3).map(a => <FilaAviso key={a.id} a={a} />)}
+            </section>
+          )}
+
           <div className="acciones-rapidas">
             <button className="accion ingreso" onClick={() => setNuevo('ingreso')}><ArrowDownLeft /> Ingreso</button>
             <button className="accion egreso" onClick={() => setNuevo('egreso')}><ArrowUpRight /> Gasto</button>
           </div>
+
+          {inicio.datos?.negocios.map(n => <ResumenNegocio key={n.id} n={n} hoy={inicio.datos.hoy} lunes={inicio.datos.lunes} />)}
 
           <section className="tarjeta periodo">
             <div><small>Hoy entró</small><strong className="positivo">{d ? pesosCorto(d.periodo.ingresos) : '—'}</strong></div>
@@ -70,7 +97,7 @@ export default function Inicio({ usuario }) {
       )}
 
       {esAdmin && <AvisosNomina />}
-      {esAdmin && <AvisosProveedores />}
+      {esAdmin && <AvisosProveedores soloDeudas />}
 
       <section className="atajos">
         <Link to="/caja"><Store /> Caja del día</Link>

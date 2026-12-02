@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
-import { Truck, UtensilsCrossed, CalendarHeart, LogOut, ChevronRight, UserCog, Users, BellRing } from 'lucide-react'
+import { Truck, UtensilsCrossed, CalendarHeart, LogOut, ChevronRight, UserCog, Users, BellRing, Bell } from 'lucide-react'
+import { desactivar } from '../servicios/notificaciones'
 import Cabecera from '../componentes/Cabecera'
 import { sesion } from '../servicios/api'
 
@@ -11,6 +12,7 @@ export default function Mas({ usuario }) {
     !esAdmin && { a: '/personal', icono: Users, titulo: 'Personal', sub: 'Turnos de la semana y pagos por turno' },
     { a: '/reservas', icono: CalendarHeart, titulo: 'Eventos y reservas', sub: 'Eventos, cover y reservas de mesas' },
     esAdmin && { a: '/barra', icono: BellRing, titulo: 'Pedidos', sub: 'Pedidos por QR, barra y cocina, llamados de mesas' },
+    { a: '/avisos', icono: Bell, titulo: 'Avisos y notificaciones', sub: 'Lo pendiente y las notificaciones de este celular' },
     esAdmin && { a: '/usuarios', icono: UserCog, titulo: 'Usuarios', sub: 'Accesos de Sebastián y Laura' },
   ].filter(Boolean)
   return (
@@ -24,7 +26,11 @@ export default function Mas({ usuario }) {
             <ChevronRight size={18} className="tenue" />
           </Link>
         ))}
-        <button className="opcion peligro" onClick={() => sesion.cerrar()}>
+        <button className="opcion peligro" onClick={async () => {
+          // Este celular deja de recibir los avisos de esta persona.
+          await Promise.race([desactivar(), new Promise(r => setTimeout(r, 2500))])
+          sesion.cerrar()
+        }}>
           <LogOut size={22} />
           <div><strong>Cerrar sesión</strong><small>{usuario.nombre}</small></div>
         </button>

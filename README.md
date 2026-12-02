@@ -18,7 +18,9 @@ El plan completo y las fases están en [PLAN.md](PLAN.md).
 | Proveedores, inventario, conteos, pedidos sugeridos por WhatsApp y deudas con proveedores | ✅ |
 | Personal: cronograma semanal/mensual arrastrando turnos, horarios fijos y pagos por turno, semana, quincena o mes | ✅ |
 | Menú QR por mesa con pedidos a la barra, llamados al mesero, eventos con cover y reservas con anticipo y consumo mínimo | ✅ |
-| Inicio con indicadores, notificaciones y pizzería | Fase 6 |
+| Inicio con ventas de hoy y de la semana por negocio, gráfica de 14 días y platos que más salen | ✅ |
+| Centro de avisos y notificaciones al celular (Web Push) | ✅ |
+| Pizzería | Cuando el dueño la apruebe |
 
 El esquema de la base de datos ya incluye todos los módulos (`backend/migrations/001_esquema_inicial.sql`).
 

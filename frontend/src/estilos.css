@@ -680,3 +680,65 @@ textarea.campo { resize: vertical; }
 }
 .carrito-linea { padding: 10px 0; border-bottom: 1px solid var(--borde); }
 .carrito-linea .campo { margin: 8px 0 0; padding: 8px 12px; font-size: 14px; }
+
+/* ---------- fase 6: inicio con indicadores y avisos ---------- */
+.cabecera .icono.con-insignia { position: relative; color: var(--texto); }
+.cabecera .icono.con-insignia .insignia-nav { top: -2px; left: auto; right: -4px; }
+
+.invitacion-notif { display: flex; align-items: center; gap: 10px; background: var(--amarillo-suave); border-color: var(--amarillo); }
+.invitacion-notif > svg { color: var(--amarillo-texto); flex-shrink: 0; }
+.invitacion-notif strong { display: block; }
+.invitacion-notif small { display: block; color: var(--amarillo-texto); font-size: 12px; }
+
+.lista-avisos { padding-top: 10px; padding-bottom: 6px; }
+.aviso-fila { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--borde); }
+.lista-avisos > .aviso-fila:first-child, .fila-titulo + .aviso-fila { border-top: 0; }
+.aviso-fila strong { display: block; font-size: 14px; }
+.aviso-fila small { display: block; color: var(--tenue); font-size: 12px; }
+.aviso-fila > svg:first-child { flex-shrink: 0; }
+.aviso-fila.nivel-rojo > svg:first-child { color: var(--negativo); }
+.aviso-fila.nivel-amarillo > svg:first-child { color: #c08a00; }
+.aviso-fila.nivel-info > svg:first-child { color: var(--primario-oscuro); }
+.todo-al-dia { display: flex; flex-direction: column; gap: 2px; text-align: center; padding: 22px; }
+
+.resumen-negocio { border-top: 4px solid var(--marca, var(--primario)); }
+.resumen-cabeza { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.resumen-cabeza h3 { font-size: 17px; }
+.resumen-cabeza .etiqueta { white-space: nowrap; }
+.resumen-hoy { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; }
+.resumen-hoy small, .resumen-semana small, .resumen-platos > small { display: block; color: var(--tenue); font-size: 12px; }
+.cifra-media { display: block; font-size: 26px; letter-spacing: -0.03em; }
+.resumen-sub { display: flex; flex-wrap: wrap; gap: 6px; font-size: 12px; }
+.resumen-hoy .derecha { text-align: right; display: flex; flex-direction: column; font-size: 12px; }
+.resumen-hoy .derecha strong { font-size: 17px; }
+.variacion { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; font-weight: 600; padding: 2px 7px; border-radius: 999px; }
+.variacion.sube { color: var(--positivo); background: color-mix(in srgb, var(--positivo) 12%, white); }
+.variacion.baja { color: var(--negativo); background: color-mix(in srgb, var(--negativo) 10%, white); }
+.resumen-noche { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 10px; padding: 8px 10px; border-radius: 10px; background: var(--amarillo-suave); color: var(--amarillo-texto); font-size: 13px; }
+.resumen-noche span, .resumen-noche a { display: inline-flex; align-items: center; gap: 5px; }
+.resumen-semana { display: grid; grid-template-columns: 1fr 1fr auto; align-items: end; gap: 8px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--borde); }
+.resumen-semana strong { font-size: 17px; }
+.tenue-fuerte { color: var(--tenue); }
+
+.grafica-dias { margin-top: 10px; }
+.grafica-dato { display: flex; justify-content: space-between; font-size: 12px; color: var(--tenue); margin-bottom: 4px; }
+.grafica-dato strong { color: var(--texto); font-size: 13px; }
+.barras { display: grid; grid-template-columns: repeat(14, 1fr); gap: 2px; height: 96px; align-items: stretch; border-bottom: 1px solid var(--borde); }
+.columna-dia { background: none; border: 0; padding: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; position: relative; min-width: 0; }
+.barra-relleno { display: block; border-radius: 4px 4px 0 0; background: color-mix(in srgb, var(--primario) 55%, white); transition: background .15s; margin: 0 1px; }
+.columna-dia.esta-semana .barra-relleno { background: var(--primario-oscuro); }
+.columna-dia.elegida .barra-relleno { background: var(--primario-texto); }
+.columna-dia small { position: absolute; bottom: -18px; left: 0; right: 0; text-align: center; font-size: 10px; color: var(--tenue); }
+.columna-dia.elegida small { color: var(--texto); font-weight: 700; }
+.grafica-leyenda { display: flex; gap: 14px; justify-content: flex-end; margin-top: 22px; font-size: 11px; color: var(--tenue); }
+.grafica-leyenda span { display: inline-flex; align-items: center; gap: 5px; }
+.muestra { width: 10px; height: 10px; border-radius: 3px; background: color-mix(in srgb, var(--primario) 55%, white); display: inline-block; }
+.muestra.esta-semana { background: var(--primario-oscuro); }
+
+.resumen-cierre { font-size: 13px; margin: 12px 0 0; }
+.resumen-platos { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--borde); }
+.plato-top { display: flex; align-items: center; gap: 8px; padding: 4px 0; font-size: 14px; }
+.plato-top .puesto { width: 20px; height: 20px; border-radius: 6px; background: var(--superficie-2); display: grid; place-items: center; font-size: 11px; color: var(--tenue); }
+.plato-top .flecha { width: 14px; text-align: center; font-size: 10px; color: var(--tenue); }
+.plato-top .flecha.sube { color: var(--positivo); }
+.plato-top .flecha.baja { color: var(--negativo); }

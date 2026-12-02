@@ -6,6 +6,8 @@ const express = require('express');
 const crypto = require('crypto');
 const { pool, transaccion } = require('../db');
 
+const { avisar } = require('../helpers/notificaciones');
+
 const r = express.Router();
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -120,6 +122,11 @@ r.post('/mesa/:token/pedido', async (req, res) => {
         [cuenta.id, l.plato.id, l.plato.nombre, l.plato.precio, l.cantidad,
          typeof l.notas === 'string' && l.notas.trim() ? l.notas.trim().slice(0, 200) : null, uuidLinea(base, i)]);
     }
+    avisar({ negocio: mesa.negocio_id }, {
+      titulo: `Mesa ${mesa.nombre} pidió por QR`,
+      cuerpo: validas.map(l => `${l.cantidad}× ${l.plato.nombre}`).join(', ') + '. Confírmalo en Pedidos.',
+      url: '/barra', etiqueta: `qr-${mesa.id}`, urgente: true, ttl: 1800,
+    });
     res.status(201).json({ ok: true, lineas: validas.length, omitidas: lineas.length - validas.length });
   });
 });
@@ -132,7 +139,13 @@ r.post('/mesa/:token/llamar', async (req, res) => {
   if (!permitido('l:' + req.params.token, 6, 10 * 60000)) return res.status(429).json({ error: 'Ya avisamos, ya vamos 🙏' });
   const { rows: [ya] } = await pool.query(
     `SELECT id FROM llamados WHERE mesa_id = $1 AND motivo = $2 AND atendido_en IS NULL`, [mesa.id, motivo]);
-  if (!ya) await pool.query('INSERT INTO llamados (negocio_id, mesa_id, motivo) VALUES ($1, $2, $3)', [mesa.negocio_id, mesa.id, motivo]);
+  if (!ya) {
+    await pool.query('INSERT INTO llamados (negocio_id, mesa_id, motivo) VALUES ($1, $2, $3)', [mesa.negocio_id, mesa.id, motivo]);
+    avisar({ negocio: mesa.negocio_id }, {
+      titulo: motivo === 'cuenta' ? `Mesa ${mesa.nombre} pide la cuenta` : `Mesa ${mesa.nombre} llama al mesero`,
+      cuerpo: mesa.zona ? `Zona ${mesa.zona}` : '', url: '/barra', etiqueta: `llamado-${mesa.id}`, urgente: true, ttl: 900,
+    });
+  }
   res.json({ ok: true });
 });
 

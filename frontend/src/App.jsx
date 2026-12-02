@@ -19,6 +19,8 @@ import Barra from './pantallas/Barra'
 import Reservas from './pantallas/Reservas'
 import CodigosQR from './pantallas/CodigosQR'
 import MenuPublico from './pantallas/MenuPublico'
+import Avisos from './pantallas/Avisos'
+import { refrescar as refrescarNotificaciones } from './servicios/notificaciones'
 import { useSondeo } from './servicios/barra'
 import { lunesDe } from './servicios/personal'
 import { hoy, sumarDias } from './utils/formato'
@@ -28,7 +30,7 @@ function esenciales(usuario) {
   const base = ['/negocios', '/cuentas', '/categorias']
   const l = lunesDe(hoy())
   const semana = n => `/turnos?negocio_id=${n}&desde=${l}&hasta=${sumarDias(l, 6)}`
-  if (usuario.rol === 'admin') return [...base, '/caja/turnos?estado=cerrado', '/pedidos/por-pagar', '/nomina']
+  if (usuario.rol === 'admin') return [...base, '/caja/turnos?estado=cerrado', '/pedidos/por-pagar', '/nomina', '/inicio', '/avisos']
   const n = usuario.negocio_id
   return [...base, ...rutasEsenciales(n), `/proveedores?negocio_id=${n}`, `/insumos?negocio_id=${n}`, `/pedidos?negocio_id=${n}`,
     `/empleados?negocio_id=${n}`, semana(n), `/nomina?negocio_id=${n}`]
@@ -54,6 +56,7 @@ export default function App() {
     if (!usuario || publico) return
     precargar(esenciales(usuario))
     sincronizar()
+    refrescarNotificaciones()
   }, [usuario])
 
   // La carta QR de una mesa es pública: no pide iniciar sesión.
@@ -79,6 +82,7 @@ export default function App() {
           <Route path="/inventario/conteo" element={<Conteo />} />
           <Route path="/reservas" element={<Reservas />} />
           <Route path="/barra" element={<Barra />} />
+          <Route path="/avisos" element={<Avisos />} />
           {esAdmin && <Route path="/menu/qr" element={<CodigosQR />} />}
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

@@ -125,6 +125,17 @@ Todo, menos la recepción de Yoni y la configuración del menú, funciona sin se
 6. **Reservas**: cliente, teléfono, personas, hora, mesa (ofrece el consumo mínimo de su zona) y anticipo. El anticipo entra a Finanzas en la cuenta elegida (categoría Reservas / anticipos) y confirma la reserva. La confirmación se puede mandar por WhatsApp.
 7. Cuando la reserva **llega**, se abre la cuenta de su mesa con el mínimo y el anticipo. "Cobrar el mínimo" agrega la diferencia si no lo alcanzaron, y al cobrar se descuenta el anticipo.
 
+## Cómo funcionan el Inicio y los avisos (fase 6)
+
+1. **Inicio** (Yoni): por cada negocio, lo vendido hoy contra el mismo día de la semana pasada, el estado de la caja (abierta, por recibir, recibida, sin abrir o abierta desde ayer), la plata en mesas, el evento y las reservas de la noche, la semana contra la semana pasada al mismo día, una gráfica de los últimos 14 días (tocar una barra muestra ese día), el último cierre (cuadró, sobró o faltó) y lo que más se vende esta semana con su flecha contra la semana pasada.
+2. El día de negocio termina a las 6 a. m.: una noche de discoteca que pasa de medianoche cuenta para el día en que abrió.
+3. **Avisos** (campana arriba en Inicio, y en Más): lo que necesita atención ahora, en rojo lo urgente. Incluye cajas abiertas hace más de 16 horas, cajas por recibir con su diferencia, mesas llamando, pedidos por QR sin confirmar, reservas de hoy, pagos de personal vencidos o de hoy, pagos a proveedores vencidos o de hoy y a quién toca pedirle.
+4. **Notificaciones al celular**, aunque la app esté cerrada. Se activan en Avisos o desde la invitación amarilla. En iPhone la app tiene que estar instalada en la pantalla de inicio (iOS 16.4 o más).
+   - El encargado recibe: pedido por QR, mesa que llama o pide la cuenta, reservas del día a las 4 p. m. y caja olvidada.
+   - Yoni recibe: cada cierre de caja con lo que entrega y si cuadró, caja olvidada y un resumen a las 8 a. m. con lo pendiente.
+   - Al cerrar sesión, ese celular deja de recibirlas.
+5. Las llaves de las notificaciones se crean solas la primera vez y quedan en la base. No hay que configurar nada en Railway.
+
 ## Fases
 
 1. **Base + Finanzas**: estructura, login, esquema completo y finanzas rápidas. ✅
@@ -132,7 +143,8 @@ Todo, menos la recepción de Yoni y la configuración del menú, funciona sin se
 3. **Proveedores, inventario y sugerencias**. ✅
 4. **Empleados, cronograma y nómina**. ✅
 5. **Menú QR público, barra y reservas de la discoteca**. ✅
-6. **Inicio con indicadores, notificaciones y pizzería**.
+6. **Inicio con indicadores y notificaciones**. ✅
+7. **Pizzería**: espera la aprobación del dueño. Funcionará igual que los otros negocios: encargada, caja con base y devuelta, menú QR por mesa.
 
 ## Respuestas de Yoni (2 dic 2026)
 

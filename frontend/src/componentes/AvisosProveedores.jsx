@@ -4,7 +4,7 @@ import { useDatos } from '../servicios/api'
 import { pesos, pesosCorto, fechaCorta } from '../utils/formato'
 
 // En Inicio: lo que se les debe a los proveedores y a quién toca pedirle.
-export default function AvisosProveedores() {
+export default function AvisosProveedores({ soloDeudas = false }) {
   const { datos: porPagar } = useDatos('/pedidos/por-pagar')
   const { datos: negocios } = useDatos('/negocios')
   const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bogota' })
@@ -32,7 +32,7 @@ export default function AvisosProveedores() {
           {porPagar.length > 4 && <small className="tenue">y {porPagar.length - 4} más</small>}
         </section>
       )}
-      {(negocios || []).map(n => <TocaPedir key={n.id} negocio={n} />)}
+      {!soloDeudas && (negocios || []).map(n => <TocaPedir key={n.id} negocio={n} />)}
     </>
   )
 }

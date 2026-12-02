@@ -9,6 +9,7 @@ import { pesos, pesosCorto, aNumero, conPuntos, hace, fechaHora } from '../utils
 import GastoCaja from '../componentes/GastoCaja'
 import CerrarCaja from '../componentes/CerrarCaja'
 import PorRecibir from '../componentes/PorRecibir'
+import ActivarNotificaciones from '../componentes/ActivarNotificaciones'
 
 export default function Caja({ usuario }) {
   const esAdmin = usuario.rol === 'admin'
@@ -79,6 +80,8 @@ export default function Caja({ usuario }) {
           <PorRecibir />
         </>
       )}
+
+      {!esAdmin && <ActivarNotificaciones invitacion texto={negocio?.pedidos_qr ? 'Te avisamos cuando una mesa pida por QR o llame al mesero, aunque el celular esté bloqueado.' : 'Te avisamos de las reservas del día y si la caja quedó abierta.'} />}
 
       {caja.desdeCache && caja.en && <p className="aviso">Sin señal: datos de {hace(caja.en)}. Lo que registres se envía al volver.</p>}
       {caja.cargando && <p className="tenue">Cargando…</p>}

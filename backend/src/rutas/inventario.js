@@ -59,8 +59,8 @@ function limpiarProveedor(b) {
   return p;
 }
 
-r.get('/proveedores', h(async (req, res) => {
-  const negocioId = negocioPermitido(req);
+// Proveedores de un negocio con su deuda, último pedido y si toca pedirles.
+async function proveedoresDe(pool, negocioId) {
   const [{ rows: provs }, insumos, { rows: deudas }, { rows: ultimos }] = await Promise.all([
     pool.query('SELECT * FROM proveedores WHERE negocio_id = $1 AND activo ORDER BY nombre', [negocioId]),
     analizarInsumos(pool, negocioId),
@@ -73,7 +73,7 @@ r.get('/proveedores', h(async (req, res) => {
        ORDER BY proveedor_id, fecha_pedido DESC`, [negocioId]),
   ]);
   const hoy = new Date(hoyColombia() + 'T12:00:00Z').getTime();
-  res.json(provs.map(p => {
+  return provs.map(p => {
     const ultimo = ultimos.find(u => u.proveedor_id === p.id) || null;
     const deuda = deudas.find(d => d.proveedor_id === p.id) || null;
     const suyos = insumos.filter(i => i.proveedor_id === p.id);
@@ -100,7 +100,11 @@ r.get('/proveedores', h(async (req, res) => {
       toca_pedir: (ultimo?.estado !== 'pedido') && ((diasParaPedir !== null && diasParaPedir <= 0) || seAcaban.length > 0),
       deuda: deuda ? { total: deuda.deuda, proxima_fecha: deuda.proxima_fecha, pedidos: deuda.pedidos } : null,
     };
-  }));
+  });
+}
+
+r.get('/proveedores', h(async (req, res) => {
+  res.json(await proveedoresDe(pool, negocioPermitido(req)));
 }));
 
 r.post('/proveedores', h(async (req, res) => {
@@ -405,3 +409,4 @@ r.post('/pedidos/:id/cancelar', h(async (req, res) => {
 }));
 
 module.exports = r;
+module.exports.proveedoresDe = proveedoresDe;

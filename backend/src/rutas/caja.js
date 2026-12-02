@@ -7,6 +7,7 @@
 const express = require('express');
 const { pool, transaccion } = require('../db');
 const { autenticar, requiereRol, puedeVerNegocio } = require('../middleware/auth');
+const { avisar } = require('../helpers/notificaciones');
 
 const r = express.Router();
 r.use(autenticar);
@@ -392,6 +393,15 @@ r.post('/cerrar', h(async (req, res) => {
       [turno.id, req.usuario.id, contado, resumen.efectivo_esperado, Math.min(base, contado), entregado,
        req.body.notas?.trim()?.slice(0, 500) || null]
     );
+    const diferencia = Math.round(contado - resumen.efectivo_esperado);
+    const { rows: [neg] } = await db.query('SELECT nombre FROM negocios WHERE id = $1', [negocioId]);
+    const plata = n => '$' + Math.round(n).toLocaleString('es-CO');
+    avisar({ admins: true }, {
+      titulo: `${neg.nombre} cerró caja`,
+      cuerpo: `Vendió ${plata(resumen.ventas_total)} · te entrega ${plata(entregado)} en efectivo` +
+        (diferencia < 0 ? ` · faltaron ${plata(-diferencia)}` : diferencia > 0 ? ` · sobraron ${plata(diferencia)}` : ' · cuadró'),
+      url: '/caja', etiqueta: `cierre-${turno.id}`,
+    });
     res.json({ ok: true, id: turno.id, diferencia: contado - resumen.efectivo_esperado, entregado });
   });
 }));
@@ -490,3 +500,4 @@ r.post('/turnos/:id/recibir', requiereRol('admin'), h(async (req, res) => {
 }));
 
 module.exports = r;
+module.exports.resumenTurno = resumenTurno;

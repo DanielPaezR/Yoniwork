@@ -485,3 +485,4 @@ r.post('/nomina/pagos/:id/anular', requiereRol('admin'), h(async (req, res) => {
 }));
 
 module.exports = r;
+module.exports.calcularNomina = calcularNomina;

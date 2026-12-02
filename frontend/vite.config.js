@@ -14,6 +14,8 @@ export default defineConfig({
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api\//],
         globPatterns: ['**/*.{js,css,html,png,svg,ico,woff2}'],
+        // Notificaciones al celular (push y clic en la notificación).
+        importScripts: ['/push-sw.js'],
       },
       manifest: {
         name: 'YoniWork',
