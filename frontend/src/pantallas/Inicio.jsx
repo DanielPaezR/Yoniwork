@@ -1,0 +1,77 @@
+import { useState } from 'react'
+import { Link } from 'react-router-dom'
+import { ArrowDownLeft, ArrowUpRight, Store, Truck, Users, CalendarHeart } from 'lucide-react'
+import Cabecera from '../componentes/Cabecera'
+import NuevoMovimiento from '../componentes/NuevoMovimiento'
+import { useDatos } from '../servicios/api'
+import { pesos, pesosCorto, hoy } from '../utils/formato'
+
+function saludo() {
+  const h = Number(new Date().toLocaleString('en-US', { timeZone: 'America/Bogota', hour: 'numeric', hour12: false }))
+  return h < 12 ? 'Buenos días' : h < 19 ? 'Buenas tardes' : 'Buenas noches'
+}
+
+export default function Inicio({ usuario }) {
+  const esAdmin = usuario.rol === 'admin'
+  const h = hoy()
+  const mes = useDatos(esAdmin ? `/finanzas/resumen?desde=${h.slice(0, 8)}01&hasta=${h}` : null)
+  const dia = useDatos(esAdmin ? `/finanzas/resumen?desde=${h}&hasta=${h}` : null)
+  const [nuevo, setNuevo] = useState(null)
+  const recargar = () => { mes.recargar(); dia.recargar() }
+
+  const m = mes.datos
+  const d = dia.datos
+
+  return (
+    <>
+      <Cabecera titulo={`${saludo()}, ${usuario.nombre.split(' ')[0]}`} />
+
+      {esAdmin && (
+        <>
+          <section className="tarjeta destacada">
+            <small>Plata disponible</small>
+            <strong className="cifra-grande">{m ? pesos(m.total_disponible) : '—'}</strong>
+            <div className="mini-saldos">
+              {m?.saldos.map(s => (
+                <span key={s.id} style={{ '--color': s.color }}>{s.nombre} <b>{pesosCorto(s.saldo)}</b></span>
+              ))}
+            </div>
+          </section>
+
+          <div className="acciones-rapidas">
+            <button className="accion ingreso" onClick={() => setNuevo('ingreso')}><ArrowDownLeft /> Ingreso</button>
+            <button className="accion egreso" onClick={() => setNuevo('egreso')}><ArrowUpRight /> Gasto</button>
+          </div>
+
+          <section className="tarjeta periodo">
+            <div><small>Hoy entró</small><strong className="positivo">{d ? pesosCorto(d.periodo.ingresos) : '—'}</strong></div>
+            <div><small>Hoy salió</small><strong className="negativo">{d ? pesosCorto(d.periodo.egresos) : '—'}</strong></div>
+            <div><small>Neto del mes</small><strong>{m ? pesosCorto(m.periodo.neto) : '—'}</strong></div>
+          </section>
+
+          {m?.por_negocio.length > 0 && (
+            <section className="tarjeta">
+              <h3>Este mes por negocio</h3>
+              {m.por_negocio.map(n => (
+                <div key={n.negocio_id ?? 'g'} className="fila-negocio">
+                  <span className="punto" style={{ background: n.color }} />
+                  <span className="crece">{n.nombre}</span>
+                  <strong className={n.ingresos - n.egresos < 0 ? 'negativo' : 'positivo'}>{pesosCorto(n.ingresos - n.egresos)}</strong>
+                </div>
+              ))}
+            </section>
+          )}
+        </>
+      )}
+
+      <section className="atajos">
+        <Link to="/caja"><Store /> Caja del día</Link>
+        <Link to="/proveedores"><Truck /> Proveedores</Link>
+        {esAdmin && <Link to="/personal"><Users /> Personal</Link>}
+        <Link to="/reservas"><CalendarHeart /> Reservas</Link>
+      </section>
+
+      {nuevo && <NuevoMovimiento tipoInicial={nuevo} alCerrar={() => setNuevo(null)} alGuardar={recargar} />}
+    </>
+  )
+}

@@ -1,0 +1,89 @@
+# YoniWork: plan del proyecto
+
+PWA para el celular con la que Yoni administra sus negocios (restaurante, discoteca y, pronto, la pizzería) desde un solo lugar: caja, mesas, menú, proveedores, inventario, empleados y finanzas.
+
+## Decisiones de base
+
+| Tema | Decisión | Por qué |
+|---|---|---|
+| Stack | React 18 + Vite (PWA) / Node + Express / PostgreSQL | Igual que *Manejo_inventarios*: se recicla código y el despliegue en Railway ya está probado |
+| Despliegue | Railway, un solo servicio (el backend sirve el frontend compilado) + plugin de PostgreSQL | Mismo esquema de `railway.json` del otro repo |
+| Base de datos | Migraciones `.sql` numeradas que se aplican solas al arrancar | Copiado de `helpers/migraciones.js` |
+| Multinegocio | Tabla `negocios` (restaurante, discoteca, pizzería). Casi todo lleva `negocio_id` | La pizzería se agrega con un registro, sin tocar código |
+| Dinero | Pesos colombianos y hora de Colombia (UTC-5) | |
+| Sin conexión | Se **leen** los datos guardados en el celular (IndexedDB) y se **encolan** las escrituras con un id único para enviarlas al volver la señal; el servidor ignora los duplicados | La app nunca se queda en blanco ni pierde una comanda o un gasto |
+
+> Sobre localStorage: se usa solo para la sesión y las preferencias. Los datos van en **IndexedDB**, que guarda mucho más (localStorage se queda corto con menú, mesas e historial) y no bloquea la pantalla.
+
+## Roles
+
+| Rol | Quién | Qué ve |
+|---|---|---|
+| `admin` | Yoni (y Daniel como soporte) | Todo, en todos los negocios |
+| `encargado` | Sebastián (restaurante), Laura (discoteca) | Caja de su negocio: abrir con base, mesas, cierre y entrega de cuentas, gastos de caja |
+| `mesero` / `barra` | Personal | Tomar pedidos y ver comandas de su negocio |
+| Público | Clientes | Menú por QR de la mesa |
+
+## Módulos
+
+### 1. Finanzas (primero, ya empezado)
+- Ingreso, egreso o traslado en 3 toques: monto → cuenta (Efectivo, Nequi, Bancolombia) → negocio → categoría.
+- Saldo de cada cuenta, totales del mes por negocio y por categoría, últimos movimientos.
+- Los cierres de caja, pagos a proveedores y pagos de nómina generan su movimiento solos.
+
+### 2. Caja diaria (restaurante y discoteca)
+- **Apertura**: el encargado registra la base (discoteca: 300k–350k).
+- Durante el día: ventas por mesa (efectivo, tarjeta o transferencia) y gastos pagados desde la caja.
+- **Cierre**: el sistema calcula lo esperado (base + ventas en efectivo − gastos), el encargado cuenta el efectivo y queda la diferencia. Yoni recibe el resumen y confirma que recibió el dinero (pasa a la cuenta Efectivo).
+
+### 3. Menú, mesas y comandas
+- Menú con categorías, foto, precio y disponible / agotado.
+- Mesas por negocio (en la discoteca, también por zona, como VIP o barra), cada una con su QR.
+- Cuenta abierta por mesa: platos, notas y división del pago en varios métodos.
+- Menú público por QR. En la discoteca el cliente pide desde el QR y el pedido llega a la barra o al mesero, que lo confirma (para evitar pedidos falsos).
+- Vista de barra o cocina con los pedidos pendientes.
+
+### 4. Proveedores, inventario y pedidos
+- 11 proveedores aprox. por negocio, con su ciclo de pedido (cada 8 días o "cuando se acabe").
+- **Insumos** con unidad de conteo (unidad, kg, litro…) y unidad de compra (caja, bulto, paca…) con su factor. Ejemplo: 1 caja = 24 unidades.
+- **Conteo cada 8 días**: Yoni cuenta y el sistema calcula el consumo desde el conteo anterior más lo que llegó en ese tiempo.
+- **Sugerencia de pedido** (adaptada de `/api/proveedores/:id/sugerencia-pedido` del otro repo). Como aquí no hay venta por producto, el consumo sale de los conteos:
+  `consumo/día = (conteo anterior + recibido − conteo actual) / días`, con el mismo 60% reciente / 40% histórico y el ciclo del proveedor. Muestra la cantidad del último pedido y su fecha, y redondea a la unidad de compra.
+- Pedido enviado por WhatsApp; estado *pedido → recibido → pagado*, con fecha de pago.
+
+### 5. Empleados y horarios
+- Empleados con cargo, negocio principal, color, forma y monto de pago.
+- **Cronograma** semanal (por defecto) y mensual: turnos arrastrables entre días y empleados, filtro por negocio (con `@dnd-kit`, que ya usa el otro repo).
+- Fechas de pago (quincena, semana…), recordatorio y registro del pago, que crea el egreso en Finanzas.
+
+### 6. Discoteca: reservas y eventos
+- Eventos especiales con fecha, nombre y cover.
+- Reserva de mesa por evento: cliente, teléfono, personas, anticipo y estado (pendiente, confirmada, llegó o no llegó). Mapa de qué mesas quedan libres.
+
+### 7. Inicio con datos útiles
+- Hoy por negocio: ventas, caja abierta o cerrada y la diferencia del último cierre.
+- Próximos pagos a proveedores y empleados, proveedores a los que toca pedir y saldos de las cuentas.
+- Platos más vendidos y comparación con la semana pasada.
+
+## Qué se recicla de Manejo_inventarios
+
+| Pieza | Origen |
+|---|---|
+| Migraciones automáticas | `backend/src/helpers/migraciones.js` (copiado tal cual) |
+| Auth JWT + roles | `middleware/auth.js` (simplificado) |
+| Hora Colombia | `ahoraColombia()` de `server.js` |
+| PWA con service worker propio y push | `vite.config.js` + `sw.js` |
+| Sugerencia de pedido | `rutas/proveedores.js` → adaptado a consumo por conteo |
+| Calendario de proveedores | `utils/calendarioProveedor.js` |
+| Bolsillos / cuadre de caja | lógica de `BOLSILLOS` en `server.js` → cuentas Efectivo/Nequi/Bancolombia |
+| Menú público + QR | `MenuPublico.jsx`, `qrcode` |
+| Railway | `railway.json` y scripts de `package.json` |
+
+## Fases
+
+1. **Base + Finanzas**: estructura, login, esquema completo y finanzas rápidas. *(en curso)*
+2. **Caja diaria y comandas**: apertura y cierre, mesas, cuentas y menú interno.
+3. **Proveedores, inventario y sugerencias**.
+4. **Empleados, cronograma y nómina**.
+5. **Menú QR público, barra y reservas de la discoteca**.
+6. **Inicio con indicadores, notificaciones y pizzería**.
