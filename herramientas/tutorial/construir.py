@@ -22,9 +22,12 @@ def paso(img, rol):
     lista = []
     for k, (ref, tit, texto) in enumerate(ps):
         if k in cambios: tit, texto = cambios[k]
-        pos = ref if isinstance(ref, list) else (pines[img][ref] and [pines[img][ref]['x'], pines[img][ref]['y']])
+        caja = None if isinstance(ref, list) else pines[img][ref]
+        pos = ref[:2] if isinstance(ref, list) else (caja and [caja['x'], caja['y']])
         if not pos: print('SIN PIN', img, tit); continue
-        lista.append({'x': pos[0], 'y': pos[1], 'titulo': tit, 'texto': texto})
+        # w y h: tamaño (en %) de lo que se señala, para enmarcarlo.
+        w, h = (caja.get('w'), caja.get('h')) if caja else (ref[2:4] if len(ref) == 4 else (None, None))
+        lista.append({'x': pos[0], 'y': pos[1], 'w': w, 'h': h, 'titulo': tit, 'texto': texto})
     if img not in imgs: imgs[img] = img64(img)
     return {'img': img, 'capitulo': cap, 'quien': quien, 'titulo': t.get('titulo', titulo), 'intro': t.get('intro', intro), 'pines': lista}
 

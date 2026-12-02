@@ -17,7 +17,8 @@ const solo = process.argv[3] ? process.argv[3].split(',') : null;
     for (const sel of pines) {
       const caja = await p.locator(sel).first().boundingBox().catch(() => null);
       if (!caja || caja.y + caja.height < 0 || caja.y > vp.height) { faltan.push(`${id}: ${sel}`); lista.push(null); continue; }
-      lista.push({ x: +(100 * (caja.x + caja.width / 2) / vp.width).toFixed(1), y: +(100 * (caja.y + caja.height / 2) / vp.height).toFixed(1) });
+      lista.push({ x: +(100 * (caja.x + caja.width / 2) / vp.width).toFixed(1), y: +(100 * (caja.y + caja.height / 2) / vp.height).toFixed(1),
+        w: +(100 * caja.width / vp.width).toFixed(1), h: +(100 * caja.height / vp.height).toFixed(1) });
     }
     await p.screenshot({ path: `${S}/doc/raw/${id}.png` });
     salida[id] = lista; console.log('✓', id);

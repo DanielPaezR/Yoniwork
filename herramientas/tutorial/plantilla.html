@@ -54,46 +54,49 @@ h1, h2, h3, p { margin: 0; }
 #mapa .hoja-nodo:focus { outline: none; }
 #mapa .hoja-nodo:focus-visible rect { stroke: var(--texto); stroke-width: 2.5; }
 
-/* ---------- tour ---------- */
-.tour > .ancho { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+/* ---------- tour ----------
+   Arriba el título, en medio la pantalla y abajo la explicación y los
+   botones. Los números salen de a uno y la pantalla se mueve para
+   mostrar cada uno; el texto nunca queda encima de la captura. */
+#v-tour.activa { display: flex; flex-direction: column; height: 100dvh; overflow: hidden; }
+.tour .cabeza { position: static; }
+.tour .cabeza .ancho { align-items: flex-start; }
+.titulo-paso { flex: 1; min-width: 0; }
+.titulo-paso .chip { display: inline-block; font-size: 11px; padding: 2px 8px; color: #fff; margin-bottom: 3px; }
+.titulo-paso h2 { font-size: 20px; line-height: 1.15; }
 .progreso { height: 4px; background: var(--superficie-2); }
 .progreso i { display: block; height: 100%; background: var(--azul-oscuro); transition: width .3s; }
-.paso { display: grid; gap: 18px; padding-top: 16px; }
-@media (min-width: 760px) { .paso { grid-template-columns: 340px 1fr; align-items: start; gap: 32px; } .telefono-col { position: sticky; top: 84px; } }
-.meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 6px; }
-.chip { font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: var(--superficie-2); color: var(--tenue); }
-.chip.capitulo { color: #fff; }
-.quien { background: var(--amarillo-suave); color: var(--amarillo-texto); }
-.paso h3 { font-size: 24px; letter-spacing: -0.02em; line-height: 1.15; margin-bottom: 6px; }
-.intro { color: var(--tenue); margin-bottom: 14px; }
-.telefono-col { display: flex; flex-direction: column; align-items: center; gap: 8px; }
-.telefono { position: relative; width: min(68vw, 300px); border-radius: 34px; padding: 9px; background: #17324a; box-shadow: 0 18px 40px rgba(23,50,74,.25); touch-action: pan-y; user-select: none; }
-.pantalla { position: relative; border-radius: 26px; overflow: hidden; background: #fff; aspect-ratio: 1082 / 2402; }
-.pantalla img { width: 100%; height: 100%; display: block; -webkit-user-drag: none; }
-.pin { position: absolute; transform: translate(-50%, -50%); width: 30px; height: 30px; border-radius: 50%; border: 2px solid #fff; background: var(--azul-oscuro); color: #fff; font-weight: 800; font-size: 14px; display: grid; place-items: center; box-shadow: 0 3px 10px rgba(0,0,0,.3); padding: 0; z-index: 4; }
-.pin::after { content: ''; position: absolute; inset: -7px; border-radius: 50%; border: 3px solid var(--azul-oscuro); opacity: 0; animation: latido 2s infinite; }
-.pin.activo { background: var(--amarillo); color: var(--amarillo-texto); border-color: var(--amarillo-texto); transform: translate(-50%, -50%) scale(1.15); }
-.pin.activo::after { border-color: #f0cd63; }
-@keyframes latido { 0% { transform: scale(.7); opacity: .8; } 80%, 100% { transform: scale(1.5); opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .pin::after { animation: none; } }
-.burbuja { position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 3; background: rgba(255,255,255,.97); border-radius: 16px; padding: 10px 12px; box-shadow: 0 6px 18px rgba(0,0,0,.18); font-size: 13px; line-height: 1.35; display: none; }
-.burbuja.ver { display: block; animation: sube .2s ease-out; }
-.burbuja b { display: block; font-size: 14px; margin-bottom: 2px; }
-@keyframes sube { from { transform: translateY(8px); opacity: 0; } }
-.zoom { border: 0; background: none; color: var(--azul-oscuro); font-weight: 600; font-size: 14px; padding: 6px 10px; }
-.pista { font-size: 13px; color: var(--tenue); text-align: center; }
-.explicaciones { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
-.explicaciones li button { width: 100%; text-align: left; display: flex; gap: 12px; align-items: flex-start; background: var(--superficie); border: 1px solid var(--borde); border-radius: 16px; padding: 12px 14px; }
-.explicaciones li button.activo { border-color: #f0cd63; background: var(--amarillo-suave); }
-.explicaciones .num { flex-shrink: 0; width: 26px; height: 26px; border-radius: 50%; background: var(--azul-oscuro); color: #fff; font-weight: 800; font-size: 13px; display: grid; place-items: center; }
-.explicaciones button.activo .num { background: var(--amarillo); color: var(--amarillo-texto); }
-.explicaciones b { display: block; }
-.explicaciones small { display: block; color: var(--tenue); font-size: 14px; margin-top: 2px; }
-.ejemplo { margin-top: 14px; font-size: 13px; color: var(--tenue); }
-.navegacion { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; background: color-mix(in srgb, var(--superficie) 94%, transparent); backdrop-filter: blur(10px); border-top: 1px solid var(--borde); padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); }
-.navegacion .fila { max-width: 980px; margin: 0 auto; display: flex; gap: 10px; align-items: center; }
-.navegacion .boton { flex: 1; justify-content: center; }
-.navegacion .icono { width: 48px; height: 48px; }
+.escenario { flex: 1; min-height: 0; display: flex; justify-content: center; padding: 12px 16px 0; }
+.telefono { position: relative; height: 100%; width: min(100%, 360px); border-radius: 30px 30px 0 0; padding: 8px 8px 0; background: #17324a; box-shadow: 0 10px 30px rgba(23,50,74,.22); touch-action: pan-y; user-select: none; }
+.pantalla { position: relative; height: 100%; border-radius: 22px 22px 0 0; overflow: hidden; background: #fff; }
+.lienzo { position: relative; transition: transform .45s cubic-bezier(.3,.7,.2,1); will-change: transform; }
+.lienzo img { width: 100%; display: block; -webkit-user-drag: none; }
+/* El foco enmarca lo que se explica y oscurece el resto; el número va en
+   la esquina, por fuera, para no tapar lo que se está mostrando. */
+.foco { position: absolute; border-radius: 14px; border: 3px solid #f5c542; box-shadow: 0 0 0 3px rgba(255,255,255,.9), 0 0 0 2000px rgba(16,36,56,.42); pointer-events: none; opacity: 0; transition: left .4s, top .4s, width .4s, height .4s, opacity .25s; }
+.foco.ver { opacity: 1; }
+.foco b { position: absolute; left: -14px; top: -14px; width: 28px; height: 28px; border-radius: 50%; background: var(--amarillo); color: var(--amarillo-texto); border: 2px solid #fff; font-size: 14px; display: grid; place-items: center; box-shadow: 0 2px 8px rgba(0,0,0,.3); }
+.foco.abajo b { top: auto; bottom: -14px; }
+.foco::after { content: ''; position: absolute; inset: -3px; border-radius: inherit; border: 3px solid #f5c542; animation: latido 1.8s infinite; }
+@keyframes latido { 0% { transform: scale(1); opacity: .9; } 80%, 100% { transform: scale(1.12); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .foco::after { animation: none; } .lienzo, .foco { transition: none; } }
+.zoom { position: absolute; right: 14px; bottom: 10px; z-index: 3; border: 0; border-radius: 999px; background: rgba(23,50,74,.75); color: #fff; font-size: 12px; font-weight: 600; padding: 6px 10px; }
+.panel { background: var(--superficie); border-top: 1px solid var(--borde); box-shadow: 0 -8px 24px rgba(23,50,74,.08); position: relative; z-index: 2; padding: 12px 16px calc(10px + env(safe-area-inset-bottom)); }
+.panel .dentro { max-width: 560px; margin: 0 auto; }
+.explicacion { min-height: 92px; max-height: 32dvh; overflow-y: auto; }
+.explicacion .arriba { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.explicacion .num { flex-shrink: 0; width: 28px; height: 28px; border-radius: 50%; background: var(--amarillo); color: var(--amarillo-texto); font-weight: 800; font-size: 14px; display: grid; place-items: center; }
+.explicacion b { font-size: 17px; }
+.explicacion p { color: var(--tenue); font-size: 15px; }
+.quien { margin-left: auto; font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: var(--amarillo-suave); color: var(--amarillo-texto); white-space: nowrap; }
+.puntos { display: flex; justify-content: center; gap: 6px; margin: 10px 0; min-height: 10px; }
+.puntos button { width: 10px; height: 10px; border-radius: 50%; border: 0; padding: 0; background: var(--borde); }
+.puntos button.activo { background: var(--azul-oscuro); width: 22px; border-radius: 5px; }
+.mandos { display: flex; gap: 10px; }
+.mandos .boton { justify-content: center; }
+.mandos .atras { flex: 0 0 auto; }
+.mandos .siguiente { flex: 1; }
+.mandos .boton:disabled { opacity: .4; }
 
 /* ---------- ampliar ---------- */
 .ampliada { position: fixed; inset: 0; z-index: 20; background: rgba(10,25,40,.92); overflow: auto; display: none; padding: 16px; }
@@ -174,37 +177,34 @@ h1, h2, h3, p { margin: 0; }
   <header class="cabeza">
     <div class="ancho">
       <button class="icono" data-ir="mapa" aria-label="Ver el mapa">🧠</button>
-      <h2 id="t-capitulo">Recorrido</h2>
+      <div class="titulo-paso">
+        <span class="chip" id="t-chip"></span>
+        <h2 id="t-titulo"></h2>
+      </div>
       <button class="chip-rol" data-ir="portada" aria-label="Cambiar de rol"></button>
       <span class="chip" id="t-contador"></span>
     </div>
     <div class="progreso"><i id="t-progreso"></i></div>
   </header>
-  <div class="ancho">
-    <article class="paso">
-      <div class="telefono-col">
-        <div class="telefono" id="t-telefono">
-          <div class="pantalla">
-            <img id="t-img" alt="">
-            <div id="t-pines"></div>
-            <div class="burbuja" id="t-burbuja" role="status"></div>
-          </div>
+  <div class="escenario">
+    <div class="telefono" id="t-telefono">
+      <button class="zoom" id="t-zoom">🔍 Completa</button>
+      <div class="pantalla" id="t-pantalla">
+        <div class="lienzo" id="t-lienzo">
+          <img id="t-img" alt="">
+          <div class="foco" id="t-foco" aria-hidden="true"><b></b></div>
         </div>
-        <button class="zoom" id="t-zoom">🔍 Ver la pantalla grande</button>
       </div>
-      <div>
-        <div class="meta"><span class="chip capitulo" id="t-chip"></span><span class="chip quien" id="t-quien"></span></div>
-        <h3 id="t-titulo"></h3>
-        <p class="intro" id="t-intro"></p>
-        <ul class="explicaciones" id="t-lista"></ul>
-        <p class="pista" id="t-pista">Toca los números sobre la pantalla 👆 · desliza para pasar</p>
-      </div>
-    </article>
+    </div>
   </div>
-  <nav class="navegacion"><div class="fila">
-    <button class="icono" id="t-atras" aria-label="Anterior">←</button>
-    <button class="boton principal" id="t-siguiente">Siguiente →</button>
-  </div></nav>
+  <div class="panel"><div class="dentro">
+    <div class="explicacion" id="t-explicacion" role="status" aria-live="polite"></div>
+    <div class="puntos" id="t-puntos"></div>
+    <div class="mandos">
+      <button class="boton atras" id="t-atras">← Atrás</button>
+      <button class="boton principal siguiente" id="t-siguiente">Siguiente →</button>
+    </div>
+  </div></div>
 </section>
 
 <!-- ============ FINAL ============ -->
@@ -341,69 +341,89 @@ function dibujarMapa() {
 }
 
 // ---------- recorrido ----------
-let pinActivo = null;
-function pintarPaso(i) {
+// Cada pantalla arranca con su explicación general (sub = -1) y con
+// "Siguiente" se van mostrando sus números de a uno.
+let sub = -1;
+const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function pintarPaso(i, k = -1) {
   actual = Math.max(0, Math.min(pasos.length - 1, i));
   guardar('paso_' + rol, actual);
   const p = pasos[actual];
   const cap = capitulos[p.capitulo];
-  $('t-capitulo').textContent = cap.nombre;
-  $('t-contador').textContent = `${actual + 1} / ${pasos.length}`;
-  $('t-progreso').style.width = `${((actual + 1) / pasos.length) * 100}%`;
   $('t-chip').textContent = cap.nombre;
   $('t-chip').style.background = cap.color;
-  $('t-quien').textContent = roles[rol].quien[p.quien];
   $('t-titulo').textContent = p.titulo;
-  $('t-intro').textContent = p.intro;
+  $('t-contador').textContent = `${actual + 1} / ${pasos.length}`;
+  $('t-progreso').style.width = `${((actual + 1) / pasos.length) * 100}%`;
   $('t-img').src = imgs[p.img];
   $('t-img').alt = `Pantalla: ${p.titulo}`;
-  $('t-pines').innerHTML = p.pines.map((x, k) =>
-    `<button class="pin" style="left:${x.x}%;top:${x.y}%" data-k="${k}" aria-label="${k + 1}: ${x.titulo}">${k + 1}</button>`).join('');
-  $('t-lista').innerHTML = p.pines.map((x, k) =>
-    `<li><button data-k="${k}"><span class="num">${k + 1}</span><span><b>${x.titulo}</b><small>${x.texto}</small></span></button></li>`).join('');
-  $('t-pista').style.display = p.pines.length ? '' : 'none';
-  $('t-burbuja').classList.remove('ver');
-  pinActivo = null;
-  $('t-atras').disabled = actual === 0;
-  $('t-atras').style.opacity = actual === 0 ? .4 : 1;
-  $('t-siguiente').textContent = actual === pasos.length - 1 ? '¡Terminar! 🎉' : 'Siguiente →';
+  $('t-puntos').innerHTML = p.pines.length ? ['<button data-k="-1" aria-label="Explicación general"></button>',
+    ...p.pines.map((x, n) => `<button data-k="${n}" aria-label="${n + 1}: ${esc(x.titulo)}"></button>`)].join('') : '';
   const hash = `#${rol}/paso-${actual + 1}`;
   if (location.hash !== hash) history.replaceState(null, '', hash);
   const sig = pasos[actual + 1]; if (sig) { const im = new Image(); im.src = imgs[sig.img]; }
+  verNumero(k);
 }
-function activarPin(k, desdeLista) {
-  const p = pasos[actual].pines[k];
-  if (pinActivo === k) { k = null }
-  pinActivo = k;
-  document.querySelectorAll('#t-pines .pin, #t-lista button').forEach(b => b.classList.toggle('activo', Number(b.dataset.k) === k));
-  const bu = $('t-burbuja');
-  if (k === null) { bu.classList.remove('ver'); return; }
-  bu.innerHTML = `<b>${k + 1}. ${p.titulo}</b>${p.texto}`;
-  bu.style.top = p.y > 55 ? '8px' : '';
-  bu.style.bottom = p.y > 55 ? 'auto' : '8px';
-  bu.classList.add('ver');
-  if (desdeLista) $('t-telefono').scrollIntoView({ behavior: 'smooth', block: 'center' });
+function verNumero(k) {
+  const p = pasos[actual], n = p.pines.length;
+  sub = Math.max(-1, Math.min(n - 1, k));
+  document.querySelectorAll('#t-puntos button').forEach(b => b.classList.toggle('activo', Number(b.dataset.k) === sub));
+  const quien = `<span class="quien">${roles[rol].quien[p.quien]}</span>`;
+  $('t-explicacion').innerHTML = sub < 0
+    ? `<div class="arriba"><b>${n ? `Mira ${n === 1 ? 'esta parte' : `estas ${n} partes`}` : 'Así se ve'}</b>${quien}</div><p>${esc(p.intro)}</p>`
+    : `<div class="arriba"><span class="num">${sub + 1}</span><b>${esc(p.pines[sub].titulo)}</b></div><p>${esc(p.pines[sub].texto)}</p>`;
+  $('t-explicacion').scrollTop = 0;
+  const ultimo = actual === pasos.length - 1;
+  $('t-atras').disabled = actual === 0 && sub < 0;
+  $('t-siguiente').textContent = sub < n - 1 ? (sub < 0 ? 'Ver el 1 →' : `Ver el ${sub + 2} →`) : ultimo ? '¡Terminar! 🎉' : 'Siguiente pantalla →';
+  encuadrar();
 }
-$('t-pines').addEventListener('click', e => { const b = e.target.closest('.pin'); if (b) activarPin(Number(b.dataset.k)); });
-$('t-lista').addEventListener('click', e => { const b = e.target.closest('button'); if (b) activarPin(Number(b.dataset.k), true); });
-$('t-burbuja').addEventListener('click', () => activarPin(pinActivo));
-$('t-siguiente').addEventListener('click', () => actual === pasos.length - 1 ? mostrar('final') : mostrar('tour', actual + 1));
-$('t-atras').addEventListener('click', () => mostrar('tour', actual - 1));
+// Enmarca lo que se explica y mueve la captura para que quede a la vista.
+function encuadrar() {
+  const V = $('t-pantalla').clientHeight, W = $('t-lienzo').offsetWidth, H = $('t-lienzo').offsetHeight;
+  const pin = pasos[actual].pines[sub], foco = $('t-foco');
+  if (!pin || !H) { foco.classList.remove('ver'); $('t-lienzo').style.transform = 'translateY(0)'; return; }
+  const ancho = Math.min(W - 8, Math.max(52, (pin.w ? pin.w / 100 * W : 56) + 14));
+  const alto = Math.min(H * 0.6, Math.max(40, (pin.h ? pin.h / 100 * H : 56) + 12));
+  const cx = pin.x / 100 * W, cy = pin.y / 100 * H;
+  const izq = Math.max(4, Math.min(W - ancho - 4, cx - ancho / 2)), arr = Math.max(4, cy - alto / 2);
+  Object.assign(foco.style, { left: izq + 'px', top: arr + 'px', width: ancho + 'px', height: alto + 'px' });
+  foco.querySelector('b').textContent = sub + 1;
+  foco.classList.toggle('abajo', arr < 20);
+  foco.classList.add('ver');
+  let y = alto > V * 0.8 ? arr - 16 : cy - V * 0.45;
+  y = Math.max(0, Math.min(Math.max(0, H - V), y));
+  $('t-lienzo').style.transform = `translateY(${-y}px)`;
+}
+$('t-img').addEventListener('load', encuadrar);
+window.addEventListener('resize', encuadrar);
+function adelante() {
+  if (sub < pasos[actual].pines.length - 1) verNumero(sub + 1);
+  else if (actual < pasos.length - 1) mostrar('tour', actual + 1);
+  else mostrar('final');
+}
+function atras() {
+  if (sub > -1) verNumero(sub - 1);
+  else if (actual > 0) { mostrar('tour', actual - 1); verNumero(pasos[actual].pines.length - 1); }
+}
+$('t-siguiente').addEventListener('click', adelante);
+$('t-atras').addEventListener('click', atras);
+$('t-puntos').addEventListener('click', e => { const b = e.target.closest('button'); if (b) verNumero(Number(b.dataset.k)); });
 document.addEventListener('keydown', e => {
   if (!$('v-tour').classList.contains('activa') || $('ampliada').classList.contains('ver')) return;
-  if (e.key === 'ArrowRight') $('t-siguiente').click();
-  if (e.key === 'ArrowLeft' && actual > 0) mostrar('tour', actual - 1);
+  if (e.key === 'ArrowRight') adelante();
+  if (e.key === 'ArrowLeft') atras();
 });
-// deslizar sobre el teléfono
+// deslizar sobre el teléfono: igual que los botones
 let x0 = null, y0 = null;
 $('t-telefono').addEventListener('touchstart', e => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY }, { passive: true });
 $('t-telefono').addEventListener('touchend', e => {
   if (x0 === null) return;
   const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0;
   x0 = null;
-  if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) dx < 0 ? $('t-siguiente').click() : actual > 0 && mostrar('tour', actual - 1);
+  if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) dx < 0 ? adelante() : atras();
 });
-// ampliar
+// ver la captura completa
 $('t-zoom').addEventListener('click', () => { $('img-ampliada').src = imgs[pasos[actual].img]; $('ampliada').classList.add('ver'); });
 $('cerrar-ampliada').addEventListener('click', () => $('ampliada').classList.remove('ver'));
 $('ampliada').addEventListener('click', e => { if (e.target.id === 'ampliada') $('ampliada').classList.remove('ver'); });

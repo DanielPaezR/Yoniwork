@@ -1,5 +1,5 @@
 # Contenido del tutorial. Cada paso: (captura, capítulo, quién, título, intro, pines)
-# Un pin es (índice en pines.json | [x%, y%], título, texto).
+# Un pin es (índice en pines.json | [x%, y%, ancho%, alto%], título, texto).
 CAPITULOS = {
   'inicio': ('Empecemos', '#2b7cba'),
   'yoni': ('Tu tablero', '#2b7cba'),
@@ -104,8 +104,8 @@ PASOS = [
 
  ('recibir', 'caja', 'Yoni', 'El detalle del cierre',
   'Todo lo que pasó en el día, sin tener que preguntar.',
-  [([50, 42.5], 'Debería haber vs. contaron', 'Base + ventas en efectivo − gastos = lo que debería haber. En el ejemplo faltaron $3.000.'),
-   ([50, 64], 'A qué cuenta entra cada cosa', 'Efectivo para ti, transferencias a Nequi o Bancolombia, tarjetas a Bold.'),
+  [([50, 39, 92, 12], 'Debería haber vs. contaron', 'Base + ventas en efectivo − gastos = lo que debería haber. En el ejemplo faltaron $3.000.'),
+   ([50, 70, 92, 17], 'A qué cuenta entra cada cosa', 'Efectivo para ti, transferencias a Nequi o Bancolombia, tarjetas a Bold.'),
    (2, 'La nota del encargado', '"Faltaron 3 mil, creo que fue un vuelto".'),
    (3, 'Recibí', 'Al tocarlo, las ventas, los gastos y el faltante se anotan solos en Finanzas.')]),
 
@@ -155,8 +155,8 @@ PASOS = [
  ('reserva', 'noche', 'Todos', 'Una reserva',
   'Nombre, celular, personas, hora, mesa y consumo mínimo. El anticipo se registra aquí mismo.',
   [(0, 'Estado', 'Pendiente, confirmada, no llegó o cancelada. Al registrar el anticipo queda confirmada.'),
-   ([50, 30], 'Llegó', 'Un toque abre la cuenta de su mesa, con su consumo mínimo y su anticipo ya cargados.'),
-   ([69, 76], 'Mesa', 'Al elegir la mesa se pone solo el consumo mínimo de su zona (VIP $400 mil, Pista $150 mil).'),
+   ([50, 29.7, 92, 6.5], 'Llegó', 'Un toque abre la cuenta de su mesa, con su consumo mínimo y su anticipo ya cargados.'),
+   ([62, 77.5, 21, 5.5], 'Mesa', 'Al elegir la mesa se pone solo el consumo mínimo de su zona (VIP $400 mil, Pista $150 mil).'),
    (3, 'Consumo mínimo', 'Si no lo alcanzan, con "Cobrar el mínimo" se agrega la diferencia. Más abajo: el anticipo y la confirmación por WhatsApp.')]),
 
  ('proveedores', 'inventario', 'Todos', 'Proveedores',
@@ -191,7 +191,7 @@ PASOS = [
   'La semana de cada negocio. Quien tiene horario fijo se llena solo; lo demás se arrastra con el dedo.',
   [(0, 'Negocio', 'El Mirador o La Estación.'),
    (1, 'Arrastrar', 'Mantén presionado un nombre y suéltalo en un día: queda el turno. También se mueve un turno de un día a otro arrastrándolo.'),
-   ([32, 52.7], 'Un turno', 'Tócalo para cambiar la hora o agregar una nota.'),
+   ([29.6, 54, 25, 4.5], 'Un turno', 'Tócalo para cambiar la hora o agregar una nota.'),
    (3, 'Otras semanas', 'Con las flechas pasas de semana. Los horarios fijos se llenan solos hasta 8 semanas adelante.')]),
 
  ('cronograma-mes', 'personal', 'Todos', 'Vista del mes',
@@ -365,14 +365,14 @@ QUIEN = {
 META = {
  'yoni': {'nombre': 'Yoni', 'etiqueta': 'El dueño', 'emoji': '👑', 'tiempo': '8 minutos',
    'saludo': 'Hola, Yoni 👋<br>Este es <span>tu YoniWork</span>',
-   'bajada': 'Una app en tu celular para manejar El Mirador y La Estación (y pronto la pizzería) sin cuadernos, sin chats perdidos y sin sorpresas en la caja. Toca los números sobre cada pantalla para ver qué hace cada cosa.',
+   'bajada': 'Una app en tu celular para manejar El Mirador y La Estación (y pronto la pizzería) sin cuadernos, sin chats perdidos y sin sorpresas en la caja. Con «Siguiente» te voy mostrando cada parte de la pantalla, una por una.',
    'promesas': [('💵', 'La caja cuadra sola', 'Ves cuánto vendió cada negocio y si faltó un peso, sin preguntar.'),
                 ('📱', 'Menú QR en cada mesa', 'Con fotos. El cliente pide desde su celular y le llega a la barra.'),
                 ('🔔', 'Te avisa lo importante', 'Cierres de caja, pagos que vencen y un resumen cada mañana.'),
                 ('📶', 'Funciona sin señal', 'Si se cae el internet, se sigue trabajando y luego se envía solo.')]},
  'enc': {'nombre': 'Encargado(a)', 'etiqueta': 'Sebastián · Laura', 'emoji': '🧑‍🍳', 'tiempo': '5 minutos',
    'saludo': 'Hola 👋<br>Así es <span>tu día con YoniWork</span>',
-   'bajada': 'Desde tu celular abres la caja, llevas la cuenta de cada mesa, recibes los pedidos del QR y cierras sin hacer cuentas a mano. Toca los números sobre cada pantalla para ver qué hace cada cosa.',
+   'bajada': 'Desde tu celular abres la caja, llevas la cuenta de cada mesa, recibes los pedidos del QR y cierras sin hacer cuentas a mano. Con «Siguiente» te voy mostrando cada parte de la pantalla, una por una.',
    'promesas': [('🧾', 'Cuentas por mesa', 'Agregas, divides y cobras en segundos.'),
                 ('📲', 'Pedidos del QR', 'Te suena el celular cuando una mesa pide o llama.'),
                 ('💵', 'Cierre sin calculadora', 'La app te dice cuánto efectivo debe haber.'),
