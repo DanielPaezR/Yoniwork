@@ -89,7 +89,7 @@ export default function Cuenta() {
 
   return (
     <>
-      <Cabecera titulo={titulo} alVolver={() => navegar('/caja')}>
+      <Cabecera titulo={titulo} ayuda="cuenta" alVolver={() => navegar('/caja')}>
         <button className="icono" onClick={anular} aria-label="Anular cuenta"><Trash2 size={20} /></button>
       </Cabecera>
 

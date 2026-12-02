@@ -54,7 +54,7 @@ export default function Finanzas() {
 
   return (
     <>
-      <Cabecera titulo="Finanzas" />
+      <Cabecera titulo="Finanzas" ayuda="finanzas" />
 
       {resumen.desdeCache && resumen.en && <p className="aviso">Sin señal: mostrando datos de {hace(resumen.en)}</p>}
 

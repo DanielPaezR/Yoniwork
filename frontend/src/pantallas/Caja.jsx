@@ -68,7 +68,7 @@ export default function Caja({ usuario }) {
 
   return (
     <>
-      <Cabecera titulo={negocio ? negocio.nombre : 'Caja'} />
+      <Cabecera titulo={negocio ? negocio.nombre : 'Caja'} ayuda="caja" />
 
       {esAdmin && (
         <>

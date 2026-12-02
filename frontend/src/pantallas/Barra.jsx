@@ -52,7 +52,7 @@ export default function Barra() {
 
   return (
     <>
-      <Cabecera titulo="Pedidos" />
+      <Cabecera titulo="Pedidos" ayuda="barra" />
       {esAdmin && (
         <div className="chips desplazable">
           {(negocios || []).map(n => (

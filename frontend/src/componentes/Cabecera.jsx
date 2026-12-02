@@ -1,10 +1,14 @@
 import { useState } from 'react'
-import { CloudOff, RefreshCw, AlertTriangle, X, ArrowLeft } from 'lucide-react'
+import { CloudOff, RefreshCw, AlertTriangle, X, ArrowLeft, CircleHelp } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { pasoDe } from '../servicios/ayuda'
 import { useEnLinea, usePendientes, sincronizar, descartarPendiente, reintentarPendiente } from '../servicios/api'
 import { hace } from '../utils/formato'
 
 // Título de la pantalla + estado de conexión y de lo que falta por enviar.
-export default function Cabecera({ titulo, children, alVolver }) {
+// ayuda: nombre de la pantalla para el botón "?" (abre su paso del tutorial).
+export default function Cabecera({ titulo, children, alVolver, ayuda }) {
+  const paso = ayuda && pasoDe(ayuda)
   const enLinea = useEnLinea()
   const pendientes = usePendientes()
   const [abierto, setAbierto] = useState(false)
@@ -16,6 +20,7 @@ export default function Cabecera({ titulo, children, alVolver }) {
       <h1 className="crece">{titulo}</h1>
       <div className="cabecera-acciones">
         {children}
+        {paso && <Link to={`/ayuda?ver=${paso}`} className="icono ayuda-boton" aria-label="Cómo se usa esta pantalla"><CircleHelp size={21} /></Link>}
         {(!enLinea || pendientes.length > 0) && (
           <button className={`estado-red ${conError ? 'con-error' : ''}`} onClick={() => setAbierto(true)}>
             {enLinea ? <RefreshCw size={16} /> : <CloudOff size={16} />}

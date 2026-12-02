@@ -71,7 +71,7 @@ export default function Conteo() {
 
   return (
     <>
-      <Cabecera titulo="Conteo de inventario" alVolver={() => navegar(-1)} />
+      <Cabecera titulo="Conteo de inventario" ayuda="conteo" alVolver={() => navegar(-1)} />
       <p className="tenue">Cuenta lo que hay ahora. Lo que vaya en empaque cerrado se puede anotar por empaques y sueltos.</p>
       <div className="buscador">
         <Search size={16} />

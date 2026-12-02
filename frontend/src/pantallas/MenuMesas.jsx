@@ -16,7 +16,7 @@ export default function MenuMesas() {
 
   return (
     <>
-      <Cabecera titulo="Menú y mesas" alVolver={() => navegar('/mas')} />
+      <Cabecera titulo="Menú y mesas" ayuda="menu" alVolver={() => navegar('/mas')} />
       <div className="chips desplazable">
         {(negocios || []).map(n => (
           <button key={n.id} className={`chip cuenta ${id === n.id ? 'activo' : ''}`} style={{ '--color': n.color }}

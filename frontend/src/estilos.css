@@ -786,3 +786,16 @@ textarea.campo { resize: vertical; }
 .carta-foto img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .carta-item.agotado .carta-foto { filter: grayscale(1); }
 .foto-grande > img { display: block; width: calc(100% + 32px); margin: -16px -16px 12px; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 22px 22px 0 0; }
+
+/* ---------- tutorial dentro de la app ---------- */
+.ayuda { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; background: var(--fondo); }
+.ayuda-cabeza {
+  display: flex; align-items: center; gap: 8px; padding: calc(8px + env(safe-area-inset-top)) 12px 8px 16px;
+  background: var(--superficie); border-bottom: 1px solid var(--borde);
+}
+.ayuda-cabeza h1 { font-size: 18px; }
+.ayuda-roles { margin: 0; width: 190px; }
+.ayuda-roles .segmento { padding: 6px 4px; font-size: 13px; }
+.ayuda iframe { flex: 1; width: 100%; border: 0; display: block; }
+.ayuda-mensaje { padding: 24px 16px; text-align: center; }
+.ayuda-boton { color: var(--primario-oscuro); }

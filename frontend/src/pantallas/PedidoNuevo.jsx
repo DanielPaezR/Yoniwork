@@ -73,7 +73,7 @@ export default function PedidoNuevo() {
 
   return (
     <>
-      <Cabecera titulo={proveedor.nombre} alVolver={() => navegar(-1)} />
+      <Cabecera titulo={proveedor.nombre} ayuda="pedido-proveedor" alVolver={() => navegar(-1)} />
       {desdeCache && en && <p className="aviso">Sin señal: cálculo de {hace(en)}. El pedido se guarda y se envía al volver.</p>}
       <p className="tenue">
         Cantidades para que alcance {proveedor.modo_pedido === 'ciclo' ? `${proveedor.cada_dias} días` : 'unos 8 días'} más

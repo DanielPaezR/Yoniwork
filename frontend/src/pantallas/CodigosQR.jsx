@@ -33,7 +33,7 @@ export default function CodigosQR() {
   return (
     <>
       <div className="no-imprimir">
-        <Cabecera titulo="Códigos QR" alVolver={() => navegar('/menu')} />
+        <Cabecera titulo="Códigos QR" ayuda="qr" alVolver={() => navegar('/menu')} />
         {negocio && (
           <section className="tarjeta">
             <label className="interruptor">

@@ -31,7 +31,7 @@ export default function Usuarios() {
   const negocio = id => negocios?.find(n => n.id === id)?.nombre || 'Todos'
   return (
     <>
-      <Cabecera titulo="Usuarios" alVolver={() => navegar('/mas')} />
+      <Cabecera titulo="Usuarios" ayuda="usuarios" alVolver={() => navegar('/mas')} />
       <section className="tarjeta">
         {(usuarios || []).map(u => (
           <div key={u.id} className="fila-negocio">

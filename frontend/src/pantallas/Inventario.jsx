@@ -25,7 +25,7 @@ export default function Inventario() {
 
   return (
     <>
-      <Cabecera titulo="Proveedores e inventario" />
+      <Cabecera titulo="Proveedores e inventario" ayuda="proveedores" />
       {esAdmin && (
         <div className="chips desplazable">
           {(negocios || []).map(n => (

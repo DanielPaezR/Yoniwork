@@ -20,6 +20,7 @@ import Reservas from './pantallas/Reservas'
 import CodigosQR from './pantallas/CodigosQR'
 import MenuPublico from './pantallas/MenuPublico'
 import Avisos from './pantallas/Avisos'
+import Ayuda from './pantallas/Ayuda'
 import { refrescar as refrescarNotificaciones } from './servicios/notificaciones'
 import { useSondeo } from './servicios/barra'
 import { lunesDe } from './servicios/personal'
@@ -83,6 +84,7 @@ export default function App() {
           <Route path="/reservas" element={<Reservas />} />
           <Route path="/barra" element={<Barra />} />
           <Route path="/avisos" element={<Avisos />} />
+          <Route path="/ayuda" element={<Ayuda />} />
           {esAdmin && <Route path="/menu/qr" element={<CodigosQR />} />}
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

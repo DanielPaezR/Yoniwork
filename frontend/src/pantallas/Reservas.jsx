@@ -50,7 +50,7 @@ export default function Reservas() {
 
   return (
     <>
-      <Cabecera titulo="Eventos y reservas" />
+      <Cabecera titulo="Eventos y reservas" ayuda="reservas" />
       {esAdmin && (
         <div className="chips desplazable">
           {(negocios || []).map(n => (

@@ -36,7 +36,7 @@ export default function Inicio({ usuario }) {
 
   return (
     <>
-      <Cabecera titulo={`${saludo()}, ${usuario.nombre.split(' ')[0]}`}>
+      <Cabecera titulo={`${saludo()}, ${usuario.nombre.split(' ')[0]}`} ayuda="inicio">
         <Link to="/avisos" className="icono con-insignia" aria-label={`Avisos (${nAvisos})`}>
           <Bell size={22} />
           {nAvisos > 0 && <b className="insignia-nav">{nAvisos}</b>}

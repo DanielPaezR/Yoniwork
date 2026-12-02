@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { Truck, UtensilsCrossed, CalendarHeart, LogOut, ChevronRight, UserCog, Users, BellRing, Bell } from 'lucide-react'
+import { Truck, UtensilsCrossed, CalendarHeart, LogOut, ChevronRight, UserCog, Users, BellRing, Bell, GraduationCap } from 'lucide-react'
 import { desactivar } from '../servicios/notificaciones'
 import Cabecera from '../componentes/Cabecera'
 import { sesion } from '../servicios/api'
@@ -13,11 +13,12 @@ export default function Mas({ usuario }) {
     { a: '/reservas', icono: CalendarHeart, titulo: 'Eventos y reservas', sub: 'Eventos, cover y reservas de mesas' },
     esAdmin && { a: '/barra', icono: BellRing, titulo: 'Pedidos', sub: 'Pedidos por QR, barra y cocina, llamados de mesas' },
     { a: '/avisos', icono: Bell, titulo: 'Avisos y notificaciones', sub: 'Lo pendiente y las notificaciones de este celular' },
+    { a: '/ayuda', icono: GraduationCap, titulo: 'Cómo se usa', sub: esAdmin ? 'El tutorial con todas las pantallas (el tuyo y el de los encargados)' : 'El tutorial con todas las pantallas' },
     esAdmin && { a: '/usuarios', icono: UserCog, titulo: 'Usuarios', sub: 'Accesos de Sebastián y Laura' },
   ].filter(Boolean)
   return (
     <>
-      <Cabecera titulo="Más" />
+      <Cabecera titulo="Más" ayuda="mas" />
       <div className="lista-opciones">
         {opciones.map(o => (
           <Link key={o.a} to={o.a} className="opcion">

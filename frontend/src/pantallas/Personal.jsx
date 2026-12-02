@@ -27,7 +27,7 @@ export default function Personal() {
 
   return (
     <>
-      <Cabecera titulo="Personal" />
+      <Cabecera titulo="Personal" ayuda="personal" />
       {esAdmin && (
         <div className="chips desplazable">
           {(negocios || []).map(n => (

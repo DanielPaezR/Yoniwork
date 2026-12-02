@@ -141,6 +141,13 @@ Todo, menos la recepción de Yoni y la configuración del menú, funciona sin se
 1. **Sugerencia de instalar**: aparece arriba en el login y en la pantalla principal de cada uno (Inicio para Yoni, Caja para los encargados) mientras la app no esté instalada. En Android/Chrome el botón "Instalar" abre la ventana del navegador; en iPhone, "Cómo" explica Compartir → Agregar a inicio (también si se abrió en Chrome de iPhone o dentro de WhatsApp/Instagram). "Ahora no" la esconde 3 días.
 2. **Fotos de los platos** (Más → Menú y mesas → tocar el plato): cámara o galería. La app la achica a un JPEG de máximo 900 px antes de subirla. Se guarda en la base (tabla `menu_fotos`, el disco de Railway no es permanente) y se sirve en `/api/publico/fotos/:id?v=…` con caché larga. El cliente la ve en la carta QR y, al tocarla, en grande con el botón para pedir. Solo Yoni sube o quita fotos.
 
+## Tutorial dentro de la app
+
+1. **Más → "Cómo se usa"** abre el tutorial con capturas de cada pantalla. Yoni ve el suyo y puede cambiar al de los encargados; los encargados solo ven el suyo (el servidor no les entrega el de Yoni).
+2. **Botón "?"** arriba en cada pantalla: abre directo el paso de esa pantalla, según quién esté usando la app.
+3. Pesa 2-3 MB por las capturas, así que no se baja con la app: se carga la primera vez que se abre y queda guardado para verlo sin señal.
+4. Los textos y capturas están en `herramientas/tutorial` (ver su LEEME). Si una pantalla cambia, se vuelven a tomar las capturas y a construir.
+
 ## Fases
 
 1. **Base + Finanzas**: estructura, login, esquema completo y finanzas rápidas. ✅

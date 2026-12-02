@@ -1,0 +1,449 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tour por YoniWork</title>
+<meta name="theme-color" content="#8fcdf3">
+<style>
+:root {
+  --fondo: #f5f9fd; --superficie: #ffffff; --superficie-2: #eef5fc; --borde: #dbe8f4;
+  --texto: #17324a; --tenue: #5f7488; --azul: #8fcdf3; --azul-oscuro: #2b7cba; --azul-texto: #0e3553;
+  --amarillo: #ffe8a3; --amarillo-suave: #fff7dc; --amarillo-texto: #7a5a00;
+  --verde: #1d9a60; --rojo: #d64545;
+  --sombra: 0 1px 2px rgba(23,50,74,.05), 0 8px 24px rgba(23,50,74,.08);
+  color-scheme: light;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; background: var(--fondo); color: var(--texto); }
+body { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; font-size: 16px; line-height: 1.45; }
+button { font: inherit; color: inherit; cursor: pointer; }
+h1, h2, h3, p { margin: 0; }
+.vista { display: none; min-height: 100dvh; }
+.vista.activa { display: block; }
+.ancho { max-width: 980px; margin: 0 auto; padding: 0 16px; }
+
+/* ---------- portada ---------- */
+.portada { background: radial-gradient(120% 70% at 85% 0%, var(--amarillo) 0%, transparent 55%), radial-gradient(120% 80% at 0% 10%, #cfe9fb 0%, transparent 60%), var(--fondo); }
+.portada .ancho { padding-top: max(40px, env(safe-area-inset-top)); padding-bottom: 40px; display: flex; flex-direction: column; gap: 22px; min-height: 100dvh; justify-content: center; }
+.logo { width: 76px; height: 76px; border-radius: 22px; box-shadow: var(--sombra); background: #fff; display: grid; place-items: center; }
+.portada h1 { font-size: clamp(32px, 8vw, 46px); letter-spacing: -0.03em; line-height: 1.05; }
+.portada h1 span { background: linear-gradient(transparent 62%, var(--amarillo) 62%); }
+.portada .bajada { font-size: 18px; color: var(--tenue); max-width: 34em; }
+.promesas { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+.promesa { background: var(--superficie); border: 1px solid var(--borde); border-radius: 16px; padding: 14px; display: flex; gap: 12px; align-items: flex-start; box-shadow: var(--sombra); }
+.promesa b { display: block; }
+.promesa small { color: var(--tenue); font-size: 14px; }
+.promesa .emoji { font-size: 24px; line-height: 1; }
+.botones { display: flex; flex-wrap: wrap; gap: 10px; }
+.boton { border: 1px solid var(--borde); background: var(--superficie); border-radius: 14px; padding: 13px 18px; font-weight: 600; display: inline-flex; align-items: center; gap: 8px; min-height: 48px; }
+.boton.principal { background: var(--azul); border-color: #6fb6e4; color: var(--azul-texto); box-shadow: 0 6px 16px rgba(43,124,186,.25); }
+.boton.amarillo { background: var(--amarillo); border-color: #f0cd63; color: var(--amarillo-texto); }
+.nota { font-size: 13px; color: var(--tenue); }
+
+/* ---------- mapa ---------- */
+.cabeza { position: sticky; top: 0; z-index: 5; background: color-mix(in srgb, var(--fondo) 90%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--borde); }
+.cabeza .ancho { display: flex; align-items: center; gap: 10px; padding-top: max(10px, env(safe-area-inset-top)); padding-bottom: 10px; }
+.cabeza h2 { font-size: 19px; flex: 1; letter-spacing: -0.02em; }
+.icono { border: 0; background: var(--superficie); border: 1px solid var(--borde); width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; font-size: 18px; flex-shrink: 0; }
+.mapa-intro { padding: 18px 0 8px; color: var(--tenue); }
+.mapa-caja { background: var(--superficie); border: 1px solid var(--borde); border-radius: 22px; box-shadow: var(--sombra); padding: 10px 6px 16px; margin-bottom: 28px; }
+#mapa svg { width: 100%; height: auto; display: block; max-width: 560px; margin: 0 auto; }
+#mapa .hoja-nodo { cursor: pointer; }
+#mapa .hoja-nodo:hover rect, #mapa .hoja-nodo:focus rect { filter: brightness(.95); stroke-width: 2; }
+#mapa .hoja-nodo:focus { outline: none; }
+#mapa .hoja-nodo:focus-visible rect { stroke: var(--texto); stroke-width: 2.5; }
+
+/* ---------- tour ---------- */
+.tour > .ancho { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+.progreso { height: 4px; background: var(--superficie-2); }
+.progreso i { display: block; height: 100%; background: var(--azul-oscuro); transition: width .3s; }
+.paso { display: grid; gap: 18px; padding-top: 16px; }
+@media (min-width: 760px) { .paso { grid-template-columns: 340px 1fr; align-items: start; gap: 32px; } .telefono-col { position: sticky; top: 84px; } }
+.meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 6px; }
+.chip { font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: var(--superficie-2); color: var(--tenue); }
+.chip.capitulo { color: #fff; }
+.quien { background: var(--amarillo-suave); color: var(--amarillo-texto); }
+.paso h3 { font-size: 24px; letter-spacing: -0.02em; line-height: 1.15; margin-bottom: 6px; }
+.intro { color: var(--tenue); margin-bottom: 14px; }
+.telefono-col { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.telefono { position: relative; width: min(68vw, 300px); border-radius: 34px; padding: 9px; background: #17324a; box-shadow: 0 18px 40px rgba(23,50,74,.25); touch-action: pan-y; user-select: none; }
+.pantalla { position: relative; border-radius: 26px; overflow: hidden; background: #fff; aspect-ratio: 1082 / 2402; }
+.pantalla img { width: 100%; height: 100%; display: block; -webkit-user-drag: none; }
+.pin { position: absolute; transform: translate(-50%, -50%); width: 30px; height: 30px; border-radius: 50%; border: 2px solid #fff; background: var(--azul-oscuro); color: #fff; font-weight: 800; font-size: 14px; display: grid; place-items: center; box-shadow: 0 3px 10px rgba(0,0,0,.3); padding: 0; z-index: 4; }
+.pin::after { content: ''; position: absolute; inset: -7px; border-radius: 50%; border: 3px solid var(--azul-oscuro); opacity: 0; animation: latido 2s infinite; }
+.pin.activo { background: var(--amarillo); color: var(--amarillo-texto); border-color: var(--amarillo-texto); transform: translate(-50%, -50%) scale(1.15); }
+.pin.activo::after { border-color: #f0cd63; }
+@keyframes latido { 0% { transform: scale(.7); opacity: .8; } 80%, 100% { transform: scale(1.5); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .pin::after { animation: none; } }
+.burbuja { position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 3; background: rgba(255,255,255,.97); border-radius: 16px; padding: 10px 12px; box-shadow: 0 6px 18px rgba(0,0,0,.18); font-size: 13px; line-height: 1.35; display: none; }
+.burbuja.ver { display: block; animation: sube .2s ease-out; }
+.burbuja b { display: block; font-size: 14px; margin-bottom: 2px; }
+@keyframes sube { from { transform: translateY(8px); opacity: 0; } }
+.zoom { border: 0; background: none; color: var(--azul-oscuro); font-weight: 600; font-size: 14px; padding: 6px 10px; }
+.pista { font-size: 13px; color: var(--tenue); text-align: center; }
+.explicaciones { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.explicaciones li button { width: 100%; text-align: left; display: flex; gap: 12px; align-items: flex-start; background: var(--superficie); border: 1px solid var(--borde); border-radius: 16px; padding: 12px 14px; }
+.explicaciones li button.activo { border-color: #f0cd63; background: var(--amarillo-suave); }
+.explicaciones .num { flex-shrink: 0; width: 26px; height: 26px; border-radius: 50%; background: var(--azul-oscuro); color: #fff; font-weight: 800; font-size: 13px; display: grid; place-items: center; }
+.explicaciones button.activo .num { background: var(--amarillo); color: var(--amarillo-texto); }
+.explicaciones b { display: block; }
+.explicaciones small { display: block; color: var(--tenue); font-size: 14px; margin-top: 2px; }
+.ejemplo { margin-top: 14px; font-size: 13px; color: var(--tenue); }
+.navegacion { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; background: color-mix(in srgb, var(--superficie) 94%, transparent); backdrop-filter: blur(10px); border-top: 1px solid var(--borde); padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); }
+.navegacion .fila { max-width: 980px; margin: 0 auto; display: flex; gap: 10px; align-items: center; }
+.navegacion .boton { flex: 1; justify-content: center; }
+.navegacion .icono { width: 48px; height: 48px; }
+
+/* ---------- ampliar ---------- */
+.ampliada { position: fixed; inset: 0; z-index: 20; background: rgba(10,25,40,.92); overflow: auto; display: none; padding: 16px; }
+.ampliada.ver { display: block; }
+.ampliada img { width: 100%; max-width: 560px; display: block; margin: 0 auto; border-radius: 18px; }
+.ampliada button { position: fixed; top: max(12px, env(safe-area-inset-top)); right: 12px; }
+
+/* ---------- final ---------- */
+.final .ancho { padding-top: 20px; padding-bottom: 60px; display: flex; flex-direction: column; gap: 18px; }
+.tarjeta { background: var(--superficie); border: 1px solid var(--borde); border-radius: 20px; padding: 18px; box-shadow: var(--sombra); }
+.tarjeta h3 { font-size: 20px; margin-bottom: 4px; letter-spacing: -0.02em; }
+.pregunta { margin-top: 16px; }
+.pregunta p { font-weight: 600; margin-bottom: 8px; }
+.opcion { display: block; width: 100%; text-align: left; border: 1px solid var(--borde); background: var(--superficie-2); border-radius: 12px; padding: 11px 14px; margin-bottom: 6px; }
+.opcion.bien { background: color-mix(in srgb, var(--verde) 14%, white); border-color: var(--verde); }
+.opcion.mal { background: color-mix(in srgb, var(--rojo) 10%, white); border-color: var(--rojo); }
+.explica { font-size: 14px; color: var(--tenue); margin: 2px 0 0; }
+.puntaje { margin-top: 14px; font-weight: 700; font-size: 18px; }
+.lista-check { list-style: none; padding: 0; margin: 10px 0 0; display: flex; flex-direction: column; gap: 6px; }
+.lista-check label { display: flex; gap: 12px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; background: var(--superficie-2); cursor: pointer; }
+.lista-check input { width: 22px; height: 22px; flex-shrink: 0; accent-color: var(--verde); margin: 0; }
+.lista-check input:checked + span { text-decoration: line-through; color: var(--tenue); }
+.roles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.roles-titulo { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--tenue); margin-bottom: 8px; }
+.rol { border: 2px solid var(--borde); background: var(--superficie); border-radius: 16px; padding: 12px 8px; display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; box-shadow: var(--sombra); transition: border-color .15s, background .15s; }
+.rol .emoji { font-size: 26px; line-height: 1.2; }
+.rol b { font-size: 14px; }
+.rol small { font-size: 12px; color: var(--tenue); }
+.rol[aria-pressed="true"] { border-color: var(--azul-oscuro); background: #e3f2fc; }
+.rol[aria-pressed="true"] b { color: var(--azul-oscuro); }
+.chip-rol { border: 1px solid var(--borde); background: var(--superficie); font-size: 13px; font-weight: 700; padding: 6px 10px; border-radius: 999px; white-space: nowrap; }
+.oculto { display: none !important; }
+@media (max-width: 520px) { .chip-rol-nombre { display: none; } }
+.pronto { background: linear-gradient(135deg, #d9eefc, var(--amarillo)); border: 0; }
+</style>
+</head>
+<body>
+
+<!-- ============ PORTADA ============ -->
+<section class="vista portada activa" id="v-portada">
+  <div class="ancho">
+    <div class="logo" aria-hidden="true">
+      <svg width="52" height="52" viewBox="0 0 96 96"><circle cx="70" cy="26" r="16" fill="#ffe08a"/><path d="M24 20 L48 50 L72 20 M48 48 L48 78" stroke="#17324a" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
+    </div>
+    <div id="selector-rol">
+      <p class="roles-titulo">¿Quién eres?</p>
+      <div class="roles" id="roles" role="group" aria-label="Elige tu rol"></div>
+    </div>
+    <div>
+      <h1 id="p-saludo"></h1>
+    </div>
+    <p class="bajada" id="p-bajada"></p>
+    <div class="promesas" id="p-promesas"></div>
+    <div class="botones">
+      <button class="boton principal" data-ir="tour" data-paso="0" id="p-empezar">▶ Empezar el recorrido</button>
+      <button class="boton amarillo" data-ir="mapa">🧠 Ver el mapa</button>
+    </div>
+    <p class="nota">Todo lo que vas a ver usa <b>datos de ejemplo</b>: los nombres, platos y valores son inventados para mostrar cómo funciona.</p>
+  </div>
+</section>
+
+<!-- ============ MAPA ============ -->
+<section class="vista" id="v-mapa">
+  <header class="cabeza"><div class="ancho">
+    <button class="icono" data-ir="portada" aria-label="Volver a la portada">←</button>
+    <h2>El mapa de YoniWork</h2>
+    <button class="chip-rol" data-ir="portada" aria-label="Cambiar de rol"></button>
+    <button class="icono" data-ir="tour" aria-label="Ir al recorrido">▶</button>
+  </div></header>
+  <div class="ancho">
+    <p class="mapa-intro">Cada rama es una parte de la app y cada hojita una función. <b>Toca cualquier hojita</b> y te llevo directo a esa pantalla.</p>
+    <div class="mapa-caja"><div id="mapa"></div></div>
+  </div>
+</section>
+
+<!-- ============ TOUR ============ -->
+<section class="vista tour" id="v-tour">
+  <header class="cabeza">
+    <div class="ancho">
+      <button class="icono" data-ir="mapa" aria-label="Ver el mapa">🧠</button>
+      <h2 id="t-capitulo">Recorrido</h2>
+      <button class="chip-rol" data-ir="portada" aria-label="Cambiar de rol"></button>
+      <span class="chip" id="t-contador"></span>
+    </div>
+    <div class="progreso"><i id="t-progreso"></i></div>
+  </header>
+  <div class="ancho">
+    <article class="paso">
+      <div class="telefono-col">
+        <div class="telefono" id="t-telefono">
+          <div class="pantalla">
+            <img id="t-img" alt="">
+            <div id="t-pines"></div>
+            <div class="burbuja" id="t-burbuja" role="status"></div>
+          </div>
+        </div>
+        <button class="zoom" id="t-zoom">🔍 Ver la pantalla grande</button>
+      </div>
+      <div>
+        <div class="meta"><span class="chip capitulo" id="t-chip"></span><span class="chip quien" id="t-quien"></span></div>
+        <h3 id="t-titulo"></h3>
+        <p class="intro" id="t-intro"></p>
+        <ul class="explicaciones" id="t-lista"></ul>
+        <p class="pista" id="t-pista">Toca los números sobre la pantalla 👆 · desliza para pasar</p>
+      </div>
+    </article>
+  </div>
+  <nav class="navegacion"><div class="fila">
+    <button class="icono" id="t-atras" aria-label="Anterior">←</button>
+    <button class="boton principal" id="t-siguiente">Siguiente →</button>
+  </div></nav>
+</section>
+
+<!-- ============ FINAL ============ -->
+<section class="vista final" id="v-final">
+  <header class="cabeza"><div class="ancho">
+    <button class="icono" data-ir="tour" data-paso="ultimo" aria-label="Volver al recorrido">←</button>
+    <h2>¡Lo lograste! 🎉</h2>
+    <button class="icono" data-ir="mapa" aria-label="Ver el mapa">🧠</button>
+  </div></header>
+  <div class="ancho">
+    <div class="tarjeta">
+      <h3>Prueba rápida</h3>
+      <p class="nota" id="quiz-nota"></p>
+      <div id="quiz"></div>
+      <p class="puntaje" id="puntaje"></p>
+    </div>
+    <div class="tarjeta" id="t-arrancar">
+      <h3>Para arrancar</h3>
+      <p class="nota">Ve tachando a medida que lo hagas. Se queda guardado en este celular.</p>
+      <ul class="lista-check" id="checklist"></ul>
+    </div>
+    <div class="tarjeta pronto" id="t-pronto">
+      <h3>🍕 Lo que viene: la pizzería</h3>
+      <p>Cuando el negocio esté aprobado, se agrega en minutos y funciona igual que los otros: su encargada, su caja con base y devuelta, y menú QR en cada mesa.</p>
+    </div>
+    <div class="botones">
+      <button class="boton" data-ir="tour" data-paso="0">↺ Ver el recorrido otra vez</button>
+      <button class="boton amarillo" data-ir="mapa">🧠 Volver al mapa</button>
+    </div>
+  </div>
+</section>
+
+<div class="ampliada" id="ampliada" role="dialog" aria-label="Pantalla ampliada">
+  <button class="icono" id="cerrar-ampliada" aria-label="Cerrar">✕</button>
+  <img id="img-ampliada" alt="">
+</div>
+
+<script>
+const DATOS = /*DATOS*/;
+const { imgs, capitulos, roles } = DATOS;
+const $ = id => document.getElementById(id);
+const ROLES = Object.keys(roles); // cada archivo trae solo los roles de quien lo recibe
+let rol = 'yoni';
+let pasos = [], ramas = [], quiz = [], checklist = [];
+const guardar = (k, v) => { try { localStorage.setItem('yw_' + k, JSON.stringify(v)) } catch {} };
+const leer = (k, d) => { try { const v = localStorage.getItem('yw_' + k); return v === null ? d : JSON.parse(v) } catch { return d } };
+
+// ---------- rol ----------
+// El enlace puede traer el rol (#enc, #cli/paso-2) para mandárselo a cada quien.
+function ponerRol(r) {
+  rol = ROLES.includes(r) ? r : ROLES[0];
+  guardar('rol', rol);
+  const R = roles[rol];
+  ({ pasos, ramas, quiz, checklist } = R);
+  $('roles').innerHTML = ROLES.map(k => `<button class="rol" data-rol="${k}" aria-pressed="${k === rol}">
+    <span class="emoji">${roles[k].emoji}</span><b>${roles[k].nombre}</b><small>${roles[k].etiqueta}</small></button>`).join('');
+  $('p-saludo').innerHTML = R.saludo;
+  $('p-bajada').textContent = R.bajada;
+  $('p-promesas').innerHTML = R.promesas.map(x => `<div class="promesa"><span class="emoji">${x.emoji}</span><div><b>${x.titulo}</b><small>${x.texto}</small></div></div>`).join('');
+  $('p-empezar').textContent = `▶ Empezar el recorrido · ${R.tiempo}`;
+  document.querySelectorAll('.chip-rol').forEach(b => b.innerHTML = `${R.emoji}<span class="chip-rol-nombre"> ${R.nombre}</span> ▾`);
+  $('selector-rol').classList.toggle('oculto', ROLES.length < 2);
+  document.querySelectorAll('.chip-rol').forEach(b => b.classList.toggle('oculto', ROLES.length < 2));
+  $('t-arrancar').classList.toggle('oculto', !checklist.length);
+  $('t-pronto').classList.toggle('oculto', rol !== 'yoni');
+  $('quiz-nota').textContent = `${quiz.length} preguntas para ver si quedó claro. Sin presión 😄`;
+  actual = Math.min(leer('paso_' + rol, 0), pasos.length - 1);
+  dibujarMapa(); pintarQuiz(); pintarChecklist();
+}
+$('roles').addEventListener('click', e => {
+  const b = e.target.closest('.rol'); if (!b) return;
+  ponerRol(b.dataset.rol);
+  history.replaceState(null, '', '#' + rol);
+});
+
+// ---------- navegación entre vistas ----------
+let actual = 0;
+function mostrar(vista, paso) {
+  document.querySelectorAll('.vista').forEach(v => v.classList.toggle('activa', v.id === 'v-' + vista));
+  if (vista === 'tour') pintarPaso(paso === undefined ? actual : paso);
+  window.scrollTo(0, 0);
+  const hash = '#' + rol + (vista === 'tour' ? '/paso-' + (actual + 1) : vista === 'portada' ? '' : '/' + vista);
+  if (location.hash !== hash) history.replaceState(null, '', hash);
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-ir]');
+  if (!b) return;
+  const p = b.dataset.paso;
+  mostrar(b.dataset.ir, p === 'ultimo' ? pasos.length - 1 : p === undefined ? undefined : Number(p));
+});
+
+// ---------- mapa mental ----------
+function dibujarMapa() {
+  const W = 400, xRama = 18, wRama = 142, xHoja = 196, wHoja = 194, hHoja = 30, sep = 8, gapRama = 26;
+  let y = 118, partes = [], anterior = null;
+  const raiz = { x: W / 2, y: 46 };
+  partes.push(`<defs><filter id="sombra" x="-10%" y="-20%" width="120%" height="160%"><feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#17324a" flood-opacity=".18"/></filter></defs>`);
+  const cuerpo = [];
+  for (const r of ramas) {
+    const n = Math.max(r.hojas.length, 1);
+    const alto = n * hHoja + (n - 1) * sep;
+    const yc = y + alto / 2;
+    // tronco: de la raíz (o de la rama anterior) a esta rama
+    const xc = xRama + wRama / 2;
+    const d = anterior === null
+      ? `M ${raiz.x} ${raiz.y + 28} C ${raiz.x} ${raiz.y + 60}, ${xc} ${raiz.y + 40}, ${xc} ${yc - 26}`
+      : `M ${xc} ${anterior + 26} L ${xc} ${yc - 26}`;
+    cuerpo.push(`<path d="${d}" fill="none" stroke="${r.color}" stroke-width="6" stroke-linecap="round" opacity=".45" ${r.pronto ? 'stroke-dasharray="1 10"' : ''}/>`);
+    anterior = yc;
+    r.hojas.forEach((h, i) => {
+      const yh = y + i * (hHoja + sep) + hHoja / 2;
+      cuerpo.push(`<path d="M ${xRama + wRama} ${yc} C ${xRama + wRama + 26} ${yc}, ${xHoja - 26} ${yh}, ${xHoja} ${yh}" fill="none" stroke="${r.color}" stroke-width="2.5" opacity=".6" ${r.pronto ? 'stroke-dasharray="3 5"' : ''}/>`);
+      const enlace = h.paso !== null && h.paso !== undefined;
+      cuerpo.push(`<g class="${enlace ? 'hoja-nodo' : ''}" ${enlace ? `tabindex="0" role="button" data-paso="${h.paso}" aria-label="${h.texto}: ver pantalla"` : ''}>
+        <rect x="${xHoja}" y="${yh - hHoja / 2}" width="${wHoja}" height="${hHoja}" rx="${hHoja / 2}" fill="${r.suave}" stroke="${r.color}" stroke-opacity=".5" ${r.pronto ? 'stroke-dasharray="4 3"' : ''}/>
+        <text x="${xHoja + 14}" y="${yh + 4.5}" font-size="13" fill="#17324a">${h.texto}</text>
+        ${enlace ? `<text x="${xHoja + wHoja - 14}" y="${yh + 4.5}" font-size="13" fill="${r.color}" text-anchor="end">›</text>` : ''}
+      </g>`);
+    });
+    cuerpo.push(`<g filter="url(#sombra)"><rect x="${xRama}" y="${yc - 26}" width="${wRama}" height="52" rx="16" fill="${r.color}" ${r.pronto ? 'fill-opacity=".55"' : ''}/></g>
+      <text x="${xRama + 14}" y="${yc - 4}" font-size="14" font-weight="800" fill="#fff">${r.emoji} ${r.titulo}</text>
+      <text x="${xRama + 14}" y="${yc + 14}" font-size="12" fill="#fff" opacity=".92">${r.sub}</text>`);
+    y += alto + gapRama;
+  }
+  partes.push(...cuerpo);
+  partes.push(`<g filter="url(#sombra)"><rect x="${raiz.x - 92}" y="${raiz.y - 28}" width="184" height="56" rx="28" fill="#ffe8a3" stroke="#f0cd63"/></g>
+    <text x="${raiz.x}" y="${raiz.y + 7}" font-size="20" font-weight="800" text-anchor="middle" fill="#17324a">YoniWork</text>`);
+  $('mapa').innerHTML = `<svg viewBox="0 0 ${W} ${y}" role="img" aria-label="Mapa de funciones de YoniWork por negocio">${partes.join('')}</svg>`;
+  $('mapa').querySelectorAll('.hoja-nodo').forEach(g => {
+    const ir = () => mostrar('tour', Number(g.dataset.paso));
+    g.addEventListener('click', ir);
+    g.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ir() } });
+  });
+}
+
+// ---------- recorrido ----------
+let pinActivo = null;
+function pintarPaso(i) {
+  actual = Math.max(0, Math.min(pasos.length - 1, i));
+  guardar('paso_' + rol, actual);
+  const p = pasos[actual];
+  const cap = capitulos[p.capitulo];
+  $('t-capitulo').textContent = cap.nombre;
+  $('t-contador').textContent = `${actual + 1} / ${pasos.length}`;
+  $('t-progreso').style.width = `${((actual + 1) / pasos.length) * 100}%`;
+  $('t-chip').textContent = cap.nombre;
+  $('t-chip').style.background = cap.color;
+  $('t-quien').textContent = roles[rol].quien[p.quien];
+  $('t-titulo').textContent = p.titulo;
+  $('t-intro').textContent = p.intro;
+  $('t-img').src = imgs[p.img];
+  $('t-img').alt = `Pantalla: ${p.titulo}`;
+  $('t-pines').innerHTML = p.pines.map((x, k) =>
+    `<button class="pin" style="left:${x.x}%;top:${x.y}%" data-k="${k}" aria-label="${k + 1}: ${x.titulo}">${k + 1}</button>`).join('');
+  $('t-lista').innerHTML = p.pines.map((x, k) =>
+    `<li><button data-k="${k}"><span class="num">${k + 1}</span><span><b>${x.titulo}</b><small>${x.texto}</small></span></button></li>`).join('');
+  $('t-pista').style.display = p.pines.length ? '' : 'none';
+  $('t-burbuja').classList.remove('ver');
+  pinActivo = null;
+  $('t-atras').disabled = actual === 0;
+  $('t-atras').style.opacity = actual === 0 ? .4 : 1;
+  $('t-siguiente').textContent = actual === pasos.length - 1 ? '¡Terminar! 🎉' : 'Siguiente →';
+  const hash = `#${rol}/paso-${actual + 1}`;
+  if (location.hash !== hash) history.replaceState(null, '', hash);
+  const sig = pasos[actual + 1]; if (sig) { const im = new Image(); im.src = imgs[sig.img]; }
+}
+function activarPin(k, desdeLista) {
+  const p = pasos[actual].pines[k];
+  if (pinActivo === k) { k = null }
+  pinActivo = k;
+  document.querySelectorAll('#t-pines .pin, #t-lista button').forEach(b => b.classList.toggle('activo', Number(b.dataset.k) === k));
+  const bu = $('t-burbuja');
+  if (k === null) { bu.classList.remove('ver'); return; }
+  bu.innerHTML = `<b>${k + 1}. ${p.titulo}</b>${p.texto}`;
+  bu.style.top = p.y > 55 ? '8px' : '';
+  bu.style.bottom = p.y > 55 ? 'auto' : '8px';
+  bu.classList.add('ver');
+  if (desdeLista) $('t-telefono').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+$('t-pines').addEventListener('click', e => { const b = e.target.closest('.pin'); if (b) activarPin(Number(b.dataset.k)); });
+$('t-lista').addEventListener('click', e => { const b = e.target.closest('button'); if (b) activarPin(Number(b.dataset.k), true); });
+$('t-burbuja').addEventListener('click', () => activarPin(pinActivo));
+$('t-siguiente').addEventListener('click', () => actual === pasos.length - 1 ? mostrar('final') : mostrar('tour', actual + 1));
+$('t-atras').addEventListener('click', () => mostrar('tour', actual - 1));
+document.addEventListener('keydown', e => {
+  if (!$('v-tour').classList.contains('activa') || $('ampliada').classList.contains('ver')) return;
+  if (e.key === 'ArrowRight') $('t-siguiente').click();
+  if (e.key === 'ArrowLeft' && actual > 0) mostrar('tour', actual - 1);
+});
+// deslizar sobre el teléfono
+let x0 = null, y0 = null;
+$('t-telefono').addEventListener('touchstart', e => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY }, { passive: true });
+$('t-telefono').addEventListener('touchend', e => {
+  if (x0 === null) return;
+  const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0;
+  x0 = null;
+  if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) dx < 0 ? $('t-siguiente').click() : actual > 0 && mostrar('tour', actual - 1);
+});
+// ampliar
+$('t-zoom').addEventListener('click', () => { $('img-ampliada').src = imgs[pasos[actual].img]; $('ampliada').classList.add('ver'); });
+$('cerrar-ampliada').addEventListener('click', () => $('ampliada').classList.remove('ver'));
+$('ampliada').addEventListener('click', e => { if (e.target.id === 'ampliada') $('ampliada').classList.remove('ver'); });
+
+// ---------- prueba ----------
+function pintarQuiz() {
+  const resp = leer('quiz_' + rol, {});
+  $('quiz').innerHTML = quiz.map((q, i) => `<div class="pregunta"><p>${i + 1}. ${q.pregunta}</p>${q.opciones.map((o, j) => {
+    const elegida = resp[i] === j, respondida = resp[i] !== undefined;
+    const clase = respondida ? (j === q.correcta ? 'bien' : elegida ? 'mal' : '') : '';
+    return `<button class="opcion ${clase}" data-q="${i}" data-o="${j}" ${respondida ? 'aria-disabled="true"' : ''}>${respondida && j === q.correcta ? '✓ ' : respondida && elegida ? '✗ ' : ''}${o}</button>`;
+  }).join('')}${resp[i] !== undefined ? `<p class="explica">${resp[i] === q.correcta ? '¡Exacto! ' : 'Casi. '}${q.explica}</p>` : ''}</div>`).join('');
+  const n = Object.keys(resp).length, bien = Object.entries(resp).filter(([i, j]) => quiz[i].correcta === j).length;
+  $('puntaje').textContent = n === quiz.length ? `${bien} de ${quiz.length} ${bien === quiz.length ? '🏆 ¡Perfecto, ya eres experto!' : bien >= quiz.length - 2 ? '👏 ¡Muy bien!' : '🙂 Dale otra vuelta al recorrido'}` : '';
+}
+$('quiz').addEventListener('click', e => {
+  const b = e.target.closest('.opcion'); if (!b || b.getAttribute('aria-disabled')) return;
+  const resp = leer('quiz_' + rol, {}); resp[b.dataset.q] = Number(b.dataset.o); guardar('quiz_' + rol, resp); pintarQuiz();
+});
+function pintarChecklist() {
+  const hechos = leer('check_' + rol, []);
+  $('checklist').innerHTML = checklist.map((t, i) => `<li><label><input type="checkbox" data-i="${i}" ${hechos.includes(i) ? 'checked' : ''}><span>${t}</span></label></li>`).join('');
+}
+$('checklist').addEventListener('change', e => {
+  const hechos = new Set(leer('check_' + rol, [])); const i = Number(e.target.dataset.i);
+  e.target.checked ? hechos.add(i) : hechos.delete(i); guardar('check_' + rol, [...hechos]);
+});
+
+// ---------- arranque ----------
+// #enc, #enc/paso-3, #enc/mapa, #enc/final (y los enlaces viejos #paso-3, #mapa)
+const h = location.hash.slice(1).split('/');
+const conRol = ROLES.includes(h[0]);
+ponerRol(conRol ? h[0] : leer('rol', ROLES[0]));
+const destino = conRol ? h[1] || '' : h[0];
+const m = destino.match(/^paso-(\d+)$/);
+// #enc/ver-caja: el botón "?" de una pantalla de la app abre directo su paso.
+const ver = destino.startsWith('ver-') ? pasos.findIndex(p => p.img === destino.slice(4)) : -1;
+if (ver >= 0) mostrar('tour', ver);
+else if (m) mostrar('tour', Number(m[1]) - 1);
+else if (destino === 'mapa' || destino === 'final') mostrar(destino);
+</script>
+</body>
+</html>

@@ -29,7 +29,7 @@ export default function Avisos() {
   const lista = avisos.datos || []
   return (
     <>
-      <Cabecera titulo="Avisos" alVolver={() => navegar(-1)}>
+      <Cabecera titulo="Avisos" ayuda="avisos" alVolver={() => navegar(-1)}>
         <button className="icono" onClick={avisos.recargar} aria-label="Actualizar"><RefreshCw size={18} /></button>
       </Cabecera>
       {avisos.desdeCache && avisos.en && <p className="aviso">Sin señal: avisos de {haceTexto(avisos.en)}.</p>}
