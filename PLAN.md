@@ -105,12 +105,22 @@ Todo, menos la recepción de Yoni y la configuración del menú, funciona sin se
 7. Al llegar se marca lo recibido y el precio real (actualiza el precio del insumo). Se paga de contado (desde la caja o desde una cuenta de Yoni) o queda a crédito con fecha límite.
 8. Yoni ve en Inicio las deudas con proveedores (vencidas en rojo) y a quién toca pedir.
 
+## Cómo funciona el personal (fase 4)
+
+1. Cada persona tiene negocio principal, color, forma de pago (por turno, semanal, quincenal o mensual), valor y, si aplica, horario fijo por día.
+2. **Cronograma**: vista semanal por defecto y mensual. Las semanas se llenan solas con los horarios fijos la primera vez que se miran (desde la semana actual). Un turno fijo que se borra no vuelve a aparecer.
+3. **Arrastrar**: mantener presionado un nombre de la paleta y soltarlo en un día crea el turno (con su horario fijo, el último que tuvo o uno típico del negocio). Arrastrar un turno lo mueve de día; soltarlo abajo lo quita. Tocarlo permite cambiar horas y nota. Funciona sin señal.
+4. "Copiar turnos de la semana pasada" sirve para quienes no tienen horario fijo. Se avisa si alguien tiene turno el mismo día en el otro negocio.
+5. **Pagos**: quincenal el 15 y el último día del mes, semanal el domingo, mensual el último día. Si entró a mitad de periodo se calcula la parte proporcional. Por turno se debe cada turno trabajado sin pagar, por negocio.
+6. Yoni paga desde una cuenta (crea el egreso en Finanzas, categoría Nómina) o con la caja. El encargado ve solo a los de pago por turno y les paga con la caja; al recibir la caja, el gasto queda ligado al pago. Un pago se puede deshacer.
+7. En Inicio, Yoni ve los pagos de personal vencidos, de hoy y de los próximos 3 días.
+
 ## Fases
 
 1. **Base + Finanzas**: estructura, login, esquema completo y finanzas rápidas. ✅
 2. **Caja diaria y comandas**: apertura y cierre, mesas, cuentas y menú interno. ✅
 3. **Proveedores, inventario y sugerencias**. ✅
-4. **Empleados, cronograma y nómina**.
+4. **Empleados, cronograma y nómina**. ✅
 5. **Menú QR público, barra y reservas de la discoteca**.
 6. **Inicio con indicadores, notificaciones y pizzería**.
 

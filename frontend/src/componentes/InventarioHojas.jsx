@@ -7,7 +7,7 @@ import { pesos, aNumero, conPuntos, aDecimal, cantidad } from '../utils/formato'
 
 const avisar = e => alert(e.message === 'Sin conexión' ? 'Necesitas señal para guardar esto.' : e.message)
 
-function Hoja({ titulo, alCerrar, children }) {
+export function Hoja({ titulo, alCerrar, children }) {
   return (
     <div className="hoja-fondo" onClick={alCerrar}>
       <div className="hoja hoja-alta" onClick={e => e.stopPropagation()}>
@@ -21,7 +21,7 @@ function Hoja({ titulo, alCerrar, children }) {
   )
 }
 
-const Campo = ({ etiqueta, children, ayuda }) => (
+export const Campo = ({ etiqueta, children, ayuda }) => (
   <label className="campo-etiquetado">
     <span>{etiqueta}</span>
     {children}
@@ -152,7 +152,7 @@ export function EditarInsumo({ insumo, negocioId, proveedores, alCerrar, alGuard
 }
 
 // ---------- forma de pago de un pedido ----------
-function ElegirPago({ esAdmin, valor, onChange, negocioId, sinDespues = false }) {
+export function ElegirPago({ esAdmin, valor, onChange, negocioId, sinDespues = false }) {
   const { datos: cuentas } = useDatos('/cuentas')
   const opciones = [
     ...(sinDespues ? [] : [{ k: 'despues', txt: 'Después' }]),
@@ -170,7 +170,7 @@ function ElegirPago({ esAdmin, valor, onChange, negocioId, sinDespues = false })
     </div>
   )
 }
-const aPago = v => (v === 'caja' ? { desde_caja: true } : v?.startsWith('cuenta:') ? { cuenta_id: Number(v.slice(7)) } : null)
+export const aPago = v => (v === 'caja' ? { desde_caja: true } : v?.startsWith('cuenta:') ? { cuenta_id: Number(v.slice(7)) } : null)
 
 export function RecibirPedido({ id, negocioId, esAdmin, alCerrar, alGuardar }) {
   const { datos: pedido } = useDatos(`/pedidos/${id}`)

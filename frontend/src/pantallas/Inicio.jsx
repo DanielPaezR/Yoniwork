@@ -5,6 +5,7 @@ import Cabecera from '../componentes/Cabecera'
 import NuevoMovimiento from '../componentes/NuevoMovimiento'
 import PorRecibir from '../componentes/PorRecibir'
 import AvisosProveedores from '../componentes/AvisosProveedores'
+import AvisosNomina from '../componentes/AvisosNomina'
 import { useDatos } from '../servicios/api'
 import { pesos, pesosCorto, hoy } from '../utils/formato'
 
@@ -68,6 +69,7 @@ export default function Inicio({ usuario }) {
         </>
       )}
 
+      {esAdmin && <AvisosNomina />}
       {esAdmin && <AvisosProveedores />}
 
       <section className="atajos">

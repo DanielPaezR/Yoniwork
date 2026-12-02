@@ -15,13 +15,19 @@ import Mas from './pantallas/Mas'
 import Inventario from './pantallas/Inventario'
 import PedidoNuevo from './pantallas/PedidoNuevo'
 import Conteo from './pantallas/Conteo'
+import Personal from './pantallas/Personal'
+import { lunesDe } from './servicios/personal'
+import { hoy, sumarDias } from './utils/formato'
 
 // Lo que se descarga al entrar para poder trabajar sin señal.
 function esenciales(usuario) {
   const base = ['/negocios', '/cuentas', '/categorias']
-  if (usuario.rol === 'admin') return [...base, '/caja/turnos?estado=cerrado', '/pedidos/por-pagar']
+  const l = lunesDe(hoy())
+  const semana = n => `/turnos?negocio_id=${n}&desde=${l}&hasta=${sumarDias(l, 6)}`
+  if (usuario.rol === 'admin') return [...base, '/caja/turnos?estado=cerrado', '/pedidos/por-pagar', '/nomina']
   const n = usuario.negocio_id
-  return [...base, ...rutasEsenciales(n), `/proveedores?negocio_id=${n}`, `/insumos?negocio_id=${n}`, `/pedidos?negocio_id=${n}`]
+  return [...base, ...rutasEsenciales(n), `/proveedores?negocio_id=${n}`, `/insumos?negocio_id=${n}`, `/pedidos?negocio_id=${n}`,
+    `/empleados?negocio_id=${n}`, semana(n), `/nomina?negocio_id=${n}`]
 }
 
 export default function App() {
@@ -55,8 +61,7 @@ export default function App() {
           {esAdmin && <Route path="/finanzas" element={<Finanzas />} />}
           {esAdmin && <Route path="/menu" element={<MenuMesas />} />}
           {esAdmin && <Route path="/usuarios" element={<Usuarios />} />}
-          {esAdmin && <Route path="/personal" element={<Proximamente titulo="Personal" fase={4}
-            texto="Cronograma semanal y mensual con turnos que se arrastran, horarios fijos, y fechas de pago por turno o quincena." />} />}
+          <Route path="/personal" element={<Personal />} />
           <Route path="/mas" element={<Mas usuario={usuario} />} />
           <Route path="/proveedores" element={<Inventario />} />
           <Route path="/proveedores/:id/pedido" element={<PedidoNuevo />} />
