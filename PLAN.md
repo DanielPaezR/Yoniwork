@@ -20,8 +20,8 @@ PWA para el celular con la que Yoni administra sus negocios (restaurante, discot
 | Rol | Quién | Qué ve |
 |---|---|---|
 | `admin` | Yoni (y Daniel como soporte) | Todo, en todos los negocios |
-| `encargado` | Sebastián (restaurante), Laura (discoteca) | Caja de su negocio: abrir con base, mesas, cierre y entrega de cuentas, gastos de caja |
-| `mesero` / `barra` | Personal | Tomar pedidos y ver comandas de su negocio |
+| `encargado` | Sebastián (El Mirador), Laura (La Estación) | Caja de su negocio: abrir con base, mesas, cierre y entrega de cuentas, gastos de caja |
+| `mesero` / `barra` | (no se usan por ahora: solo entran Yoni y los dos encargados) | |
 | Público | Clientes | Menú por QR de la mesa |
 
 ## Módulos
@@ -87,3 +87,13 @@ PWA para el celular con la que Yoni administra sus negocios (restaurante, discot
 4. **Empleados, cronograma y nómina**.
 5. **Menú QR público, barra y reservas de la discoteca**.
 6. **Inicio con indicadores, notificaciones y pizzería**.
+
+## Respuestas de Yoni (2 dic 2026)
+
+- Entran solo Yoni (admin) y los dos encargados: Sebastián en **El Mirador** (restaurante) y Laura en **La Estación** (discoteca).
+- Inventario solo de insumos; los platos no descuentan ingredientes.
+- Proveedores: unos se pagan contra entrega y otros a crédito (`dias_credito`).
+- Empleados por turno o quincenales. La mayoría tiene horario fijo, que llena la semana sola, y el resto se asigna a mano.
+- Cuentas: el efectivo va directo a Yoni. **Nequi** es del restaurante y **Bancolombia** de la discoteca. La transferencia de un cliente se marca a cuál de las dos llegó, y la tarjeta entra por **Bold**.
+- Sin propina.
+- La Estación tiene zonas con consumo mínimo, las reservas guardan su consumo mínimo y algunos eventos cobran cover.

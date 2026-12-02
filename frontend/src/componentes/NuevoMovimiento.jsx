@@ -109,7 +109,7 @@ export default function NuevoMovimiento({ tipoInicial = 'egreso', alCerrar, alGu
         <div className="chips">
           {(cuentas || []).map(c => (
             <button key={c.id} className={`chip cuenta ${cuentaId === c.id ? 'activo' : ''}`}
-              style={{ '--color': c.color }} onClick={() => setCuentaId(c.id)}>{c.nombre}</button>
+              style={{ '--color': c.color }} onClick={() => { setCuentaId(c.id); if (c.negocio_id) setNegocioId(c.negocio_id) }}>{c.nombre}</button>
           ))}
         </div>
 
