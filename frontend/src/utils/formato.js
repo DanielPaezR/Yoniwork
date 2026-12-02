@@ -43,3 +43,20 @@ export function hace(ms) {
   if (h < 24) return `hace ${h} h`
   return `hace ${Math.round(h / 24)} días`
 }
+
+// Cantidades con decimales (kg, litros): 2,5 · 24 · 0,75
+export const cantidad = n => (n === null || n === undefined ? '' : Number(n).toLocaleString('es-CO', { maximumFractionDigits: 2 }))
+
+// Texto con coma o punto decimal → número ('2,5' → 2.5). Vacío → null.
+export function aDecimal(texto) {
+  if (texto === null || texto === undefined || String(texto).trim() === '') return null
+  const n = Number(String(texto).replace(/\s/g, '').replace(',', '.'))
+  return isNaN(n) ? null : n
+}
+
+// '2026-12-09' o una fecha completa → '9 dic'
+export function fechaCorta(valor) {
+  if (!valor) return ''
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(valor) ? new Date(valor + 'T12:00:00Z') : new Date(valor)
+  return d.toLocaleDateString('es-CO', { timeZone: 'America/Bogota', day: 'numeric', month: 'short' })
+}

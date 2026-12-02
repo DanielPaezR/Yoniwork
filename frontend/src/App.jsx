@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Routes, Route, Navigate, NavLink, useNavigate } from 'react-router-dom'
-import { Home, Wallet, Store, Users, LayoutGrid } from 'lucide-react'
+import { Home, Wallet, Store, Users, LayoutGrid, Truck } from 'lucide-react'
 import { sesion, precargar, sincronizar } from './servicios/api'
 import { rutasEsenciales } from './servicios/caja'
 import Login from './pantallas/Login'
@@ -12,12 +12,16 @@ import MenuMesas from './pantallas/MenuMesas'
 import Usuarios from './pantallas/Usuarios'
 import Proximamente from './pantallas/Proximamente'
 import Mas from './pantallas/Mas'
+import Inventario from './pantallas/Inventario'
+import PedidoNuevo from './pantallas/PedidoNuevo'
+import Conteo from './pantallas/Conteo'
 
 // Lo que se descarga al entrar para poder trabajar sin señal.
 function esenciales(usuario) {
   const base = ['/negocios', '/cuentas', '/categorias']
-  if (usuario.rol === 'admin') return [...base, '/caja/turnos?estado=cerrado']
-  return [...base, ...rutasEsenciales(usuario.negocio_id)]
+  if (usuario.rol === 'admin') return [...base, '/caja/turnos?estado=cerrado', '/pedidos/por-pagar']
+  const n = usuario.negocio_id
+  return [...base, ...rutasEsenciales(n), `/proveedores?negocio_id=${n}`, `/insumos?negocio_id=${n}`, `/pedidos?negocio_id=${n}`]
 }
 
 export default function App() {
@@ -54,8 +58,9 @@ export default function App() {
           {esAdmin && <Route path="/personal" element={<Proximamente titulo="Personal" fase={4}
             texto="Cronograma semanal y mensual con turnos que se arrastran, horarios fijos, y fechas de pago por turno o quincena." />} />}
           <Route path="/mas" element={<Mas usuario={usuario} />} />
-          <Route path="/proveedores" element={<Proximamente titulo="Proveedores e inventario" fase={3}
-            texto="Conteo cada 8 días, unidades, kilos o cajas, y cantidades sugeridas según el último pedido y el consumo." />} />
+          <Route path="/proveedores" element={<Inventario />} />
+          <Route path="/proveedores/:id/pedido" element={<PedidoNuevo />} />
+          <Route path="/inventario/conteo" element={<Conteo />} />
           <Route path="/reservas" element={<Proximamente titulo="Eventos y reservas" fase={5}
             texto="Eventos de La Estación con cover opcional y reserva de mesas por zona con consumo mínimo." />} />
           <Route path="*" element={<Navigate to="/" replace />} />
@@ -66,6 +71,7 @@ export default function App() {
         <NavLink to={esAdmin ? '/caja' : '/'} end={!esAdmin}><Store size={22} /><span>Caja</span></NavLink>
         {esAdmin && <NavLink to="/finanzas"><Wallet size={22} /><span>Finanzas</span></NavLink>}
         {esAdmin && <NavLink to="/personal"><Users size={22} /><span>Personal</span></NavLink>}
+        {!esAdmin && <NavLink to="/proveedores"><Truck size={22} /><span>Inventario</span></NavLink>}
         <NavLink to="/mas"><LayoutGrid size={22} /><span>Más</span></NavLink>
       </nav>
     </div>

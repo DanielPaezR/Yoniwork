@@ -19,6 +19,7 @@ app.use('/api', require('./src/rutas/catalogos'));
 app.use('/api/finanzas', require('./src/rutas/finanzas'));
 app.use('/api/caja', require('./src/rutas/caja'));
 app.use('/api', require('./src/rutas/menu'));
+app.use('/api', require('./src/rutas/inventario'));
 
 app.use('/api', (_req, res) => res.status(404).json({ error: 'Ruta no encontrada' }));
 

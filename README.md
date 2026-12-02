@@ -15,7 +15,7 @@ El plan completo y las fases están en [PLAN.md](PLAN.md).
 | Funciona sin conexión (caché y cola de envío) | ✅ |
 | Caja diaria: apertura con base, cuentas por mesa, cobro dividido, gastos de caja, cierre con cuadre y recepción por Yoni | ✅ |
 | Menú, zonas y mesas (configuración) y usuarios de los encargados | ✅ |
-| Proveedores, inventario y sugerencias | Fase 3 |
+| Proveedores, inventario, conteos, pedidos sugeridos por WhatsApp y deudas con proveedores | ✅ |
 | Personal, cronograma y nómina | Fase 4 |
 | Menú QR, barra y reservas | Fase 5 |
 

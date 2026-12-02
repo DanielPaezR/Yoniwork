@@ -94,11 +94,22 @@ PWA para el celular con la que Yoni administra sus negocios (restaurante, discot
 
 Todo, menos la recepción de Yoni y la configuración del menú, funciona sin señal.
 
+## Cómo funcionan los pedidos (fase 3)
+
+1. Cada proveedor se pide **cada N días** (por defecto 8) o **cuando se acabe**, con días de entrega y días de crédito.
+2. Cada insumo tiene unidad de conteo (kg, und, lt…) y unidad de compra (bulto, paca, canasta…) con su equivalencia.
+3. El **conteo** se hace en el celular, sin señal si hace falta, y guarda el avance por si se cierra la app.
+4. Consumo de un periodo = conteo anterior + lo recibido − conteo actual. El consumo diario pesa 60 % el último periodo y 40 % el promedio de los anteriores.
+5. **Sugerencia** = lo que se gasta hasta el siguiente pedido (ciclo + días de entrega) + el mínimo − lo que se estima que hay, redondeado a empaques. Sin datos suficientes se sugiere lo del último pedido.
+6. El pedido se manda por **WhatsApp** al proveedor ya escrito, o solo se guarda.
+7. Al llegar se marca lo recibido y el precio real (actualiza el precio del insumo). Se paga de contado (desde la caja o desde una cuenta de Yoni) o queda a crédito con fecha límite.
+8. Yoni ve en Inicio las deudas con proveedores (vencidas en rojo) y a quién toca pedir.
+
 ## Fases
 
 1. **Base + Finanzas**: estructura, login, esquema completo y finanzas rápidas. ✅
 2. **Caja diaria y comandas**: apertura y cierre, mesas, cuentas y menú interno. ✅
-3. **Proveedores, inventario y sugerencias**.
+3. **Proveedores, inventario y sugerencias**. ✅
 4. **Empleados, cronograma y nómina**.
 5. **Menú QR público, barra y reservas de la discoteca**.
 6. **Inicio con indicadores, notificaciones y pizzería**.

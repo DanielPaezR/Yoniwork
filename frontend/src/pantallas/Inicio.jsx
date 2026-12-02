@@ -4,6 +4,7 @@ import { ArrowDownLeft, ArrowUpRight, Store, Truck, Users, CalendarHeart } from 
 import Cabecera from '../componentes/Cabecera'
 import NuevoMovimiento from '../componentes/NuevoMovimiento'
 import PorRecibir from '../componentes/PorRecibir'
+import AvisosProveedores from '../componentes/AvisosProveedores'
 import { useDatos } from '../servicios/api'
 import { pesos, pesosCorto, hoy } from '../utils/formato'
 
@@ -66,6 +67,8 @@ export default function Inicio({ usuario }) {
           )}
         </>
       )}
+
+      {esAdmin && <AvisosProveedores />}
 
       <section className="atajos">
         <Link to="/caja"><Store /> Caja del día</Link>

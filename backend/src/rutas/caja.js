@@ -430,8 +430,8 @@ r.post('/turnos/:id/recibir', requiereRol('admin'), h(async (req, res) => {
     const fecha = turno.cerrado_en;
     const dia = new Date(turno.abierto_en).toLocaleDateString('es-CO', { timeZone: 'America/Bogota', day: 'numeric', month: 'short' });
     const movs = [];
-    const agregar = (tipo, monto, cuentaId, categoria, descripcion) => {
-      if (monto > 0.5 && cuentaId) movs.push({ tipo, monto, cuentaId, categoria, descripcion });
+    const agregar = (tipo, monto, cuentaId, categoria, descripcion, pedidoId = null) => {
+      if (monto > 0.5 && cuentaId) movs.push({ tipo, monto, cuentaId, categoria, descripcion, pedidoId });
     };
     const ventas = cat('Ventas del día', 'ingreso');
     agregar('ingreso', resumen.por_metodo.efectivo, efectivoId, ventas, `Ventas en efectivo ${dia}`);
@@ -440,9 +440,9 @@ r.post('/turnos/:id/recibir', requiereRol('admin'), h(async (req, res) => {
       agregar('ingreso', t.total, t.cuenta_dinero_id, ventas, `Transferencias ${dia}`);
     }
     const { rows: gastos } = await db.query(
-      `SELECT monto::float AS monto, descripcion, categoria_id FROM gastos_caja WHERE turno_caja_id = $1 AND NOT anulado`, [turno.id]);
+      `SELECT monto::float AS monto, descripcion, categoria_id, pedido_proveedor_id FROM gastos_caja WHERE turno_caja_id = $1 AND NOT anulado`, [turno.id]);
     for (const g of gastos) {
-      agregar('egreso', g.monto, efectivoId, g.categoria_id || cat('Gastos de caja', 'egreso'), `Caja ${dia}: ${g.descripcion}`);
+      agregar('egreso', g.monto, efectivoId, g.categoria_id || cat('Gastos de caja', 'egreso'), `Caja ${dia}: ${g.descripcion}`, g.pedido_proveedor_id);
     }
     const diferencia = Number(turno.efectivo_contado) - Number(turno.efectivo_esperado);
     if (diferencia > 0.5) agregar('ingreso', diferencia, efectivoId, cat('Sobrante de caja', 'ingreso'), `Sobrante caja ${dia}`);
@@ -450,9 +450,9 @@ r.post('/turnos/:id/recibir', requiereRol('admin'), h(async (req, res) => {
 
     for (const m of movs) {
       await db.query(
-        `INSERT INTO movimientos (tipo, monto, fecha, cuenta_id, negocio_id, categoria_id, descripcion, turno_caja_id, usuario_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-        [m.tipo, m.monto, fecha, m.cuentaId, turno.negocio_id, m.categoria, m.descripcion.slice(0, 200), turno.id, req.usuario.id]
+        `INSERT INTO movimientos (tipo, monto, fecha, cuenta_id, negocio_id, categoria_id, descripcion, turno_caja_id, usuario_id, pedido_proveedor_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+        [m.tipo, m.monto, fecha, m.cuentaId, turno.negocio_id, m.categoria, m.descripcion.slice(0, 200), turno.id, req.usuario.id, m.pedidoId]
       );
     }
     await db.query(`UPDATE turnos_caja SET estado = 'recibido', recibido_por = $2, recibido_en = now() WHERE id = $1`,
