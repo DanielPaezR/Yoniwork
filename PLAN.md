@@ -136,6 +136,11 @@ Todo, menos la recepción de Yoni y la configuración del menú, funciona sin se
    - Al cerrar sesión, ese celular deja de recibirlas.
 5. Las llaves de las notificaciones se crean solas la primera vez y quedan en la base. No hay que configurar nada en Railway.
 
+## Instalar la app y fotos de los platos
+
+1. **Sugerencia de instalar**: aparece arriba en el login y en la pantalla principal de cada uno (Inicio para Yoni, Caja para los encargados) mientras la app no esté instalada. En Android/Chrome el botón "Instalar" abre la ventana del navegador; en iPhone, "Cómo" explica Compartir → Agregar a inicio (también si se abrió en Chrome de iPhone o dentro de WhatsApp/Instagram). "Ahora no" la esconde 3 días.
+2. **Fotos de los platos** (Más → Menú y mesas → tocar el plato): cámara o galería. La app la achica a un JPEG de máximo 900 px antes de subirla. Se guarda en la base (tabla `menu_fotos`, el disco de Railway no es permanente) y se sirve en `/api/publico/fotos/:id?v=…` con caché larga. El cliente la ve en la carta QR y, al tocarla, en grande con el botón para pedir. Solo Yoni sube o quita fotos.
+
 ## Fases
 
 1. **Base + Finanzas**: estructura, login, esquema completo y finanzas rápidas. ✅

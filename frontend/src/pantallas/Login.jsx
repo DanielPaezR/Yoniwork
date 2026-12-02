@@ -1,12 +1,14 @@
 import { useState } from 'react'
 import { User, Lock, Eye, EyeOff, UtensilsCrossed, Music2, Pizza, ArrowRight } from 'lucide-react'
 import { pedir, sesion } from '../servicios/api'
+import SugerenciaInstalar from '../componentes/SugerenciaInstalar'
 
 const NEGOCIOS = [
   { icono: UtensilsCrossed, nombre: 'El Mirador', tipo: 'Restaurante' },
   { icono: Music2, nombre: 'La Estación', tipo: 'Discoteca' },
   { icono: Pizza, nombre: 'Pizzería', tipo: 'Muy pronto', pronto: true },
 ]
+
 
 export default function Login({ alEntrar }) {
   const [usuario, setUsuario] = useState('')
@@ -37,6 +39,8 @@ export default function Login({ alEntrar }) {
         <span className="burbuja b2" />
         <span className="burbuja b3" />
       </div>
+
+      <SugerenciaInstalar enLogin />
 
       <div className="login-marca">
         <img src="/logo.svg" alt="" width="88" height="88" />

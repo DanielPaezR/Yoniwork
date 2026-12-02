@@ -2,6 +2,7 @@
 // "invitacion" solo aparece si todavía no están activas y se puede cerrar.
 import { useEffect, useState } from 'react'
 import { BellRing, BellOff, Send, X } from 'lucide-react'
+import { sesion } from '../servicios/api'
 import { activar, desactivar, probar, activasEnEsteCelular, soporte, permiso } from '../servicios/notificaciones'
 
 const CLAVE_CERRADA = 'invitacion_notif_cerrada'
@@ -22,7 +23,7 @@ export default function ActivarNotificaciones({ invitacion = false, texto }) {
     setTrabajando(false)
   }
 
-  if (invitacion && (activas !== false || cerrada || s === 'no' || permiso() === 'denied')) return null
+  if (invitacion && (activas !== false || cerrada || s !== 'ok' || permiso() === 'denied')) return null
 
   if (invitacion) {
     return (
@@ -48,7 +49,7 @@ export default function ActivarNotificaciones({ invitacion = false, texto }) {
       {s === 'ios-instalar' && <p className="tenue">En iPhone, primero instala la app: en Safari toca Compartir → <b>Agregar a inicio</b>, ábrela desde ese ícono y vuelve aquí.</p>}
       {s === 'no' && <p className="tenue">Este navegador no permite notificaciones. Usa Chrome en Android o Safari en iPhone (con la app instalada).</p>}
       {s === 'ok' && permiso() === 'denied' && <p className="tenue">Las bloqueaste antes. Ve a los ajustes del navegador → Notificaciones → permite YoniWork, y vuelve a tocar Activar.</p>}
-      {s === 'ok' && !activas && permiso() !== 'denied' && <p className="tenue">Te llegan aunque la app esté cerrada: pedidos por QR, mesas llamando, cierres de caja, pagos que vencen y el resumen de la mañana.</p>}
+      {s === 'ok' && !activas && permiso() !== 'denied' && <p className="tenue">Te llegan aunque la app esté cerrada: {sesion.usuario()?.rol === 'admin' ? 'cierres de caja, pagos que vencen, cajas que quedaron abiertas y el resumen de la mañana.' : 'pedidos por QR, mesas llamando, las reservas del día y si la caja quedó abierta.'}</p>}
       {mensaje && <p className="aviso">{mensaje}</p>}
       {s === 'ok' && (
         <div className="fila">

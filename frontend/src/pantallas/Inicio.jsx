@@ -8,6 +8,7 @@ import AvisosProveedores from '../componentes/AvisosProveedores'
 import AvisosNomina from '../componentes/AvisosNomina'
 import ResumenNegocio from '../componentes/ResumenNegocio'
 import ActivarNotificaciones from '../componentes/ActivarNotificaciones'
+import SugerenciaInstalar from '../componentes/SugerenciaInstalar'
 import { FilaAviso } from './Avisos'
 import { useDatos } from '../servicios/api'
 import { pesos, pesosCorto, hoy } from '../utils/formato'
@@ -42,6 +43,7 @@ export default function Inicio({ usuario }) {
         </Link>
       </Cabecera>
 
+      <SugerenciaInstalar />
       <ActivarNotificaciones invitacion texto="Cierres de caja, pagos que vencen y un resumen cada mañana, aunque la app esté cerrada." />
 
       {esAdmin && (

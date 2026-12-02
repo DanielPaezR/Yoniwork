@@ -53,6 +53,17 @@ async function cuentaDeMesa(db, mesaId) {
   return { items, total, anticipo: c.anticipo, consumo_minimo: c.consumo_minimo };
 }
 
+// Foto de un plato. La dirección lleva ?v= con la fecha de la foto, así que
+// el celular puede guardarla para siempre: si la cambian, cambia la dirección.
+r.get('/fotos/:id', async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id)) return res.status(404).end();
+  const { rows } = await pool.query('SELECT imagen, tipo FROM menu_fotos WHERE item_id = $1', [id]);
+  if (!rows[0]) return res.status(404).end();
+  res.set({ 'Content-Type': rows[0].tipo, 'Cache-Control': req.query.v ? 'public, max-age=31536000, immutable' : 'public, max-age=300' });
+  res.send(rows[0].imagen);
+});
+
 r.get('/mesa/:token', async (req, res) => {
   const mesa = await mesaPorToken(pool, req.params.token);
   if (!mesa) return res.status(404).json({ error: 'Este código no corresponde a ninguna mesa' });

@@ -74,12 +74,42 @@ r.put('/menu/items/:id', async (req, res) => {
   // El encargado solo puede marcar agotado / disponible en su negocio.
   const esAdmin = req.usuario.rol === 'admin';
   const permitidos = esAdmin
-    ? ['nombre', 'precio', 'categoria_id', 'descripcion', 'disponible', 'visible_publico', 'orden', 'activo', 'foto_url']
+    ? ['nombre', 'precio', 'categoria_id', 'descripcion', 'disponible', 'visible_publico', 'orden', 'activo']
     : ['disponible'];
   const fila = esAdmin
     ? await actualizar('menu_items', req.params.id, req.body || {}, permitidos)
     : await actualizar('menu_items', req.params.id, req.body || {}, permitidos, 'AND negocio_id = $3', [req.usuario.negocio_id]);
   fila ? res.json({ ...fila, precio: Number(fila.precio) }) : res.status(404).json({ error: 'No existe' });
+});
+
+// ---------- fotos de los platos ----------
+// La app manda la foto ya achicada (JPEG de ~800 px) como "data:image/...;base64,".
+const TIPOS_FOTO = ['image/jpeg', 'image/webp', 'image/png'];
+const SELECT_ITEM = 'id, categoria_id, nombre, descripcion, precio::float AS precio, foto_url, disponible, visible_publico, orden';
+
+r.put('/menu/items/:id/foto', requiereRol('admin'), async (req, res) => {
+  const m = /^data:(image\/[a-z]+);base64,([A-Za-z0-9+/=]+)$/.exec(req.body?.imagen || '');
+  if (!m || !TIPOS_FOTO.includes(m[1])) return res.status(400).json({ error: 'La foto debe ser JPG, PNG o WebP' });
+  const imagen = Buffer.from(m[2], 'base64');
+  if (imagen.length > 700 * 1024) return res.status(413).json({ error: 'La foto es muy pesada' });
+  const id = Number(req.params.id);
+  const { rows } = await pool.query(
+    `WITH f AS (
+       INSERT INTO menu_fotos (item_id, imagen, tipo) SELECT id, $2, $3 FROM menu_items WHERE id = $1
+       ON CONFLICT (item_id) DO UPDATE SET imagen = EXCLUDED.imagen, tipo = EXCLUDED.tipo, actualizado_en = now()
+       RETURNING item_id, actualizado_en)
+     UPDATE menu_items i SET foto_url = '/api/publico/fotos/' || f.item_id || '?v=' || floor(extract(epoch FROM f.actualizado_en))::bigint
+     FROM f WHERE i.id = f.item_id
+     RETURNING i.id, i.categoria_id, i.nombre, i.descripcion, i.precio::float AS precio, i.foto_url, i.disponible, i.visible_publico, i.orden`,
+    [id, imagen, m[1]]
+  );
+  rows[0] ? res.json(rows[0]) : res.status(404).json({ error: 'No existe' });
+});
+
+r.delete('/menu/items/:id/foto', requiereRol('admin'), async (req, res) => {
+  await pool.query('DELETE FROM menu_fotos WHERE item_id = $1', [req.params.id]);
+  const { rows } = await pool.query(`UPDATE menu_items SET foto_url = NULL WHERE id = $1 RETURNING ${SELECT_ITEM}`, [req.params.id]);
+  rows[0] ? res.json(rows[0]) : res.status(404).json({ error: 'No existe' });
 });
 
 // ---------- zonas y mesas ----------

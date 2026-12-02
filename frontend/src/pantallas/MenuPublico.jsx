@@ -27,6 +27,7 @@ export default function MenuPublico() {
   const [verCarrito, setVerCarrito] = useState(false)
   const [aviso, setAviso] = useState('')
   const [enviando, setEnviando] = useState(false)
+  const [fotoGrande, setFotoGrande] = useState(null)
 
   const cargar = useCallback(() => api('GET', `/mesa/${token}`).then(d => { setDatos(d); setError('') }).catch(e => setError(e.message)), [token])
   useEffect(() => { cargar() }, [cargar])
@@ -85,6 +86,11 @@ export default function MenuPublico() {
 
   const tarjetaItem = i => (
     <div key={i.id} className={`carta-item ${i.disponible ? '' : 'agotado'}`}>
+      {i.foto_url && (
+        <button className="carta-foto" onClick={() => setFotoGrande(i)} aria-label={`Ver foto de ${i.nombre}`}>
+          <img src={i.foto_url} alt="" loading="lazy" />
+        </button>
+      )}
       <div className="crece">
         <strong>{i.nombre}</strong>
         {i.descripcion && <small>{i.descripcion}</small>}
@@ -194,6 +200,25 @@ export default function MenuPublico() {
             <button className="boton exito grande" onClick={enviar} disabled={enviando || !lineas.length}>
               <Send size={16} /> {enviando ? 'Enviando…' : `Enviar pedido · ${pesos(totalCarrito)}`}
             </button>
+          </div>
+        </div>
+      )}
+
+      {fotoGrande && (
+        <div className="hoja-fondo" onClick={() => setFotoGrande(null)}>
+          <div className="hoja foto-grande" onClick={e => e.stopPropagation()}>
+            <img src={fotoGrande.foto_url} alt={fotoGrande.nombre} />
+            <div className="hoja-titulo">
+              <h2>{fotoGrande.nombre}</h2>
+              <button className="icono" onClick={() => setFotoGrande(null)} aria-label="Cerrar"><X size={20} /></button>
+            </div>
+            {fotoGrande.descripcion && <p className="tenue">{fotoGrande.descripcion}</p>}
+            <strong className="carta-precio">{fotoGrande.disponible ? pesos(fotoGrande.precio) : 'Agotado'}</strong>
+            {puedePedir && fotoGrande.disponible && (
+              <button className="boton primario grande" onClick={() => { sumar(fotoGrande.id, 1); setFotoGrande(null) }}>
+                <Plus size={16} /> Agregar al pedido
+              </button>
+            )}
           </div>
         </div>
       )}
