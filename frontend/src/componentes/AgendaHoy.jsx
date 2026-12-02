@@ -1,0 +1,48 @@
+// Tarjeta del inicio: lo de hoy en la agenda y cuánto hay mañana.
+import { Link } from 'react-router-dom'
+import { CalendarDays, ChevronRight } from 'lucide-react'
+import { useDatos, usePendientes } from '../servicios/api'
+import { hoy, sumarDias } from '../utils/formato'
+import { rangoDe } from '../servicios/personal'
+import { aplicarAgenda, tipoDe, ordenar, horario, faltaPara, refDe } from '../servicios/agenda'
+
+export default function AgendaHoy() {
+  const h = hoy()
+  const [d, hs] = rangoDe('semana', h)
+  // La misma ruta que la semana de la agenda: así sirve sin señal.
+  const { datos } = useDatos(`/agenda?desde=${d}&hasta=${hs === h ? sumarDias(h, 1) : hs}`)
+  const pendientes = usePendientes()
+  if (!datos) return null
+  const todos = [...(aplicarAgenda(datos.compromisos, pendientes) || []), ...(datos.automaticos || [])]
+  const deHoy = todos.filter(c => c.fecha === h).sort(ordenar)
+  const manana = todos.filter(c => c.fecha === sumarDias(h, 1)).length
+  const atrasados = (datos.atrasados || []).length
+
+  return (
+    <Link to="/agenda" className="tarjeta ag-hoy">
+      <div className="fila-titulo">
+        <h3><CalendarDays size={17} /> Tu agenda hoy</h3>
+        <ChevronRight size={18} className="tenue" />
+      </div>
+      {deHoy.length === 0 && <p className="tenue">Nada para hoy.{manana ? '' : ' Toca para planear la semana.'}</p>}
+      {deHoy.slice(0, 4).map(c => {
+        const falta = !c.hecho && faltaPara(c)
+        return (
+          <div key={refDe(c)} className={`ag-hoy-fila ${c.hecho ? 'hecho' : ''}`} style={{ '--color': tipoDe(c.tipo).color }}>
+            <span className="ag-hoy-hora">{c.hora_inicio ? horario(c).split(' – ')[0] : 'Hoy'}</span>
+            <span className="crece">{tipoDe(c.tipo).emoji} {c.titulo}</span>
+            {falta && <b className="ag-falta">{falta}</b>}
+          </div>
+        )
+      })}
+      {deHoy.length > 4 && <small className="tenue">y {deHoy.length - 4} más</small>}
+      {(manana > 0 || atrasados > 0) && (
+        <small className="tenue">
+          {manana > 0 && `Mañana: ${manana} ${manana === 1 ? 'cosa' : 'cosas'}`}
+          {manana > 0 && atrasados > 0 && ' · '}
+          {atrasados > 0 && <b className="negativo">{atrasados} atrasad{atrasados === 1 ? 'a' : 'as'}</b>}
+        </small>
+      )}
+    </Link>
+  )
+}

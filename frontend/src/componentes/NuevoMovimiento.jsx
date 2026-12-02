@@ -15,18 +15,18 @@ const recordado = clave => { try { return JSON.parse(localStorage.getItem('ultim
 
 // Registro en pocos toques: monto, cuenta, negocio, categoría y listo.
 // Recuerda la última cuenta y el último negocio usados.
-export default function NuevoMovimiento({ tipoInicial = 'egreso', alCerrar, alGuardar }) {
+export default function NuevoMovimiento({ tipoInicial = 'egreso', montoInicial = 0, negocioInicial, descripcionInicial = '', alCerrar, alGuardar }) {
   const { datos: cuentas } = useDatos('/cuentas')
   const { datos: negocios } = useDatos('/negocios')
   const { datos: categorias } = useDatos('/categorias')
 
   const [tipo, setTipo] = useState(tipoInicial)
-  const [monto, setMonto] = useState(0)
+  const [monto, setMonto] = useState(montoInicial)
   const [cuentaId, setCuentaId] = useState(recordado('cuenta'))
   const [destinoId, setDestinoId] = useState(null)
-  const [negocioId, setNegocioId] = useState(recordado('negocio') ?? null)
+  const [negocioId, setNegocioId] = useState(negocioInicial !== undefined ? negocioInicial : (recordado('negocio') ?? null))
   const [categoriaId, setCategoriaId] = useState(null)
-  const [descripcion, setDescripcion] = useState('')
+  const [descripcion, setDescripcion] = useState(descripcionInicial)
   const [error, setError] = useState('')
   const [guardando, setGuardando] = useState(false)
   const montoRef = useRef(null)

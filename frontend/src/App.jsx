@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Routes, Route, Navigate, NavLink, useNavigate, useLocation } from 'react-router-dom'
-import { Home, Wallet, Store, Users, LayoutGrid, Truck, BellRing } from 'lucide-react'
+import { Home, Wallet, Store, CalendarDays, LayoutGrid, Truck, BellRing } from 'lucide-react'
 import { sesion, precargar, sincronizar } from './servicios/api'
 import { rutasEsenciales } from './servicios/caja'
 import Login from './pantallas/Login'
@@ -21,6 +21,8 @@ import CodigosQR from './pantallas/CodigosQR'
 import MenuPublico from './pantallas/MenuPublico'
 import Avisos from './pantallas/Avisos'
 import Ayuda from './pantallas/Ayuda'
+import Agenda from './pantallas/Agenda'
+import { rangoDe } from './servicios/personal'
 import { refrescar as refrescarNotificaciones } from './servicios/notificaciones'
 import { useSondeo } from './servicios/barra'
 import { lunesDe } from './servicios/personal'
@@ -31,7 +33,10 @@ function esenciales(usuario) {
   const base = ['/negocios', '/cuentas', '/categorias']
   const l = lunesDe(hoy())
   const semana = n => `/turnos?negocio_id=${n}&desde=${l}&hasta=${sumarDias(l, 6)}`
-  if (usuario.rol === 'admin') return [...base, '/caja/turnos?estado=cerrado', '/pedidos/por-pagar', '/nomina', '/inicio', '/avisos']
+  if (usuario.rol === 'admin') {
+    const [d, h] = rangoDe('semana', hoy())
+    return [...base, '/caja/turnos?estado=cerrado', '/pedidos/por-pagar', '/nomina', '/inicio', '/avisos', `/agenda?desde=${d}&hasta=${h}`]
+  }
   const n = usuario.negocio_id
   return [...base, ...rutasEsenciales(n), `/proveedores?negocio_id=${n}`, `/insumos?negocio_id=${n}`, `/pedidos?negocio_id=${n}`,
     `/empleados?negocio_id=${n}`, semana(n), `/nomina?negocio_id=${n}`]
@@ -76,6 +81,7 @@ export default function App() {
           {esAdmin && <Route path="/finanzas" element={<Finanzas />} />}
           {esAdmin && <Route path="/menu" element={<MenuMesas />} />}
           {esAdmin && <Route path="/usuarios" element={<Usuarios />} />}
+          {esAdmin && <Route path="/agenda" element={<Agenda />} />}
           <Route path="/personal" element={<Personal />} />
           <Route path="/mas" element={<Mas usuario={usuario} />} />
           <Route path="/proveedores" element={<Inventario />} />
@@ -93,7 +99,7 @@ export default function App() {
         {esAdmin && <NavLink to="/" end><Home size={22} /><span>Inicio</span></NavLink>}
         <NavLink to={esAdmin ? '/caja' : '/'} end={!esAdmin}><Store size={22} /><span>Caja</span></NavLink>
         {esAdmin && <NavLink to="/finanzas"><Wallet size={22} /><span>Finanzas</span></NavLink>}
-        {esAdmin && <NavLink to="/personal"><Users size={22} /><span>Personal</span></NavLink>}
+        {esAdmin && <NavLink to="/agenda"><CalendarDays size={22} /><span>Agenda</span></NavLink>}
         {!esAdmin && (
           <NavLink to="/barra" className="con-insignia"><BellRing size={22} /><span>Pedidos</span>
             {nAvisos > 0 && <b className="insignia-nav">{nAvisos}</b>}</NavLink>

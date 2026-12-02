@@ -187,6 +187,31 @@ PASOS = [
   'Cada pedido pasa por pedido → recibido → pagado.',
   [(0, 'Estado y pago', 'Al recibir se confirma lo que llegó y su precio. Se paga desde una cuenta o con la plata de la caja, y queda en Finanzas.')]),
 
+ ('agenda', 'yoni', 'Yoni', 'Tu agenda',
+  'Reuniones, eventos, pagos y pendientes en un solo lugar, con colores por tipo. Además salen solos los eventos de los negocios, los pagos a proveedores y la nómina (marcados "app"). Está abajo, en Agenda; Personal quedó en Más.',
+  [(0, 'Lo atrasado', 'Si algo se pasó (un pago, un pendiente), sale aquí en rojo. Tócalo: lo marcas hecho o lo pasas a hoy.'),
+   (1, 'Lo próximo', 'Lo que sigue hoy o mañana, con cuánto falta. Tócalo para ver el detalle.'),
+   (2, 'Semana o mes', 'Cambia entre la semana (con todo el detalle) y el mes completo. La app recuerda cuál te gusta.'),
+   (3, 'Filtros', 'Cuántas reuniones, eventos y pagos hay, y cuánta plata en pagos. Toca uno para ver solo ese tipo.'),
+   (4, 'Arrastrar', 'Mantén presionado un compromiso y suéltalo en otro día para moverlo; conserva la hora. Si lo sueltas en la franja roja de abajo, se quita.'),
+   (5, 'Hecho', 'Los pagos y pendientes tienen cuadrito: tócalo cuando esté listo. Al pagar, te ofrece registrar el gasto en Finanzas.'),
+   (6, 'Agregar', 'Con el + agregas algo nuevo. También con el + de cada día.')]),
+
+ ('agenda-mes', 'yoni', 'Yoni', 'La agenda del mes',
+  'Todo el mes de un vistazo: cada barra es un compromiso con el color de su tipo. Entre más ocupado el día, más azul se ve.',
+  [(0, 'Hoy', 'El día de hoy va en amarillo. Toca cualquier día para ver todo lo que tiene y agregar algo ahí mismo.'),
+   (1, 'Mover', 'Las barras también se arrastran de un día a otro.'),
+   (2, 'Otros meses', 'Con las flechas pasas de mes; el botón Hoy te devuelve.')]),
+
+ ('agenda-nuevo', 'yoni', 'Yoni', 'Agregar a la agenda',
+  'En pocos toques: qué tipo es, qué es, qué día y a qué hora. Avisa si se cruza con otra cosa.',
+  [(0, 'Tipo', 'Reunión, evento, pago, pendiente u otro. Cada uno tiene su color y su ícono.'),
+   (2, 'Día', 'Hoy y Mañana con un toque, o cualquier fecha en el calendario.'),
+   (3, 'Con o sin hora', 'Los pagos y pendientes suelen ser "todo el día"; las reuniones y eventos llevan hora.'),
+   ([50, 58.9, 92, 4.4], 'Cruces', 'Si a esa hora ya tienes algo, te lo dice antes de guardar.'),
+   ([50, 84.5, 92, 9.5], 'Recordarme', 'Te llega una notificación al celular 15 minutos, 1 hora o 1 día antes. El resumen de las 8 a.m. también te cuenta lo del día.'),
+   ([50, 97.5, 92, 4.5], 'Repetir', 'El arriendo cada mes o la junta cada semana: se agrega solo por los próximos 12.')]),
+
  ('cronograma', 'personal', 'Todos', 'Cronograma del personal',
   'La semana de cada negocio. Quien tiene horario fijo se llena solo; lo demás se arrastra con el dedo.',
   [(0, 'Negocio', 'El Mirador o La Estación.'),
@@ -316,7 +341,7 @@ CHECKLIST = [
 # ============ ROLES ============
 # Cada rol tiene su propio recorrido (orden de pantallas), textos donde haga
 # falta, mapa, prueba y lista para arrancar.
-ORDEN_YONI = ['login', 'instalar', 'inicio', 'inicio-negocio', 'inicio-platos', 'avisos', 'movimiento', 'finanzas',
+ORDEN_YONI = ['login', 'instalar', 'inicio', 'inicio-negocio', 'inicio-platos', 'avisos', 'agenda', 'agenda-mes', 'agenda-nuevo', 'movimiento', 'finanzas',
   'caja', 'cuenta', 'cobrar', 'caja-abajo', 'cerrar', 'caja-yoni', 'recibir', 'sin-senal-arriba',
   'carta', 'carta-foto', 'carrito', 'carta-abajo', 'pedidos', 'preparar', 'qr', 'reservas', 'reserva',
   'proveedores', 'sugerencia', 'insumos', 'conteo', 'pedidos-prov', 'cronograma', 'cronograma-mes', 'pagos', 'equipo',
@@ -389,7 +414,7 @@ META = {
 # Mapa mental de cada rol: (título, subtítulo, emoji, color, suave, [(hoja, pantalla)], pronto)
 RAMAS = {
  'yoni': [
-  ('Tú (Yoni)', 'Ves todo', '👑', '#2b7cba', '#e3f2fc', [('Inicio y gráficas', 'inicio'), ('Avisos y notificaciones', 'avisos'), ('Finanzas y cuentas', 'finanzas'), ('Recibir las cajas', 'caja-yoni'), ('Pagos del personal', 'pagos')]),
+  ('Tú (Yoni)', 'Ves todo', '👑', '#2b7cba', '#e3f2fc', [('Inicio y gráficas', 'inicio'), ('Tu agenda', 'agenda'), ('Avisos y notificaciones', 'avisos'), ('Finanzas y cuentas', 'finanzas'), ('Recibir las cajas', 'caja-yoni'), ('Pagos del personal', 'pagos')]),
   ('El Mirador', 'Sebastián', '🍽️', '#e0782f', '#fdeedf', [('Caja del día', 'caja'), ('Cuentas por mesa', 'cuenta'), ('Cobrar y dividir', 'cobrar'), ('Cerrar caja', 'cerrar'), ('Proveedores', 'proveedores'), ('Pedido sugerido', 'sugerencia')]),
   ('La Estación', 'Laura', '🪩', '#8b4fe0', '#efe6fc', [('Carta QR con fotos', 'carta'), ('Pedidos que llegan', 'pedidos'), ('Barra y cocina', 'preparar'), ('Eventos y cover', 'reservas'), ('Reservas y anticipos', 'reserva')]),
   ('Para todos', 'Los dos negocios', '🤝', '#1d9a60', '#e1f4ea', [('Instalar la app', 'instalar'), ('Turnos (arrastrar)', 'cronograma'), ('Inventario y conteo', 'insumos'), ('Funciona sin señal', 'sin-senal-arriba')]),

@@ -27,5 +27,7 @@ Se necesita la app corriendo en local con datos de ejemplo (usuarios yoni,
 laura y una mesa V3 con QR). `capturas.cjs` y `capturas2.cjs` reciben una
 carpeta de trabajo y guardan en `<carpeta>/doc/raw/*.png` y
 `<carpeta>/doc/pines.json`; el token del QR de la mesa va en
-`<carpeta>/tokv3.txt`. `fotosdemo.cjs` sube fotos de ejemplo a los platos.
+`<carpeta>/tokv3.txt`. `fotosdemo.cjs` sube fotos de ejemplo a los platos. `capturas3.cjs` toma
+las 3 pantallas de la agenda directo en `capturas/` (en PNG: pasarlas a JPG de
+720 px de ancho) y actualiza `pines.json`.
 Después se copian las PNG a `capturas/` como JPG y se vuelve a construir.

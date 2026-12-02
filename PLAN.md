@@ -141,6 +141,15 @@ Todo, menos la recepción de Yoni y la configuración del menú, funciona sin se
 1. **Sugerencia de instalar**: aparece arriba en el login y en la pantalla principal de cada uno (Inicio para Yoni, Caja para los encargados) mientras la app no esté instalada. En Android/Chrome el botón "Instalar" abre la ventana del navegador; en iPhone, "Cómo" explica Compartir → Agregar a inicio (también si se abrió en Chrome de iPhone o dentro de WhatsApp/Instagram). "Ahora no" la esconde 3 días.
 2. **Fotos de los platos** (Más → Menú y mesas → tocar el plato): cámara o galería. La app la achica a un JPEG de máximo 900 px antes de subirla. Se guarda en la base (tabla `menu_fotos`, el disco de Railway no es permanente) y se sirve en `/api/publico/fotos/:id?v=…` con caché larga. El cliente la ve en la carta QR y, al tocarla, en grande con el botón para pedir. Solo Yoni sube o quita fotos.
 
+## Agenda de Yoni
+
+1. **Pestaña Agenda** (abajo, solo Yoni; Personal pasó a Más). Vista **semana** (cada día con sus tarjetas y una línea roja de "ahora") o **mes** (barras de colores; tocar un día abre su lista y "Agregar aquí").
+2. **Tipos con color**: 🤝 reunión, 🎉 evento, 💸 pago, ✅ pendiente, 📌 otro. Arriba, pastillas con cuántos hay de cada uno (y la plata en pagos) que sirven de filtro.
+3. **Arrastrar**: mantener presionado y soltar en otro día lo mueve (conserva la hora); soltarlo en la franja roja lo quita. Funciona sin señal.
+4. **Agregar** con el + : tipo, qué es, día (Hoy / Mañana / calendario), hora o todo el día, lugar, monto (pagos), negocio, recordatorio (15 min, 1 h, 1 día antes) y repetir cada semana o cada mes (12 veces). Avisa si se cruza con otra cosa.
+5. **Lo que ya sabe la app** sale solo, marcado "app": eventos de los negocios, pagos a proveedores por vencer y la nómina.
+6. **Que no se le pase nada**: arriba "Lo próximo" con cuánto falta, en rojo lo atrasado (marcar hecho o pasar a hoy), tarjeta "Tu agenda hoy" en Inicio, notificación según el recordatorio y el resumen de las 8 a.m. Al marcar un pago como pagado ofrece registrar el gasto en Finanzas.
+
 ## Tutorial dentro de la app
 
 1. **Más → "Cómo se usa"** abre el tutorial con capturas de cada pantalla. Yoni ve el suyo y puede cambiar al de los encargados; los encargados solo ven el suyo (el servidor no les entrega el de Yoni).

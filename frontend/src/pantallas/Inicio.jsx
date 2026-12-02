@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowDownLeft, ArrowUpRight, Store, Truck, Users, CalendarHeart, Bell } from 'lucide-react'
+import { ArrowDownLeft, ArrowUpRight, Store, Truck, Users, CalendarHeart, CalendarDays, Bell } from 'lucide-react'
 import Cabecera from '../componentes/Cabecera'
 import NuevoMovimiento from '../componentes/NuevoMovimiento'
 import PorRecibir from '../componentes/PorRecibir'
 import AvisosProveedores from '../componentes/AvisosProveedores'
 import AvisosNomina from '../componentes/AvisosNomina'
 import ResumenNegocio from '../componentes/ResumenNegocio'
+import AgendaHoy from '../componentes/AgendaHoy'
 import ActivarNotificaciones from '../componentes/ActivarNotificaciones'
 import SugerenciaInstalar from '../componentes/SugerenciaInstalar'
 import { FilaAviso } from './Avisos'
@@ -58,6 +59,8 @@ export default function Inicio({ usuario }) {
             </div>
           </section>
 
+          <AgendaHoy />
+
           <PorRecibir compacto />
 
           {atencion.length > 0 && (
@@ -104,6 +107,7 @@ export default function Inicio({ usuario }) {
       <section className="atajos">
         <Link to="/caja"><Store /> Caja del día</Link>
         <Link to="/proveedores"><Truck /> Proveedores</Link>
+        {esAdmin && <Link to="/agenda"><CalendarDays /> Agenda</Link>}
         {esAdmin && <Link to="/personal"><Users /> Personal</Link>}
         <Link to="/reservas"><CalendarHeart /> Reservas</Link>
       </section>

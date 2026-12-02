@@ -9,7 +9,7 @@ export default function Mas({ usuario }) {
   const opciones = [
     esAdmin && { a: '/menu', icono: UtensilsCrossed, titulo: 'Menú y mesas', sub: 'Platos, precios, zonas y mesas' },
     { a: '/proveedores', icono: Truck, titulo: 'Proveedores e inventario', sub: 'Conteos, pedidos y sugerencias' },
-    !esAdmin && { a: '/personal', icono: Users, titulo: 'Personal', sub: 'Turnos de la semana y pagos por turno' },
+    { a: '/personal', icono: Users, titulo: 'Personal', sub: esAdmin ? 'Equipo, cronograma de turnos y nómina' : 'Turnos de la semana y pagos por turno' },
     { a: '/reservas', icono: CalendarHeart, titulo: 'Eventos y reservas', sub: 'Eventos, cover y reservas de mesas' },
     esAdmin && { a: '/barra', icono: BellRing, titulo: 'Pedidos', sub: 'Pedidos por QR, barra y cocina, llamados de mesas' },
     { a: '/avisos', icono: Bell, titulo: 'Avisos y notificaciones', sub: 'Lo pendiente y las notificaciones de este celular' },

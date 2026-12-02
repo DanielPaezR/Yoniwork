@@ -2,11 +2,22 @@
 // - 8 a. m.: resumen del día para Yoni (pagos, proveedores, cajas por recibir…).
 // - 4 p. m.: reservas del día para el encargado del negocio.
 // - Caja abierta hace más de 16 horas: a Yoni y al encargado.
+// - Agenda: recordatorio de cada compromiso el tiempo antes que se eligió.
 // avisos_enviados evita repetirlos aunque el servidor se reinicie.
 const { pool } = require('../db');
 const { enviar, unaVez } = require('./notificaciones');
 
 const CADA_MS = 5 * 60000;
+const EMOJI_AGENDA = { reunion: '🤝', evento: '🎉', pago: '💸', pendiente: '✅', otro: '📌' };
+const horaBonita = h => { const [a, m] = h.split(':').map(Number); return `${a % 12 || 12}:${String(m).padStart(2, '0')} ${a < 12 ? 'a. m.' : 'p. m.'}`; };
+function cuandoEs(c) {
+  if (!c.hora) return 'Hoy';
+  const min = Math.round(c.faltan / 60);
+  if (min <= 1) return 'Ahora';
+  if (min < 60) return `En ${min} min`;
+  if (min < 24 * 60) { const h = Math.round(min / 60); return `En ${h} hora${h === 1 ? '' : 's'}`; }
+  const d = Math.round(min / 1440); return d === 1 ? 'Mañana' : `En ${d} días`;
+}
 
 async function revisar() {
   const { avisosPara, diaNegocio } = require('../rutas/inicio');
@@ -47,6 +58,25 @@ async function revisar() {
         url: '/reservas', etiqueta: 'reservas',
       });
     }
+  }
+
+  // Recordatorios de la agenda: N minutos antes (los de todo el día, a las 8 a. m.).
+  const { rows: recordar } = await pool.query(
+    `SELECT c.id, c.usuario_id, c.tipo, c.titulo, c.lugar, c.recordar_min, to_char(c.fecha, 'YYYY-MM-DD') AS fecha,
+            to_char(c.hora_inicio, 'HH24:MI') AS hora, c.monto::float AS monto,
+            EXTRACT(EPOCH FROM ((c.fecha + COALESCE(c.hora_inicio, '08:00')) AT TIME ZONE 'America/Bogota') - now())::int AS faltan
+     FROM compromisos c
+     WHERE c.activo AND NOT c.hecho AND c.recordar_min IS NOT NULL
+       AND c.fecha BETWEEN CURRENT_DATE - 1 AND CURRENT_DATE + 8
+       AND ((c.fecha + COALESCE(c.hora_inicio, '08:00')) AT TIME ZONE 'America/Bogota') - make_interval(mins => c.recordar_min) <= now()
+       AND ((c.fecha + COALESCE(c.hora_inicio, '08:00')) AT TIME ZONE 'America/Bogota') > now() - interval '15 minutes'`);
+  for (const c of recordar) {
+    if (!(await unaVez(`agenda-${c.id}-${c.fecha}-${c.hora || 'dia'}-${c.recordar_min}`))) continue;
+    await enviar({ usuarios: [c.usuario_id] }, {
+      titulo: `${EMOJI_AGENDA[c.tipo] || '📌'} ${cuandoEs(c)}: ${c.titulo}`,
+      cuerpo: [c.hora && horaBonita(c.hora), c.lugar, c.monto && '$' + Math.round(c.monto).toLocaleString('es-CO')].filter(Boolean).join(' · ') || 'Toca para ver tu agenda',
+      url: `/agenda?fecha=${c.fecha}`, etiqueta: `agenda-${c.id}`, urgente: true,
+    });
   }
 
   const { rows: olvidadas } = await pool.query(

@@ -187,6 +187,24 @@ async function avisosPara(usuario) {
     if (toca.length) agregar('info', `pedir-${n.id}`, `${n.nombre}: toca pedir`, toca.map(p => p.nombre).join(', '), '/proveedores', n);
   }
 
+  if (esAdmin) {
+    const { rows: ag } = await pool.query(
+      `SELECT tipo, titulo, to_char(fecha, 'YYYY-MM-DD') AS fecha, to_char(hora_inicio, 'HH24:MI') AS hora, hecho
+       FROM compromisos WHERE usuario_id = $1 AND activo AND (fecha = $2 OR (fecha < $2 AND NOT hecho AND tipo IN ('pago', 'pendiente')))
+       ORDER BY fecha, hora_inicio NULLS FIRST`, [usuario.id, hoyColombia()]);
+    const atrasados = ag.filter(x => x.fecha < hoyColombia());
+    const deHoy = ag.filter(x => x.fecha === hoyColombia() && !x.hecho);
+    if (atrasados.length) {
+      agregar('rojo', 'agenda-atrasados', atrasados.length === 1 ? '1 pendiente atrasado en tu agenda' : `${atrasados.length} pendientes atrasados en tu agenda`,
+        atrasados.slice(0, 3).map(x => x.titulo).join(', '), '/agenda');
+    }
+    if (deHoy.length) {
+      const hora = h => { const [a, m] = h.split(':').map(Number); return `${a % 12 || 12}${m ? ':' + String(m).padStart(2, '0') : ''} ${a < 12 ? 'a. m.' : 'p. m.'}`; };
+      agregar('info', 'agenda-hoy', `Hoy en tu agenda: ${deHoy.length} compromiso${deHoy.length === 1 ? '' : 's'}`,
+        deHoy.slice(0, 3).map(x => (x.hora ? hora(x.hora) + ' ' : '') + x.titulo).join(' · '), '/agenda');
+    }
+  }
+
   const orden = { rojo: 0, amarillo: 1, info: 2 };
   return lista.sort((a, b) => orden[a.nivel] - orden[b.nivel]);
 }

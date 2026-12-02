@@ -28,6 +28,7 @@ app.use('/api', require('./src/rutas/barra'));
 app.use('/api', require('./src/rutas/reservas'));
 app.use('/api', require('./src/rutas/inicio'));
 app.use('/api', require('./src/rutas/ayuda'));
+app.use('/api', require('./src/rutas/agenda'));
 
 app.use('/api', (_req, res) => res.status(404).json({ error: 'Ruta no encontrada' }));
 

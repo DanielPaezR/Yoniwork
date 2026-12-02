@@ -6,6 +6,7 @@ export const rolTutorial = () => (sesion.usuario()?.rol === 'admin' ? 'yoni' : '
 
 const PASOS = {
   inicio: { yoni: 'inicio' },
+  agenda: { yoni: 'agenda' },
   caja: { yoni: 'caja-yoni', enc: 'caja' },
   cuenta: { yoni: 'cuenta', enc: 'cuenta' },
   finanzas: { yoni: 'finanzas' },
