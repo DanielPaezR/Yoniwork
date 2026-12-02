@@ -55,7 +55,7 @@ async function buscarCuenta(db, req, ref, { bloquear = false } = {}) {
 
 async function totalCuenta(db, cuentaId) {
   const { rows } = await db.query(
-    `SELECT COALESCE(SUM(precio * cantidad), 0)::float AS total FROM cuenta_items WHERE cuenta_id = $1 AND estado <> 'anulado'`,
+    `SELECT COALESCE(SUM(precio * cantidad), 0)::float AS total FROM cuenta_items WHERE cuenta_id = $1 AND estado NOT IN ('anulado', 'por_confirmar')`,
     [cuentaId]
   );
   return rows[0].total;
@@ -80,12 +80,12 @@ async function resumenTurno(db, turno) {
        FROM gastos_caja WHERE turno_caja_id = $1 AND NOT anulado`, [turno.id]],
     [
       `SELECT COUNT(*)::int AS cantidad,
-              COALESCE(SUM((SELECT SUM(i.precio * i.cantidad) FROM cuenta_items i WHERE i.cuenta_id = c.id AND i.estado <> 'anulado')), 0)::float AS total
+              COALESCE(SUM((SELECT SUM(i.precio * i.cantidad) FROM cuenta_items i WHERE i.cuenta_id = c.id AND i.estado NOT IN ('anulado', 'por_confirmar'))), 0)::float AS total
        FROM cuentas_mesa c WHERE c.turno_caja_id = $1 AND c.estado = 'abierta'`, [turno.id]],
     [
       `SELECT i.nombre, SUM(i.cantidad)::int AS cantidad, SUM(i.precio * i.cantidad)::float AS total
        FROM cuenta_items i JOIN cuentas_mesa c ON c.id = i.cuenta_id
-       WHERE c.turno_caja_id = $1 AND c.estado = 'pagada' AND i.estado <> 'anulado'
+       WHERE c.turno_caja_id = $1 AND c.estado = 'pagada' AND i.estado NOT IN ('anulado', 'por_confirmar')
        GROUP BY i.nombre ORDER BY cantidad DESC LIMIT 5`, [turno.id]],
   ];
   const res = [];
@@ -120,12 +120,14 @@ async function resumenTurno(db, turno) {
 async function cuentasAbiertas(db, turnoId) {
   const { rows } = await db.query(
     `SELECT c.id, c.client_uuid, c.mesa_id, c.nombre, c.abierta_en, c.descuento::float AS descuento,
+            c.reserva_id, c.anticipo::float AS anticipo, c.consumo_minimo::float AS consumo_minimo,
+            (SELECT COUNT(*) FROM cuenta_items x WHERE x.cuenta_id = c.id AND x.estado = 'por_confirmar')::int AS por_confirmar,
             COALESCE(json_agg(json_build_object(
               'id', i.id, 'client_uuid', i.client_uuid, 'menu_item_id', i.menu_item_id, 'nombre', i.nombre,
               'precio', i.precio::float, 'cantidad', i.cantidad, 'notas', i.notas, 'creado_en', i.creado_en
             ) ORDER BY i.id) FILTER (WHERE i.id IS NOT NULL), '[]') AS items
      FROM cuentas_mesa c
-     LEFT JOIN cuenta_items i ON i.cuenta_id = c.id AND i.estado <> 'anulado'
+     LEFT JOIN cuenta_items i ON i.cuenta_id = c.id AND i.estado NOT IN ('anulado', 'por_confirmar')
      WHERE c.turno_caja_id = $1 AND c.estado = 'abierta'
      GROUP BY c.id ORDER BY c.abierta_en`, [turnoId]
   );
@@ -153,9 +155,13 @@ r.get('/estado', h(async (req, res) => {
        FROM gastos_caja g LEFT JOIN usuarios u ON u.id = g.usuario_id
        WHERE g.turno_caja_id = $1 AND NOT g.anulado ORDER BY g.creado_en DESC`, [turno.id]),
   ]);
+  const { rows: [evento] } = await pool.query(
+    `SELECT id, nombre, cobra_cover, cover::float AS cover FROM eventos
+     WHERE negocio_id = $1 AND activo AND fecha = (now() AT TIME ZONE 'America/Bogota' - interval '6 hours')::date
+     ORDER BY id LIMIT 1`, [negocioId]);
   res.json({
     turno: { id: turno.id, abierto_en: turno.abierto_en, base_inicial: Number(turno.base_inicial) },
-    resumen, cuentas, gastos: gastos.rows,
+    resumen, cuentas, gastos: gastos.rows, evento: evento || null,
   });
 }));
 
@@ -233,15 +239,32 @@ r.post('/cuentas', h(async (req, res) => {
 r.post('/cuentas/:ref/items', h(async (req, res) => {
   const cuenta = await buscarCuenta(pool, req, req.params.ref);
   if (cuenta.estado !== 'abierta') throw new ErrorNegocio('La cuenta ya está cerrada');
-  const cantidad = Math.max(1, Math.floor(Number(req.body.cantidad) || 1));
-  const { rows: [plato] } = await pool.query(
-    'SELECT id, nombre, precio FROM menu_items WHERE id = $1 AND negocio_id = $2', [req.body.menu_item_id, cuenta.negocio_id]);
-  if (!plato) throw new ErrorNegocio('Ese plato no existe en el menú');
+  let cantidad = Math.max(1, Math.floor(Number(req.body.cantidad) || 1));
+  let plato, eventoId = null;
+  if (req.body.cover_evento_id) {
+    // Cover de la noche: el precio sale del evento.
+    const { rows: [ev] } = await pool.query(
+      'SELECT id, nombre, cover FROM eventos WHERE id = $1 AND negocio_id = $2 AND cobra_cover AND cover > 0',
+      [req.body.cover_evento_id, cuenta.negocio_id]);
+    if (!ev) throw new ErrorNegocio('Ese evento no cobra cover');
+    plato = { id: null, nombre: `Cover · ${ev.nombre}`.slice(0, 100), precio: ev.cover };
+    eventoId = ev.id;
+  } else if (req.body.ajuste_minimo) {
+    // Lo que falta para llegar al consumo mínimo de la reserva.
+    const falta = Number(cuenta.consumo_minimo) - await totalCuenta(pool, cuenta.id);
+    if (!(falta > 0)) throw new ErrorNegocio('Ya se cumplió el consumo mínimo');
+    plato = { id: null, nombre: 'Consumo mínimo (diferencia)', precio: falta };
+    cantidad = 1;
+  } else {
+    ({ rows: [plato] } = await pool.query(
+      'SELECT id, nombre, precio FROM menu_items WHERE id = $1 AND negocio_id = $2', [req.body.menu_item_id, cuenta.negocio_id]));
+    if (!plato) throw new ErrorNegocio('Ese plato no existe en el menú');
+  }
   const { rows } = await pool.query(
-    `INSERT INTO cuenta_items (cuenta_id, menu_item_id, nombre, precio, cantidad, notas, client_uuid)
-     VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (client_uuid) DO NOTHING RETURNING id`,
+    `INSERT INTO cuenta_items (cuenta_id, menu_item_id, nombre, precio, cantidad, notas, client_uuid, evento_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (client_uuid) DO NOTHING RETURNING id`,
     [cuenta.id, plato.id, plato.nombre, plato.precio, cantidad, req.body.notas?.trim()?.slice(0, 200) || null,
-     UUID_RE.test(req.body.client_uuid || '') ? req.body.client_uuid : null]
+     UUID_RE.test(req.body.client_uuid || '') ? req.body.client_uuid : null, eventoId]
   );
   res.status(rows[0] ? 201 : 200).json(rows[0] || { duplicado: true });
 }));
@@ -278,7 +301,8 @@ r.post('/cuentas/:ref/pagar', h(async (req, res) => {
     const descuento = Math.max(0, Number(req.body.descuento) || 0);
     const total = await totalCuenta(db, cuenta.id);
     if (total <= 0) throw new ErrorNegocio('La cuenta no tiene platos');
-    const aPagar = Math.max(0, total - descuento);
+    // El anticipo de la reserva ya entró a Finanzas: aquí se descuenta.
+    const aPagar = Math.max(0, total - descuento - Number(cuenta.anticipo || 0));
 
     const pagos = (req.body.pagos || []).filter(p => Number(p.monto) > 0);
     if (!pagos.length && aPagar > 0) throw new ErrorNegocio('Agrega cómo pagaron');
@@ -348,9 +372,13 @@ r.post('/cerrar', h(async (req, res) => {
     const { rows: [ab] } = await db.query(
       `SELECT COUNT(*)::int AS n FROM cuentas_mesa c
        WHERE c.turno_caja_id = $1 AND c.estado = 'abierta'
-         AND EXISTS (SELECT 1 FROM cuenta_items i WHERE i.cuenta_id = c.id AND i.estado <> 'anulado')`, [turno.id]);
+         AND EXISTS (SELECT 1 FROM cuenta_items i WHERE i.cuenta_id = c.id AND i.estado NOT IN ('anulado', 'por_confirmar'))`, [turno.id]);
     if (ab.n > 0) throw new ErrorNegocio(`Hay ${ab.n} cuenta(s) sin cobrar. Cóbralas o anúlalas antes de cerrar.`);
     // Las cuentas vacías se anulan solas.
+    // Pedidos por QR que nadie confirmó se descartan.
+    await db.query(
+      `UPDATE cuenta_items SET estado = 'anulado' WHERE estado = 'por_confirmar'
+       AND cuenta_id IN (SELECT id FROM cuentas_mesa WHERE turno_caja_id = $1)`, [turno.id]);
     await db.query(`UPDATE cuentas_mesa SET estado = 'anulada', cerrada_en = now() WHERE turno_caja_id = $1 AND estado = 'abierta'`, [turno.id]);
 
     const resumen = await resumenTurno(db, turno);

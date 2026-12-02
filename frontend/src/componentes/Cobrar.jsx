@@ -13,7 +13,7 @@ const METODOS = [
 // Cobro de una cuenta: un solo método con un toque, o dividido entre
 // varios. En efectivo calcula las vueltas; en transferencia hay que decir
 // a qué cuenta llegó (por defecto, la del negocio).
-export default function Cobrar({ negocioId, cuenta, titulo, total, alCerrar, alCobrar }) {
+export default function Cobrar({ negocioId, cuenta, titulo, total, anticipo = 0, alCerrar, alCobrar }) {
   const { datos: cuentas } = useDatos('/cuentas')
   const transferibles = useMemo(() => (cuentas || []).filter(c => c.tipo === 'nequi' || c.tipo === 'banco'), [cuentas])
   const cuentaNegocio = transferibles.find(c => c.negocio_id === negocioId)?.id || transferibles[0]?.id || null
@@ -25,7 +25,8 @@ export default function Cobrar({ negocioId, cuenta, titulo, total, alCerrar, alC
   const [error, setError] = useState('')
   const [enviando, setEnviando] = useState(false)
 
-  const aPagar = Math.max(0, total - descuento)
+  // El anticipo de la reserva ya se pagó: se descuenta.
+  const aPagar = Math.max(0, total - descuento - anticipo)
   const suma = montos.efectivo + montos.transferencia + montos.tarjeta
   const falta = aPagar - suma
   const destinoFinal = destino || cuentaNegocio
@@ -69,7 +70,11 @@ export default function Cobrar({ negocioId, cuenta, titulo, total, alCerrar, alC
         <div className="total-cobro">
           <small>Total a pagar</small>
           <strong>{pesos(aPagar)}</strong>
-          {descuento > 0 && <small className="tenue">({pesos(total)} − descuento {pesos(descuento)})</small>}
+          {(descuento > 0 || anticipo > 0) && (
+            <small className="tenue">
+              ({pesos(total)}{descuento > 0 ? ` − descuento ${pesos(descuento)}` : ''}{anticipo > 0 ? ` − anticipo ${pesos(anticipo)}` : ''})
+            </small>
+          )}
         </div>
 
         <h3>¿Cómo pagan?</h3>

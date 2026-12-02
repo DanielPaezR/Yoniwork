@@ -17,7 +17,8 @@ El plan completo y las fases están en [PLAN.md](PLAN.md).
 | Menú, zonas y mesas (configuración) y usuarios de los encargados | ✅ |
 | Proveedores, inventario, conteos, pedidos sugeridos por WhatsApp y deudas con proveedores | ✅ |
 | Personal: cronograma semanal/mensual arrastrando turnos, horarios fijos y pagos por turno, semana, quincena o mes | ✅ |
-| Menú QR, barra y reservas | Fase 5 |
+| Menú QR por mesa con pedidos a la barra, llamados al mesero, eventos con cover y reservas con anticipo y consumo mínimo | ✅ |
+| Inicio con indicadores, notificaciones y pizzería | Fase 6 |
 
 El esquema de la base de datos ya incluye todos los módulos (`backend/migrations/001_esquema_inicial.sql`).
 

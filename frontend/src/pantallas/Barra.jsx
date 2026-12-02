@@ -1,0 +1,133 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Check, X, Bell, Receipt, ChefHat, Wine, CheckCheck, QrCode } from 'lucide-react'
+import Cabecera from '../componentes/Cabecera'
+import { useDatos, pedir, sesion } from '../servicios/api'
+import { negocioCaja } from '../servicios/caja'
+import { useSondeo, avisarNuevo } from '../servicios/barra'
+import { pesos } from '../utils/formato'
+
+const haceMin = f => {
+  const m = Math.floor((Date.now() - new Date(f)) / 60000)
+  return m < 1 ? 'ahora' : `hace ${m} min`
+}
+
+// Pedidos: lo que piden las mesas por QR (confirmar), lo que hay que
+// preparar en barra o cocina, y las mesas que llaman.
+export default function Barra() {
+  const esAdmin = sesion.usuario()?.rol === 'admin'
+  const { datos: negocios } = useDatos('/negocios')
+  const [negocioId, setNegocioId] = useState(negocioCaja())
+  const id = negocioId || negocios?.[0]?.id || null
+  const { datos, recargar } = useSondeo(id ? `/barra?negocio_id=${id}` : null, 6000)
+  const [destino, setDestino] = useState(() => { try { return localStorage.getItem('barra_destino') || 'todo' } catch { return 'todo' } })
+  const [ocupado, setOcupado] = useState(false)
+  const vistos = useRef(null)
+
+  // Suena cuando llega un pedido o un llamado nuevo.
+  useEffect(() => {
+    if (!datos) return
+    const claves = new Set([...datos.items.filter(i => i.estado === 'por_confirmar').map(i => 'i' + i.id), ...datos.llamados.map(l => 'l' + l.id)])
+    if (vistos.current && [...claves].some(k => !vistos.current.has(k))) avisarNuevo()
+    vistos.current = claves
+  }, [datos])
+
+  const elegirDestino = d => { setDestino(d); try { localStorage.setItem('barra_destino', d) } catch {} }
+  const accion = async (fn) => {
+    setOcupado(true)
+    try { await fn() } catch (e) { alert(e.message === 'Sin conexión' ? 'Necesitas señal.' : e.message) }
+    await recargar()
+    setOcupado(false)
+  }
+
+  const nuevos = useMemo(() => {
+    const m = new Map()
+    for (const i of datos?.items || []) {
+      if (i.estado !== 'por_confirmar') continue
+      if (!m.has(i.cuenta_id)) m.set(i.cuenta_id, { cuenta_id: i.cuenta_id, mesa: i.mesa, zona: i.zona, items: [] })
+      m.get(i.cuenta_id).items.push(i)
+    }
+    return [...m.values()]
+  }, [datos])
+  const preparar = (datos?.items || []).filter(i => ['pendiente', 'listo'].includes(i.estado) && (destino === 'todo' || i.destino === destino))
+
+  return (
+    <>
+      <Cabecera titulo="Pedidos" />
+      {esAdmin && (
+        <div className="chips desplazable">
+          {(negocios || []).map(n => (
+            <button key={n.id} className={`chip cuenta ${id === n.id ? 'activo' : ''}`} style={{ '--color': n.color }}
+              onClick={() => { localStorage.setItem('negocio_caja', n.id); setNegocioId(n.id) }}>{n.nombre}</button>
+          ))}
+        </div>
+      )}
+      {!datos && <p className="tenue">Cargando…</p>}
+
+      {datos?.llamados.map(l => (
+        <section key={l.id} className={`tarjeta llamado ${l.motivo}`}>
+          {l.motivo === 'cuenta' ? <Receipt size={22} /> : <Bell size={22} />}
+          <div className="crece">
+            <strong>Mesa {l.mesa} {l.motivo === 'cuenta' ? 'pide la cuenta' : 'llama al mesero'}</strong>
+            <small className="tenue">{l.zona ? `${l.zona} · ` : ''}{haceMin(l.creado_en)}</small>
+          </div>
+          <button className="boton chico" disabled={ocupado} onClick={() => accion(() => pedir('POST', `/barra/llamados/${l.id}/atender`))}>Atendido</button>
+        </section>
+      ))}
+
+      {nuevos.length > 0 && <h3 className="titulo-seccion"><QrCode size={15} /> Nuevos por QR</h3>}
+      {nuevos.map(g => (
+        <section key={g.cuenta_id} className="tarjeta pedido-qr">
+          <div className="fila-titulo">
+            <strong>Mesa {g.mesa}{g.zona ? <small className="tenue"> · {g.zona}</small> : null}</strong>
+            <small className="tenue">{haceMin(g.items[0].creado_en)}</small>
+          </div>
+          {g.items.map(i => (
+            <div key={i.id} className="linea-pedido">
+              <b>{i.cantidad}×</b>
+              <div className="crece">{i.nombre}{i.notas && <small className="nota-pedido">{i.notas}</small>}</div>
+              <span className="tenue">{pesos(i.precio * i.cantidad)}</span>
+              <button className="icono" aria-label={`Quitar ${i.nombre}`} disabled={ocupado}
+                onClick={() => accion(() => pedir('POST', '/barra/confirmar', { rechazar: [i.id] }))}><X size={16} /></button>
+            </div>
+          ))}
+          <div className="fila">
+            <button className="boton peligro" disabled={ocupado}
+              onClick={() => confirm('¿Rechazar todo el pedido?') && accion(() => pedir('POST', '/barra/confirmar', { rechazar: g.items.map(i => i.id) }))}>Rechazar</button>
+            <button className="boton exito crece" disabled={ocupado}
+              onClick={() => accion(() => pedir('POST', '/barra/confirmar', { aceptar: g.items.map(i => i.id) }))}><Check size={16} /> Confirmar y cargar a la cuenta</button>
+          </div>
+        </section>
+      ))}
+
+      <div className="fila-titulo titulo-seccion">
+        <h3>Por preparar y entregar</h3>
+        {preparar.length > 0 && (
+          <button className="boton chico" disabled={ocupado}
+            onClick={() => confirm('¿Marcar todo como entregado?') && accion(() => pedir('POST', '/barra/entregar-todo', { negocio_id: id, destino: destino === 'todo' ? null : destino }))}>
+            <CheckCheck size={14} /> Todo entregado
+          </button>
+        )}
+      </div>
+      <div className="segmentos">
+        {[['todo', 'Todo', null], ['barra', 'Barra', Wine], ['cocina', 'Cocina', ChefHat]].map(([k, t, I]) => (
+          <button key={k} className={`segmento ${destino === k ? 'activo' : ''}`} onClick={() => elegirDestino(k)}>{I && <I size={15} />} {t}</button>
+        ))}
+      </div>
+      {datos && preparar.length === 0 && <p className="tenue centrado">Nada pendiente por aquí 🙌</p>}
+      {preparar.map(i => (
+        <div key={i.id} className={`preparar ${i.estado}`}>
+          <div className="preparar-mesa">{i.mesa || i.cuenta_nombre || 'Barra'}</div>
+          <div className="crece">
+            <strong>{i.cantidad}× {i.nombre}</strong>
+            <small className="tenue">{i.destino === 'cocina' ? 'Cocina' : 'Barra'} · {haceMin(i.creado_en)}{i.origen === 'qr' ? ' · QR' : ''}</small>
+            {i.notas && <small className="nota-pedido">{i.notas}</small>}
+          </div>
+          {i.estado === 'pendiente'
+            ? <button className="boton chico" disabled={ocupado} onClick={() => accion(() => pedir('PATCH', `/barra/items/${i.id}`, { estado: 'listo' }))}>Listo</button>
+            : <button className="boton chico exito" disabled={ocupado} onClick={() => accion(() => pedir('PATCH', `/barra/items/${i.id}`, { estado: 'entregado' }))}>Entregado</button>}
+        </div>
+      ))}
+      <p className="tenue centrado pequeño">Se actualiza solo cada pocos segundos.</p>
+    </>
+  )
+}

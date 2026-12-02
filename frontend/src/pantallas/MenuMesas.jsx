@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import Cabecera from '../componentes/Cabecera'
 import { useNavigate } from 'react-router-dom'
-import { Plus, X } from 'lucide-react'
+import { Plus, X, QrCode } from 'lucide-react'
 import { useDatos, pedir } from '../servicios/api'
 import { pesos, aNumero, conPuntos } from '../utils/formato'
 
@@ -26,6 +26,7 @@ export default function MenuMesas() {
         <button className={`segmento ${pestana === 'menu' ? 'activo' : ''}`} onClick={() => setPestana('menu')}>Menú</button>
         <button className={`segmento ${pestana === 'mesas' ? 'activo' : ''}`} onClick={() => setPestana('mesas')}>Mesas y zonas</button>
       </div>
+      <button className="boton crece qr-acceso" onClick={() => navegar(`/menu/qr?negocio=${id}`)}><QrCode size={16} /> Códigos QR de las mesas</button>
       {id && (pestana === 'menu' ? <EditorMenu negocioId={id} key={'m' + id} /> : <EditorMesas negocioId={id} key={'t' + id} />)}
     </>
   )

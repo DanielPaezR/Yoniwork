@@ -542,3 +542,141 @@ textarea.campo { resize: vertical; }
 .tarjeta.empleado { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; font: inherit; color: inherit; }
 .tarjeta.empleado small { display: block; font-size: 12px; margin-top: 1px; }
 .tarjeta.empleado strong { font-size: 16px; }
+
+/* ---------- fase 5: pedidos, QR y reservas ---------- */
+.barra-nav a.con-insignia { position: relative; }
+.insignia-nav {
+  position: absolute; top: 6px; left: calc(50% + 6px); min-width: 18px; height: 18px; padding: 0 5px;
+  border-radius: 9px; background: var(--negativo); color: #fff; font-size: 11px; display: grid; place-items: center;
+}
+.insignia.qr { background: var(--amarillo); color: var(--amarillo-texto); left: auto; right: 4px; top: 4px; }
+.aviso-link { display: flex; align-items: center; gap: 6px; text-decoration: none; }
+.aviso-texto { color: var(--aviso); font-size: 14px; align-self: center; }
+.evento-hoy { margin: 8px 0; padding: 10px 12px; border-radius: 12px; background: var(--amarillo-suave); color: var(--amarillo-texto); font-size: 14px; }
+.accion.cover { grid-column: 1 / -1; background: var(--amarillo); border-color: #f0cd63; color: var(--amarillo-texto); }
+.reserva-cuenta { background: var(--amarillo-suave); border-color: #f0cd63; }
+.reserva-cuenta strong { display: inline-flex; align-items: center; gap: 6px; }
+.titulo-seccion { display: flex; align-items: center; gap: 6px; margin: 16px 2px 8px; font-size: 13px; color: var(--tenue); text-transform: uppercase; letter-spacing: .04em; }
+.fila-titulo.titulo-seccion h3 { margin: 0; }
+.pequeño { font-size: 12px; }
+
+.llamado { display: flex; align-items: center; gap: 12px; border-color: var(--negativo); background: color-mix(in srgb, var(--negativo) 7%, white); }
+.llamado > svg { color: var(--negativo); flex: none; }
+.llamado.cuenta { border-color: #f0cd63; background: var(--amarillo-suave); }
+.llamado.cuenta > svg { color: var(--amarillo-texto); }
+.llamado strong { display: block; }
+.pedido-qr { border-color: #f0cd63; box-shadow: 0 0 0 3px var(--amarillo-suave), var(--sombra); }
+.linea-pedido { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--borde); }
+.linea-pedido > b { width: 28px; color: var(--primario-oscuro); }
+.nota-pedido { display: block; font-size: 12px; color: var(--amarillo-texto); background: var(--amarillo-suave); padding: 1px 6px; border-radius: 6px; width: fit-content; margin-top: 2px; }
+.pedido-qr .fila { margin-top: 10px; }
+.preparar {
+  display: flex; align-items: center; gap: 10px; padding: 10px; margin-top: 8px;
+  background: var(--superficie); border: 1px solid var(--borde); border-radius: 14px;
+}
+.preparar.listo { border-color: color-mix(in srgb, var(--positivo) 40%, white); background: color-mix(in srgb, var(--positivo) 6%, white); }
+.preparar small { display: block; font-size: 12px; }
+.preparar-mesa {
+  min-width: 46px; height: 46px; padding: 0 6px; border-radius: 12px; display: grid; place-items: center;
+  background: var(--superficie-2); font-weight: 700; font-size: 14px; color: var(--primario-texto);
+}
+
+.qr-acceso { width: 100%; margin: 8px 0 4px; }
+.hoja-qr { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin-top: 12px; }
+.qr-tarjeta {
+  display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 10px; text-align: center;
+  background: var(--superficie); border: 1px solid var(--borde); border-radius: 16px; break-inside: avoid;
+}
+.qr-tarjeta img, .qr-vacio { width: 100%; max-width: 180px; aspect-ratio: 1; border-radius: 8px; }
+.qr-vacio { background: var(--superficie-2); }
+.qr-tarjeta small { color: var(--tenue); font-size: 12px; }
+.qr-tarjeta strong { font-size: 18px; }
+.qr-tarjeta span { font-size: 12px; color: var(--tenue); }
+@media print {
+  .no-imprimir, .barra-nav, .estado-red { display: none !important; }
+  body, .app { background: #fff; }
+  .contenido { padding: 0; max-width: none; }
+  .hoja-qr { grid-template-columns: repeat(3, 1fr); gap: 8mm; }
+  .qr-tarjeta { border: 1px dashed #999; border-radius: 0; padding: 6mm; }
+}
+
+.tira-dias { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 10px -16px 0; padding: 2px 16px 6px; }
+.tira-dia {
+  flex: none; width: 48px; padding: 6px 0; border-radius: 14px; border: 1px solid var(--borde); background: var(--superficie);
+  display: flex; flex-direction: column; align-items: center; line-height: 1.15;
+}
+.tira-dia small { font-size: 11px; color: var(--tenue); text-transform: uppercase; }
+.tira-dia strong { font-size: 18px; }
+.tira-marca { height: 14px; font-size: 11px; color: var(--amarillo-texto); display: flex; align-items: center; gap: 2px; font-weight: 600; }
+.tira-dia.hoy { border-color: #f0cd63; }
+.tira-dia.con-evento { background: var(--amarillo-suave); }
+.tira-dia.activo { background: var(--primario); border-color: var(--primario-oscuro); color: var(--primario-texto); }
+.tira-dia.activo small, .tira-dia.activo .tira-marca { color: var(--primario-texto); }
+.fecha-titulo { font-size: 18px; margin: 10px 2px 8px; text-transform: capitalize; }
+.tarjeta.evento { background: linear-gradient(135deg, var(--amarillo-suave), #fff 70%); border-color: #f0cd63; }
+.tarjeta.evento strong { display: inline-flex; align-items: center; gap: 6px; font-size: 16px; }
+.tarjeta.evento small { display: block; margin-top: 2px; }
+.evento-desc { margin: 8px 0 0; font-size: 14px; }
+.evento-nuevo { width: 100%; border-style: dashed; margin-bottom: 10px; }
+.tarjeta.periodo:has(> div:nth-child(4)) { grid-template-columns: repeat(4, 1fr); }
+.tarjeta.periodo:has(> div:nth-child(4)) strong { font-size: 16px; }
+.mesa.reservada { background: color-mix(in srgb, var(--zona) 22%, white); border-color: var(--zona); }
+.mesa.reservada small { color: var(--texto); font-weight: 600; }
+.mesa.reservada.llego { background: color-mix(in srgb, var(--positivo) 16%, white); border-color: var(--positivo); }
+.mesa.reservada.pendiente { border-style: dashed; }
+.tarjeta.reserva { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; font: inherit; color: inherit; }
+.tarjeta.reserva small { display: block; font-size: 12px; margin-top: 1px; }
+.anticipo { margin: 12px 0 4px; padding: 12px; border-radius: 14px; background: var(--superficie-2); display: flex; flex-direction: column; gap: 8px; }
+.anticipo .campo { margin: 0; }
+.anticipo .boton.chico { align-self: flex-start; }
+
+/* ---------- carta pública (QR) ---------- */
+.publico { max-width: 640px; margin: 0 auto; padding: 0 16px 120px; min-height: 100dvh; }
+.publico-cabeza {
+  display: flex; align-items: center; gap: 12px; margin: 0 -16px; padding: 22px 16px 18px;
+  background: linear-gradient(160deg, #dff1fd 0%, #f5f9fd 60%, var(--amarillo-suave) 100%);
+  border-bottom: 3px solid var(--marca, var(--primario));
+}
+.publico-cabeza h1 { font-size: 22px; letter-spacing: -0.02em; }
+.publico-cabeza p { margin: 2px 0 0; color: var(--tenue); font-size: 14px; }
+.publico-evento {
+  display: flex; gap: 10px; align-items: center; margin: 14px 0 4px; padding: 12px 14px; border-radius: 16px;
+  background: var(--amarillo); color: var(--amarillo-texto);
+}
+.publico-evento small { display: block; font-size: 13px; }
+.publico-cuenta { margin-top: 14px; }
+.publico-cuenta h3 { margin: 0; }
+.publico-cuenta .fila-negocio { padding: 6px 0; }
+.publico-categorias {
+  position: sticky; top: 0; z-index: 5; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none;
+  margin: 10px -16px 0; padding: 10px 16px; background: color-mix(in srgb, var(--fondo) 94%, transparent); backdrop-filter: blur(6px);
+}
+.carta-grupo h2 { font-size: 18px; margin: 18px 2px 8px; }
+.carta-item {
+  display: flex; align-items: center; gap: 12px; padding: 14px; margin-bottom: 8px;
+  background: var(--superficie); border: 1px solid var(--borde); border-radius: 16px; box-shadow: var(--sombra);
+}
+.carta-item strong { display: block; font-size: 16px; }
+.carta-item small { display: block; color: var(--tenue); font-size: 13px; margin-top: 2px; }
+.carta-precio { display: block; margin-top: 6px; font-weight: 700; color: var(--primario-oscuro); }
+.carta-item.agotado { opacity: .55; }
+.carta-item.agotado .carta-precio { color: var(--tenue); }
+.carta-agregar {
+  flex: none; width: 40px; height: 40px; border-radius: 12px; border: 0; display: grid; place-items: center;
+  background: var(--primario); color: var(--primario-texto);
+}
+.publico-llamar { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 20px; }
+.publico-pie { text-align: center; color: var(--tenue); font-size: 12px; margin-top: 24px; }
+.publico-carrito {
+  position: fixed; z-index: 30; left: 16px; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom));
+  max-width: 608px; margin: 0 auto; padding: 16px 18px; border-radius: 18px; border: 0;
+  display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 600;
+  background: var(--texto); color: #fff; box-shadow: 0 12px 30px rgba(23, 50, 74, .3);
+}
+.publico-carrito b { margin-left: auto; }
+.publico-aviso {
+  position: fixed; z-index: 40; left: 16px; right: 16px; top: 16px; max-width: 608px; margin: 0 auto;
+  padding: 14px 16px; border-radius: 14px; background: var(--positivo); color: #fff; font-weight: 600; box-shadow: 0 10px 24px rgba(0,0,0,.15);
+}
+.carrito-linea { padding: 10px 0; border-bottom: 1px solid var(--borde); }
+.carrito-linea .campo { margin: 8px 0 0; padding: 8px 12px; font-size: 14px; }

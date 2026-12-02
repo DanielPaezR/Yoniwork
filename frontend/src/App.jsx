@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Routes, Route, Navigate, NavLink, useNavigate } from 'react-router-dom'
-import { Home, Wallet, Store, Users, LayoutGrid, Truck } from 'lucide-react'
+import { Routes, Route, Navigate, NavLink, useNavigate, useLocation } from 'react-router-dom'
+import { Home, Wallet, Store, Users, LayoutGrid, Truck, BellRing } from 'lucide-react'
 import { sesion, precargar, sincronizar } from './servicios/api'
 import { rutasEsenciales } from './servicios/caja'
 import Login from './pantallas/Login'
@@ -10,12 +10,16 @@ import Caja from './pantallas/Caja'
 import Cuenta from './pantallas/Cuenta'
 import MenuMesas from './pantallas/MenuMesas'
 import Usuarios from './pantallas/Usuarios'
-import Proximamente from './pantallas/Proximamente'
 import Mas from './pantallas/Mas'
 import Inventario from './pantallas/Inventario'
 import PedidoNuevo from './pantallas/PedidoNuevo'
 import Conteo from './pantallas/Conteo'
 import Personal from './pantallas/Personal'
+import Barra from './pantallas/Barra'
+import Reservas from './pantallas/Reservas'
+import CodigosQR from './pantallas/CodigosQR'
+import MenuPublico from './pantallas/MenuPublico'
+import { useSondeo } from './servicios/barra'
 import { lunesDe } from './servicios/personal'
 import { hoy, sumarDias } from './utils/formato'
 
@@ -33,6 +37,11 @@ function esenciales(usuario) {
 export default function App() {
   const [usuario, setUsuario] = useState(sesion.usuario())
   const navegar = useNavigate()
+  const ubicacion = useLocation()
+  const publico = ubicacion.pathname.startsWith('/m/')
+  // Insignia de Pedidos: pedidos por QR sin confirmar y mesas llamando.
+  const { datos: avisosBarra } = useSondeo(usuario?.negocio_id && !publico ? `/barra/resumen?negocio_id=${usuario.negocio_id}` : null, 15000)
+  const nAvisos = (avisosBarra?.nuevos || 0) + (avisosBarra?.llamados || 0)
 
   useEffect(() => {
     // Al salir se vuelve al inicio: quien entre después arranca en su pantalla.
@@ -42,11 +51,13 @@ export default function App() {
   }, [])
 
   useEffect(() => {
-    if (!usuario) return
+    if (!usuario || publico) return
     precargar(esenciales(usuario))
     sincronizar()
   }, [usuario])
 
+  // La carta QR de una mesa es pública: no pide iniciar sesión.
+  if (publico) return <Routes><Route path="/m/:token" element={<MenuPublico />} /></Routes>
   if (!usuario) return <Login alEntrar={setUsuario} />
   const esAdmin = usuario.rol === 'admin'
 
@@ -66,8 +77,9 @@ export default function App() {
           <Route path="/proveedores" element={<Inventario />} />
           <Route path="/proveedores/:id/pedido" element={<PedidoNuevo />} />
           <Route path="/inventario/conteo" element={<Conteo />} />
-          <Route path="/reservas" element={<Proximamente titulo="Eventos y reservas" fase={5}
-            texto="Eventos de La Estación con cover opcional y reserva de mesas por zona con consumo mínimo." />} />
+          <Route path="/reservas" element={<Reservas />} />
+          <Route path="/barra" element={<Barra />} />
+          {esAdmin && <Route path="/menu/qr" element={<CodigosQR />} />}
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
@@ -76,6 +88,10 @@ export default function App() {
         <NavLink to={esAdmin ? '/caja' : '/'} end={!esAdmin}><Store size={22} /><span>Caja</span></NavLink>
         {esAdmin && <NavLink to="/finanzas"><Wallet size={22} /><span>Finanzas</span></NavLink>}
         {esAdmin && <NavLink to="/personal"><Users size={22} /><span>Personal</span></NavLink>}
+        {!esAdmin && (
+          <NavLink to="/barra" className="con-insignia"><BellRing size={22} /><span>Pedidos</span>
+            {nAvisos > 0 && <b className="insignia-nav">{nAvisos}</b>}</NavLink>
+        )}
         {!esAdmin && <NavLink to="/proveedores"><Truck size={22} /><span>Inventario</span></NavLink>}
         <NavLink to="/mas"><LayoutGrid size={22} /><span>Más</span></NavLink>
       </nav>

@@ -23,6 +23,14 @@ r.post('/negocios', requiereRol('admin'), async (req, res) => {
   res.status(201).json(rows[0]);
 });
 
+// Ajustes del negocio que Yoni puede cambiar (por ahora: pedidos por QR).
+r.patch('/negocios/:id', requiereRol('admin'), async (req, res) => {
+  if (typeof req.body?.pedidos_qr !== 'boolean') return res.status(400).json({ error: 'Nada que cambiar' });
+  const { rows } = await pool.query('UPDATE negocios SET pedidos_qr = $2 WHERE id = $1 RETURNING *', [req.params.id, req.body.pedidos_qr]);
+  if (!rows[0]) return res.status(404).json({ error: 'No existe' });
+  res.json(rows[0]);
+});
+
 r.get('/cuentas', async (_req, res) => {
   const { rows } = await pool.query('SELECT * FROM cuentas_dinero WHERE activo = true ORDER BY orden, id');
   res.json(rows);

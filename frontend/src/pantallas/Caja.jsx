@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Plus, Receipt, Lock, ShoppingBag, Clock, ChevronRight } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { Plus, Receipt, Lock, ShoppingBag, Clock, ChevronRight, Ticket, QrCode } from 'lucide-react'
 import Cabecera from '../componentes/Cabecera'
 import { useDatos, escribir, uuid } from '../servicios/api'
 import { useCaja, refCuenta, totalDe, negocioCaja } from '../servicios/caja'
@@ -44,6 +45,25 @@ export default function Caja({ usuario }) {
     }
   }
 
+  // Cover de la noche: cuenta "Cover" con los covers y directo a cobrar.
+  async function venderCover() {
+    const ev = e.evento
+    const n = Number(prompt(`¿Cuántos covers? (${pesos(ev.cover)} c/u)`, '1'))
+    if (!(n > 0)) return
+    const cuerpo = { negocio_id: id, nombre: `Cover ×${n}`, client_uuid: uuid() }
+    try {
+      await escribir('/caja/cuentas', cuerpo, { descripcion: `Cover ×${n}` })
+      await escribir(`/caja/cuentas/${cuerpo.client_uuid}/items`,
+        { cover_evento_id: ev.id, cantidad: n, nombre: `Cover · ${ev.nombre}`, precio: ev.cover, client_uuid: uuid() },
+        { descripcion: `Cover ×${n}` })
+      navegar(`/caja/cuenta/${cuerpo.client_uuid}?negocio=${id}&cobrar=1`)
+    } catch (err) {
+      alert(err.message)
+      caja.recargar()
+    }
+  }
+  const porConfirmar = (e?.cuentas || []).reduce((a, c) => a + (c.por_confirmar || 0), 0)
+
   return (
     <>
       <Cabecera titulo={negocio ? negocio.nombre : 'Caja'} />
@@ -77,6 +97,11 @@ export default function Caja({ usuario }) {
               <em className="tenue">base {pesosCorto(e.resumen.base)}</em></div>
           </section>
 
+          {porConfirmar > 0 && (
+            <Link to="/barra" className="aviso aviso-link"><QrCode size={15} /> {porConfirmar} pedido{porConfirmar === 1 ? '' : 's'} por QR esperando confirmación</Link>
+          )}
+          {e.evento && <p className="evento-hoy">🎉 Hoy: <b>{e.evento.nombre}</b>{e.evento.cobra_cover ? ` · cover ${pesosCorto(e.evento.cover)}` : ''}</p>}
+
           <Mesas mesas={caja.mesas} cuentas={e.cuentas} alTocar={abrirCuenta} />
 
           {e.cuentas.filter(c => !c.mesa_id).length > 0 && (
@@ -94,6 +119,7 @@ export default function Caja({ usuario }) {
 
           <div className="acciones-rapidas">
             <button className="accion" onClick={() => abrirCuenta(null)}><ShoppingBag /> Venta en barra</button>
+            {e.evento?.cobra_cover && <button className="accion cover" onClick={venderCover}><Ticket /> Cover</button>}
             <button className="accion egreso" onClick={() => setHoja('gasto')}><Receipt /> Gasto de caja</button>
           </div>
 
@@ -188,6 +214,7 @@ function Mesas({ mesas, cuentas, alTocar }) {
             <button key={m.id} className={`mesa ${c ? 'ocupada' : ''} ${c?.pendiente ? 'pendiente-envio' : ''}`} onClick={() => alTocar(m)}>
               <strong>{m.nombre}</strong>
               {c ? <small>{pesosCorto(totalDe(c))}</small> : <small className="tenue">libre</small>}
+              {c?.por_confirmar > 0 && <b className="insignia qr">QR</b>}
               {c && <ChevronRight size={12} className="mesa-flecha" />}
             </button>
           )

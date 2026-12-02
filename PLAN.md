@@ -115,13 +115,23 @@ Todo, menos la recepción de Yoni y la configuración del menú, funciona sin se
 6. Yoni paga desde una cuenta (crea el egreso en Finanzas, categoría Nómina) o con la caja. El encargado ve solo a los de pago por turno y les paga con la caja; al recibir la caja, el gasto queda ligado al pago. Un pago se puede deshacer.
 7. En Inicio, Yoni ve los pagos de personal vencidos, de hoy y de los próximos 3 días.
 
+## Cómo funcionan el QR, la barra y las reservas (fase 5)
+
+1. Cada mesa tiene su código QR (Más → Menú y mesas → Códigos QR, listo para imprimir). Al escanearlo, el cliente ve la carta del negocio sin instalar nada ni crear cuenta, y el evento del día si hay uno.
+2. Si el negocio tiene activado "Recibir pedidos por QR" (La Estación sí; El Mirador no, por ahora) y la caja está abierta, el cliente arma su pedido con notas y lo envía. Llega como **por confirmar**: no suma a la cuenta hasta que el encargado lo confirma en **Pedidos**. Lo rechazado se anula y lo que nadie confirma se anula al cerrar la caja.
+3. El cliente puede **llamar al mesero** o **pedir la cuenta**; aparece arriba en Pedidos con aviso (vibración y sonido) y un número en el menú.
+4. **Pedidos** muestra lo que hay que preparar separado en barra y cocina (según la categoría del menú): pendiente → listo → entregado. El cliente ve en su celular cómo va cada cosa.
+5. **Eventos**: uno por día, con cover opcional. El evento "de hoy" sigue vigente hasta las 6 a. m. En la caja, el botón **Cover** cobra cuántos covers entren.
+6. **Reservas**: cliente, teléfono, personas, hora, mesa (ofrece el consumo mínimo de su zona) y anticipo. El anticipo entra a Finanzas en la cuenta elegida (categoría Reservas / anticipos) y confirma la reserva. La confirmación se puede mandar por WhatsApp.
+7. Cuando la reserva **llega**, se abre la cuenta de su mesa con el mínimo y el anticipo. "Cobrar el mínimo" agrega la diferencia si no lo alcanzaron, y al cobrar se descuenta el anticipo.
+
 ## Fases
 
 1. **Base + Finanzas**: estructura, login, esquema completo y finanzas rápidas. ✅
 2. **Caja diaria y comandas**: apertura y cierre, mesas, cuentas y menú interno. ✅
 3. **Proveedores, inventario y sugerencias**. ✅
 4. **Empleados, cronograma y nómina**. ✅
-5. **Menú QR público, barra y reservas de la discoteca**.
+5. **Menú QR público, barra y reservas de la discoteca**. ✅
 6. **Inicio con indicadores, notificaciones y pizzería**.
 
 ## Respuestas de Yoni (2 dic 2026)

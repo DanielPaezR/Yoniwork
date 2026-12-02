@@ -1,0 +1,111 @@
+// Barra y cocina: pedidos que llegan por QR (por confirmar), lo que hay que
+// preparar (barra o cocina, según la categoría del plato) y los llamados de
+// las mesas. Lo usan el encargado y Yoni.
+const express = require('express');
+const { pool, transaccion } = require('../db');
+const { autenticar, puedeVerNegocio } = require('../middleware/auth');
+
+const r = express.Router();
+r.use(autenticar);
+
+function negocioDe(req) {
+  const id = Number(req.query.negocio_id || req.body?.negocio_id || req.usuario.negocio_id);
+  if (!id || !puedeVerNegocio(req.usuario, id)) return null;
+  return id;
+}
+
+async function itemDeNegocio(db, id, req) {
+  if (!/^\d+$/.test(String(id))) return null;
+  const { rows: [i] } = await db.query(
+    `SELECT i.*, c.negocio_id, c.estado AS estado_cuenta FROM cuenta_items i JOIN cuentas_mesa c ON c.id = i.cuenta_id WHERE i.id = $1`, [id]);
+  if (!i || !puedeVerNegocio(req.usuario, i.negocio_id)) return null;
+  return i;
+}
+
+// Cantidades para la insignia de la barra de navegación (se consulta seguido).
+r.get('/barra/resumen', async (req, res) => {
+  const negocioId = negocioDe(req);
+  if (!negocioId) return res.status(400).json({ error: 'Elige el negocio' });
+  const { rows: [x] } = await pool.query(
+    `SELECT
+       (SELECT COUNT(DISTINCT i.cuenta_id) FROM cuenta_items i JOIN cuentas_mesa c ON c.id = i.cuenta_id
+        WHERE c.negocio_id = $1 AND c.estado = 'abierta' AND i.estado = 'por_confirmar')::int AS nuevos,
+       (SELECT COUNT(*) FROM llamados WHERE negocio_id = $1 AND atendido_en IS NULL)::int AS llamados`, [negocioId]);
+  res.set('Cache-Control', 'no-store').json(x);
+});
+
+r.get('/barra', async (req, res) => {
+  const negocioId = negocioDe(req);
+  if (!negocioId) return res.status(400).json({ error: 'Elige el negocio' });
+  const { rows: items } = await pool.query(
+    `SELECT i.id, i.cuenta_id, i.nombre, i.precio::float AS precio, i.cantidad, i.notas, i.estado, i.origen, i.creado_en, i.listo_en,
+            COALESCE(mc.destino, 'barra') AS destino, m.nombre AS mesa, z.nombre AS zona, c.nombre AS cuenta_nombre, c.client_uuid AS cuenta_uuid
+     FROM cuenta_items i
+     JOIN cuentas_mesa c ON c.id = i.cuenta_id
+     JOIN turnos_caja t ON t.id = c.turno_caja_id AND t.estado = 'abierto'
+     LEFT JOIN menu_items mi ON mi.id = i.menu_item_id
+     LEFT JOIN menu_categorias mc ON mc.id = mi.categoria_id
+     LEFT JOIN mesas m ON m.id = c.mesa_id
+     LEFT JOIN zonas z ON z.id = m.zona_id
+     WHERE c.negocio_id = $1 AND i.menu_item_id IS NOT NULL
+       AND (i.estado = 'por_confirmar' AND c.estado = 'abierta' OR i.estado IN ('pendiente', 'listo'))
+     ORDER BY i.creado_en, i.id`, [negocioId]);
+  const { rows: llamados } = await pool.query(
+    `SELECT l.id, l.motivo, l.creado_en, m.nombre AS mesa, z.nombre AS zona
+     FROM llamados l JOIN mesas m ON m.id = l.mesa_id LEFT JOIN zonas z ON z.id = m.zona_id
+     WHERE l.negocio_id = $1 AND l.atendido_en IS NULL ORDER BY l.creado_en`, [negocioId]);
+  res.set('Cache-Control', 'no-store').json({ items, llamados });
+});
+
+// Confirmar o rechazar lo que pidió una mesa por QR.
+// { cuenta_id, aceptar: [ids], rechazar: [ids] }
+r.post('/barra/confirmar', async (req, res) => {
+  const aceptar = (req.body.aceptar || []).map(Number).filter(Boolean);
+  const rechazar = (req.body.rechazar || []).map(Number).filter(Boolean);
+  await transaccion(async db => {
+    const { rows } = await db.query(
+      `SELECT i.id, c.negocio_id FROM cuenta_items i JOIN cuentas_mesa c ON c.id = i.cuenta_id
+       WHERE i.id = ANY($1::int[]) AND i.estado = 'por_confirmar' FOR UPDATE OF i`, [[...aceptar, ...rechazar]]);
+    if (rows.some(x => !puedeVerNegocio(req.usuario, x.negocio_id))) return res.status(403).json({ error: 'Sin acceso' });
+    const ids = new Set(rows.map(x => x.id));
+    const si = aceptar.filter(id => ids.has(id)), no = rechazar.filter(id => ids.has(id));
+    if (si.length) await db.query(`UPDATE cuenta_items SET estado = 'pendiente' WHERE id = ANY($1::int[])`, [si]);
+    if (no.length) await db.query(`UPDATE cuenta_items SET estado = 'anulado' WHERE id = ANY($1::int[])`, [no]);
+    res.json({ aceptados: si.length, rechazados: no.length });
+  });
+});
+
+// Avanzar un plato: pendiente → listo → entregado.
+r.patch('/barra/items/:id', async (req, res) => {
+  const estado = ['pendiente', 'listo', 'entregado'].includes(req.body.estado) ? req.body.estado : null;
+  if (!estado) return res.status(400).json({ error: 'Estado inválido' });
+  const item = await itemDeNegocio(pool, req.params.id, req);
+  if (!item) return res.status(404).json({ error: 'No existe' });
+  if (!['pendiente', 'listo', 'entregado'].includes(item.estado)) return res.status(400).json({ error: 'Ese plato no está en preparación' });
+  await pool.query(
+    `UPDATE cuenta_items SET estado = $2::varchar, listo_en = CASE WHEN $2::varchar = 'listo' THEN now() ELSE listo_en END WHERE id = $1`, [item.id, estado]);
+  res.json({ ok: true });
+});
+
+// Marcar todo como entregado (para limpiar el tablero).
+r.post('/barra/entregar-todo', async (req, res) => {
+  const negocioId = negocioDe(req);
+  if (!negocioId) return res.status(400).json({ error: 'Elige el negocio' });
+  const destino = ['barra', 'cocina'].includes(req.body.destino) ? req.body.destino : null;
+  const { rowCount } = await pool.query(
+    `UPDATE cuenta_items i SET estado = 'entregado'
+     FROM cuentas_mesa c, menu_items mi LEFT JOIN menu_categorias mc ON mc.id = mi.categoria_id
+     WHERE c.id = i.cuenta_id AND mi.id = i.menu_item_id AND c.negocio_id = $1
+       AND i.estado IN ('pendiente', 'listo') AND ($2::text IS NULL OR COALESCE(mc.destino, 'barra') = $2)`, [negocioId, destino]);
+  res.json({ entregados: rowCount });
+});
+
+r.post('/barra/llamados/:id/atender', async (req, res) => {
+  if (!/^\d+$/.test(req.params.id)) return res.status(404).json({ error: 'No existe' });
+  const { rows: [l] } = await pool.query('SELECT negocio_id FROM llamados WHERE id = $1', [req.params.id]);
+  if (!l || !puedeVerNegocio(req.usuario, l.negocio_id)) return res.status(404).json({ error: 'No existe' });
+  await pool.query('UPDATE llamados SET atendido_en = now(), atendido_por = $2 WHERE id = $1 AND atendido_en IS NULL', [req.params.id, req.usuario.id]);
+  res.json({ ok: true });
+});
+
+module.exports = r;

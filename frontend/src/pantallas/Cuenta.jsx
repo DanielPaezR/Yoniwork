@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react'
 import Cabecera from '../componentes/Cabecera'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { Minus, Plus, Search, Clock, Trash2, Wallet } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { Minus, Plus, Search, Clock, Trash2, Wallet, CalendarHeart, QrCode } from 'lucide-react'
 import { escribir, uuid } from '../servicios/api'
 import { useCaja, refCuenta, refItem, totalDe } from '../servicios/caja'
-import { pesos } from '../utils/formato'
+import { pesos, pesosCorto } from '../utils/formato'
 import Cobrar from '../componentes/Cobrar'
 
 export default function Cuenta() {
@@ -15,7 +16,7 @@ export default function Cuenta() {
   const navegar = useNavigate()
   const [buscar, setBuscar] = useState('')
   const [categoria, setCategoria] = useState(null)
-  const [cobrando, setCobrando] = useState(false)
+  const [cobrando, setCobrando] = useState(params.get('cobrar') === '1')
 
   const cuenta = caja.estado?.cuentas?.find(c => c.client_uuid === ref || String(c.id) === ref)
   const mesa = caja.mesas?.mesas.find(m => m.id === cuenta?.mesa_id)
@@ -40,6 +41,18 @@ export default function Cuenta() {
 
   const total = totalDe(cuenta)
   const refC = refCuenta(cuenta)
+  const anticipo = cuenta.anticipo || 0
+  const faltaMinimo = Math.max(0, (cuenta.consumo_minimo || 0) - total)
+
+  async function completarMinimo() {
+    if (!confirm(`Se agrega "Consumo mínimo (diferencia)" por ${pesos(faltaMinimo)}. ¿Sigo?`)) return
+    try {
+      await escribir(`/caja/cuentas/${refC}/items`,
+        { ajuste_minimo: true, nombre: 'Consumo mínimo (diferencia)', precio: faltaMinimo, cantidad: 1, client_uuid: uuid() },
+        { descripcion: `${titulo}: completar consumo mínimo` })
+    } catch (e) { alert(e.message) }
+    caja.recargar()
+  }
 
   async function agregar(plato) {
     if (!plato.disponible) return
@@ -79,6 +92,22 @@ export default function Cuenta() {
       <Cabecera titulo={titulo} alVolver={() => navegar('/caja')}>
         <button className="icono" onClick={anular} aria-label="Anular cuenta"><Trash2 size={20} /></button>
       </Cabecera>
+
+      {cuenta.reserva_id && (
+        <section className="tarjeta reserva-cuenta">
+          <div className="fila-titulo">
+            <strong><CalendarHeart size={15} /> Reserva</strong>
+            <small className="tenue">mínimo {pesosCorto(cuenta.consumo_minimo)}{anticipo > 0 ? ` · anticipo ${pesosCorto(anticipo)}` : ''}</small>
+          </div>
+          {faltaMinimo > 0
+            ? <div className="fila"><span className="crece aviso-texto">Faltan {pesos(faltaMinimo)} para el consumo mínimo</span>
+                <button className="boton chico" onClick={completarMinimo}>Cobrar el mínimo</button></div>
+            : cuenta.consumo_minimo > 0 && <small className="positivo">Consumo mínimo cumplido ✓</small>}
+        </section>
+      )}
+      {cuenta.por_confirmar > 0 && (
+        <Link to="/barra" className="aviso aviso-link"><QrCode size={15} /> Esta mesa pidió {cuenta.por_confirmar} cosa{cuenta.por_confirmar === 1 ? '' : 's'} por QR: confírmalas en Pedidos</Link>
+      )}
 
       <section className="tarjeta">
         {cuenta.items.length === 0 && <p className="tenue">Toca los platos de abajo para agregarlos.</p>}
@@ -123,12 +152,12 @@ export default function Cuenta() {
       </div>
 
       <div className="barra-cobro">
-        <div><small>Total</small><strong>{pesos(total)}</strong></div>
+        <div><small>{anticipo > 0 ? `Total · menos anticipo ${pesosCorto(anticipo)}` : 'Total'}</small><strong>{pesos(Math.max(0, total - anticipo))}</strong></div>
         <button className="boton exito" disabled={!total} onClick={() => setCobrando(true)}><Wallet size={18} /> Cobrar</button>
       </div>
 
       {cobrando && (
-        <Cobrar negocioId={negocioId} cuenta={cuenta} titulo={titulo} total={total}
+        <Cobrar negocioId={negocioId} cuenta={cuenta} titulo={titulo} total={total} anticipo={anticipo}
           alCerrar={() => setCobrando(false)}
           alCobrar={() => { setCobrando(false); caja.recargar(); navegar('/caja') }} />
       )}
