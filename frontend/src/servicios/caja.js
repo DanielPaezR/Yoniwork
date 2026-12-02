@@ -1,0 +1,104 @@
+// Estado de la caja con lo que está pendiente por enviar ya aplicado, para
+// que el encargado vea sus mesas al día aunque no tenga señal.
+import { useMemo } from 'react'
+import { useDatos, usePendientes, sesion } from './api'
+
+const vacioResumen = base => ({
+  base, ventas_total: 0, por_metodo: { efectivo: 0, tarjeta: 0, transferencia: 0 },
+  transferencias_por_cuenta: [], gastos_total: 0, gastos_cantidad: 0, efectivo_esperado: base,
+  cuentas_pagadas: 0, ticket_promedio: 0, cuentas_abiertas: 0, cuentas_abiertas_total: 0, platos_top: [],
+})
+
+export const refCuenta = c => c.client_uuid || String(c.id)
+export const refItem = i => i.client_uuid || String(i.id)
+export const totalDe = c => c.items.reduce((a, i) => a + i.precio * i.cantidad, 0)
+const coincide = (c, ref) => c.client_uuid === ref || String(c.id) === ref
+
+export function aplicarPendientes(estado, pendientes, negocioId) {
+  if (!estado) return estado
+  let e = structuredClone(estado)
+  const esDeAqui = p => Number(p.cuerpo.negocio_id) === Number(negocioId)
+
+  for (const p of pendientes) {
+    if (p.error) continue
+    const b = p.cuerpo
+    const m = p.ruta.match(/^\/caja\/cuentas\/([^/]+)\/(items|pagar|anular)$/)
+    if (p.ruta === '/caja/abrir' && esDeAqui(p) && !e.turno) {
+      e = { turno: { id: null, local: true, base_inicial: Number(b.base_inicial), abierto_en: new Date(p.creado).toISOString() },
+            resumen: vacioResumen(Number(b.base_inicial)), cuentas: [], gastos: [] }
+    } else if (!e.turno) {
+      continue
+    } else if (p.ruta === '/caja/cuentas' && esDeAqui(p)) {
+      if (!e.cuentas.some(c => c.client_uuid === b.client_uuid)) {
+        e.cuentas.push({ id: null, client_uuid: b.client_uuid, mesa_id: b.mesa_id || null, nombre: b.nombre || null,
+          abierta_en: new Date(p.creado).toISOString(), items: [], pendiente: true })
+      }
+    } else if (p.ruta === '/caja/gastos' && esDeAqui(p)) {
+      e.gastos.unshift({ id: null, client_uuid: b.client_uuid, monto: Number(b.monto), descripcion: b.descripcion,
+        creado_en: new Date(p.creado).toISOString(), pendiente: true })
+      e.resumen.gastos_total += Number(b.monto)
+      e.resumen.gastos_cantidad++
+    } else if (m) {
+      const cuenta = e.cuentas.find(c => coincide(c, m[1]))
+      if (!cuenta) continue
+      if (m[2] === 'items') {
+        if (!cuenta.items.some(i => i.client_uuid === b.client_uuid)) {
+          cuenta.items.push({ id: null, client_uuid: b.client_uuid, menu_item_id: b.menu_item_id, nombre: b.nombre,
+            precio: Number(b.precio), cantidad: Number(b.cantidad) || 1, notas: b.notas || null, pendiente: true })
+        }
+      } else if (m[2] === 'pagar') {
+        e.cuentas = e.cuentas.filter(c => c !== cuenta)
+        for (const pago of b.pagos || []) e.resumen.por_metodo[pago.metodo] += Number(pago.monto)
+        e.resumen.ventas_total += totalDe(cuenta) - (Number(b.descuento) || 0)
+        e.resumen.cuentas_pagadas++
+      } else {
+        e.cuentas = e.cuentas.filter(c => c !== cuenta)
+      }
+    } else if (p.ruta.startsWith('/caja/items/')) {
+      const ref = p.ruta.slice('/caja/items/'.length)
+      for (const c of e.cuentas) {
+        const item = c.items.find(i => coincide(i, ref))
+        if (item) {
+          item.cantidad = Number(b.cantidad)
+          c.items = c.items.filter(i => i.cantidad > 0)
+        }
+      }
+    } else if (p.ruta === '/caja/cerrar' && esDeAqui(p)) {
+      e = { turno: null, base_sugerida: e.turno.base_inicial, cerrado_local: true }
+    }
+  }
+  if (e.resumen) {
+    e.resumen.efectivo_esperado = e.resumen.base + e.resumen.por_metodo.efectivo - e.resumen.gastos_total
+    e.resumen.cuentas_abiertas = e.cuentas.length
+    e.resumen.cuentas_abiertas_total = e.cuentas.reduce((a, c) => a + totalDe(c), 0)
+  }
+  return e
+}
+
+// Negocio con el que trabaja la caja: el del encargado, o el que eligió Yoni.
+export function negocioCaja() {
+  const u = sesion.usuario()
+  if (u?.negocio_id) return Number(u.negocio_id)
+  return Number(localStorage.getItem('negocio_caja')) || null
+}
+
+export function useCaja(negocioId) {
+  const estado = useDatos(negocioId ? `/caja/estado?negocio_id=${negocioId}` : null)
+  const mesas = useDatos(negocioId ? `/mesas?negocio_id=${negocioId}` : null)
+  const menu = useDatos(negocioId ? `/menu?negocio_id=${negocioId}` : null)
+  const pendientes = usePendientes()
+  const combinado = useMemo(
+    () => aplicarPendientes(estado.datos, pendientes, negocioId),
+    [estado.datos, pendientes, negocioId]
+  )
+  return {
+    estado: combinado, mesas: mesas.datos, menu: menu.datos,
+    cargando: estado.cargando && !estado.datos, desdeCache: estado.desdeCache, en: estado.en,
+    error: estado.error,
+    recargar: () => { estado.recargar(); mesas.recargar(); menu.recargar() },
+  }
+}
+
+export const rutasEsenciales = negocioId => [
+  `/caja/estado?negocio_id=${negocioId}`, `/mesas?negocio_id=${negocioId}`, `/menu?negocio_id=${negocioId}`,
+]

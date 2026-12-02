@@ -1,58 +1,82 @@
 import { useEffect, useState } from 'react'
-import { Routes, Route, Navigate, NavLink } from 'react-router-dom'
-import { Home, Wallet, Store, Users, LayoutGrid } from 'lucide-react'
+import { Routes, Route, Navigate, NavLink, useNavigate } from 'react-router-dom'
+import { Home, Wallet, Store, Users, LayoutGrid, Truck } from 'lucide-react'
 import { sesion, precargar, sincronizar } from './servicios/api'
+import { rutasEsenciales } from './servicios/caja'
 import Login from './pantallas/Login'
 import Inicio from './pantallas/Inicio'
 import Finanzas from './pantallas/Finanzas'
+import Caja from './pantallas/Caja'
+import Cuenta from './pantallas/Cuenta'
+import MenuMesas from './pantallas/MenuMesas'
+import Usuarios from './pantallas/Usuarios'
 import Proximamente from './pantallas/Proximamente'
 import Mas from './pantallas/Mas'
+import Inventario from './pantallas/Inventario'
+import PedidoNuevo from './pantallas/PedidoNuevo'
+import Conteo from './pantallas/Conteo'
+import Personal from './pantallas/Personal'
+import { lunesDe } from './servicios/personal'
+import { hoy, sumarDias } from './utils/formato'
 
 // Lo que se descarga al entrar para poder trabajar sin señal.
-const ESENCIALES_ADMIN = ['/negocios', '/cuentas', '/categorias']
+function esenciales(usuario) {
+  const base = ['/negocios', '/cuentas', '/categorias']
+  const l = lunesDe(hoy())
+  const semana = n => `/turnos?negocio_id=${n}&desde=${l}&hasta=${sumarDias(l, 6)}`
+  if (usuario.rol === 'admin') return [...base, '/caja/turnos?estado=cerrado', '/pedidos/por-pagar', '/nomina']
+  const n = usuario.negocio_id
+  return [...base, ...rutasEsenciales(n), `/proveedores?negocio_id=${n}`, `/insumos?negocio_id=${n}`, `/pedidos?negocio_id=${n}`,
+    `/empleados?negocio_id=${n}`, semana(n), `/nomina?negocio_id=${n}`]
+}
 
 export default function App() {
   const [usuario, setUsuario] = useState(sesion.usuario())
+  const navegar = useNavigate()
 
   useEffect(() => {
-    const alCerrar = () => setUsuario(null)
+    // Al salir se vuelve al inicio: quien entre después arranca en su pantalla.
+    const alCerrar = () => { setUsuario(null); navegar('/', { replace: true }) }
     window.addEventListener('sesion-cerrada', alCerrar)
     return () => window.removeEventListener('sesion-cerrada', alCerrar)
   }, [])
 
   useEffect(() => {
     if (!usuario) return
-    precargar(usuario.rol === 'admin' ? ESENCIALES_ADMIN : ['/negocios'])
+    precargar(esenciales(usuario))
     sincronizar()
   }, [usuario])
 
   if (!usuario) return <Login alEntrar={setUsuario} />
+  const esAdmin = usuario.rol === 'admin'
 
   return (
     <div className="app">
       <main className="contenido">
         <Routes>
-          <Route path="/" element={<Inicio usuario={usuario} />} />
-          <Route path="/finanzas" element={<Finanzas />} />
-          <Route path="/caja" element={<Proximamente titulo="Caja del día" fase={2}
-            texto="Apertura con base, ventas por mesa, gastos de caja y cierre con entrega de cuentas de Sebastián y Laura." />} />
-          <Route path="/personal" element={<Proximamente titulo="Personal" fase={4}
-            texto="Cronograma semanal y mensual con turnos que se arrastran, empleados de cada negocio y fechas de pago." />} />
+          {/* El encargado entra directo a su caja */}
+          <Route path="/" element={esAdmin ? <Inicio usuario={usuario} /> : <Caja usuario={usuario} />} />
+          <Route path="/caja" element={<Caja usuario={usuario} />} />
+          <Route path="/caja/cuenta/:ref" element={<Cuenta />} />
+          {esAdmin && <Route path="/finanzas" element={<Finanzas />} />}
+          {esAdmin && <Route path="/menu" element={<MenuMesas />} />}
+          {esAdmin && <Route path="/usuarios" element={<Usuarios />} />}
+          <Route path="/personal" element={<Personal />} />
           <Route path="/mas" element={<Mas usuario={usuario} />} />
-          <Route path="/proveedores" element={<Proximamente titulo="Proveedores e inventario" fase={3}
-            texto="Conteo cada 8 días, unidades, kilos o cajas, y cantidades sugeridas según el último pedido y el consumo." />} />
-          <Route path="/menu" element={<Proximamente titulo="Menú y mesas" fase={2}
-            texto="Menú de cada negocio, mesas con su QR y cuentas abiertas por mesa." />} />
+          <Route path="/proveedores" element={<Inventario />} />
+          <Route path="/proveedores/:id/pedido" element={<PedidoNuevo />} />
+          <Route path="/inventario/conteo" element={<Conteo />} />
           <Route path="/reservas" element={<Proximamente titulo="Eventos y reservas" fase={5}
-            texto="Eventos especiales de la discoteca y reserva de mesas con anticipo." />} />
+            texto="Eventos de La Estación con cover opcional y reserva de mesas por zona con consumo mínimo." />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
       <nav className="barra-nav">
-        <NavLink to="/" end><Home size={22} /><span>Inicio</span></NavLink>
-        <NavLink to="/caja"><Store size={22} /><span>Caja</span></NavLink>
-        {usuario.rol === 'admin' && <NavLink to="/finanzas"><Wallet size={22} /><span>Finanzas</span></NavLink>}
-        {usuario.rol === 'admin' && <NavLink to="/personal"><Users size={22} /><span>Personal</span></NavLink>}
+        {esAdmin && <NavLink to="/" end><Home size={22} /><span>Inicio</span></NavLink>}
+        <NavLink to={esAdmin ? '/caja' : '/'} end={!esAdmin}><Store size={22} /><span>Caja</span></NavLink>
+        {esAdmin && <NavLink to="/finanzas"><Wallet size={22} /><span>Finanzas</span></NavLink>}
+        {esAdmin && <NavLink to="/personal"><Users size={22} /><span>Personal</span></NavLink>}
+        {!esAdmin && <NavLink to="/proveedores"><Truck size={22} /><span>Inventario</span></NavLink>}
         <NavLink to="/mas"><LayoutGrid size={22} /><span>Más</span></NavLink>
       </nav>
     </div>

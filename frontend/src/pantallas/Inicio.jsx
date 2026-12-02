@@ -3,6 +3,9 @@ import { Link } from 'react-router-dom'
 import { ArrowDownLeft, ArrowUpRight, Store, Truck, Users, CalendarHeart } from 'lucide-react'
 import Cabecera from '../componentes/Cabecera'
 import NuevoMovimiento from '../componentes/NuevoMovimiento'
+import PorRecibir from '../componentes/PorRecibir'
+import AvisosProveedores from '../componentes/AvisosProveedores'
+import AvisosNomina from '../componentes/AvisosNomina'
 import { useDatos } from '../servicios/api'
 import { pesos, pesosCorto, hoy } from '../utils/formato'
 
@@ -38,6 +41,8 @@ export default function Inicio({ usuario }) {
             </div>
           </section>
 
+          <PorRecibir compacto />
+
           <div className="acciones-rapidas">
             <button className="accion ingreso" onClick={() => setNuevo('ingreso')}><ArrowDownLeft /> Ingreso</button>
             <button className="accion egreso" onClick={() => setNuevo('egreso')}><ArrowUpRight /> Gasto</button>
@@ -63,6 +68,9 @@ export default function Inicio({ usuario }) {
           )}
         </>
       )}
+
+      {esAdmin && <AvisosNomina />}
+      {esAdmin && <AvisosProveedores />}
 
       <section className="atajos">
         <Link to="/caja"><Store /> Caja del día</Link>

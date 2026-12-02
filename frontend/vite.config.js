@@ -20,15 +20,15 @@ export default defineConfig({
         short_name: 'YoniWork',
         description: 'Administración de los negocios de Yoni',
         lang: 'es',
-        theme_color: '#121019',
-        background_color: '#121019',
+        theme_color: '#8fcdf3',
+        background_color: '#f5f9fd',
         display: 'standalone',
         orientation: 'portrait',
         start_url: '/',
         icons: [
           { src: '/icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: '/icon-512.png', sizes: '512x512', type: 'image/png' },
-          { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
+          { src: '/icon-maskable.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
         ]
       }
     })

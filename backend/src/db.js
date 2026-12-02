@@ -1,4 +1,8 @@
-const { Pool } = require('pg');
+const { Pool, types } = require('pg');
+
+// Las fechas sin hora (DATE) llegan como 'YYYY-MM-DD', sin convertirlas a
+// medianoche UTC (que en Colombia se vería como el día anterior).
+types.setTypeParser(1082, v => v);
 
 // Railway entrega DATABASE_URL; en local sin SSL.
 const conexion = process.env.DATABASE_URL;

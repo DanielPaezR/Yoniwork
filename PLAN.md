@@ -79,12 +79,48 @@ PWA para el celular con la que Yoni administra sus negocios (restaurante, discot
 | Menú público + QR | `MenuPublico.jsx`, `qrcode` |
 | Railway | `railway.json` y scripts de `package.json` |
 
+## Cómo funciona la caja (fase 2)
+
+1. El encargado abre la caja con la base. Por defecto se sugiere la del último cierre.
+2. Toca una mesa, agrega platos y cobra. Puede dividir el pago entre efectivo, transferencia (marcando si llegó a Nequi o a Bancolombia) y tarjeta (Bold), y la app calcula las vueltas.
+3. Los gastos pagados con la plata de la caja (hielo, gas…) se registran ahí mismo y se descuentan del efectivo esperado.
+4. Al cerrar, cuenta el efectivo y ve si cuadra. **La base se queda en el negocio** y se entrega el resto.
+5. Yoni ve el cierre en *Cuentas por recibir* y toca **Recibí**. En ese momento se crean solos los movimientos de Finanzas:
+   - ventas en efectivo, a Efectivo;
+   - transferencias, a Nequi o Bancolombia;
+   - tarjeta, a Bold;
+   - cada gasto de caja;
+   - el sobrante o faltante.
+
+Todo, menos la recepción de Yoni y la configuración del menú, funciona sin señal.
+
+## Cómo funcionan los pedidos (fase 3)
+
+1. Cada proveedor se pide **cada N días** (por defecto 8) o **cuando se acabe**, con días de entrega y días de crédito.
+2. Cada insumo tiene unidad de conteo (kg, und, lt…) y unidad de compra (bulto, paca, canasta…) con su equivalencia.
+3. El **conteo** se hace en el celular, sin señal si hace falta, y guarda el avance por si se cierra la app.
+4. Consumo de un periodo = conteo anterior + lo recibido − conteo actual. El consumo diario pesa 60 % el último periodo y 40 % el promedio de los anteriores.
+5. **Sugerencia** = lo que se gasta hasta el siguiente pedido (ciclo + días de entrega) + el mínimo − lo que se estima que hay, redondeado a empaques. Sin datos suficientes se sugiere lo del último pedido.
+6. El pedido se manda por **WhatsApp** al proveedor ya escrito, o solo se guarda.
+7. Al llegar se marca lo recibido y el precio real (actualiza el precio del insumo). Se paga de contado (desde la caja o desde una cuenta de Yoni) o queda a crédito con fecha límite.
+8. Yoni ve en Inicio las deudas con proveedores (vencidas en rojo) y a quién toca pedir.
+
+## Cómo funciona el personal (fase 4)
+
+1. Cada persona tiene negocio principal, color, forma de pago (por turno, semanal, quincenal o mensual), valor y, si aplica, horario fijo por día.
+2. **Cronograma**: vista semanal por defecto y mensual. Las semanas se llenan solas con los horarios fijos la primera vez que se miran (desde la semana actual). Un turno fijo que se borra no vuelve a aparecer.
+3. **Arrastrar**: mantener presionado un nombre de la paleta y soltarlo en un día crea el turno (con su horario fijo, el último que tuvo o uno típico del negocio). Arrastrar un turno lo mueve de día; soltarlo abajo lo quita. Tocarlo permite cambiar horas y nota. Funciona sin señal.
+4. "Copiar turnos de la semana pasada" sirve para quienes no tienen horario fijo. Se avisa si alguien tiene turno el mismo día en el otro negocio.
+5. **Pagos**: quincenal el 15 y el último día del mes, semanal el domingo, mensual el último día. Si entró a mitad de periodo se calcula la parte proporcional. Por turno se debe cada turno trabajado sin pagar, por negocio.
+6. Yoni paga desde una cuenta (crea el egreso en Finanzas, categoría Nómina) o con la caja. El encargado ve solo a los de pago por turno y les paga con la caja; al recibir la caja, el gasto queda ligado al pago. Un pago se puede deshacer.
+7. En Inicio, Yoni ve los pagos de personal vencidos, de hoy y de los próximos 3 días.
+
 ## Fases
 
-1. **Base + Finanzas**: estructura, login, esquema completo y finanzas rápidas. *(en curso)*
-2. **Caja diaria y comandas**: apertura y cierre, mesas, cuentas y menú interno.
-3. **Proveedores, inventario y sugerencias**.
-4. **Empleados, cronograma y nómina**.
+1. **Base + Finanzas**: estructura, login, esquema completo y finanzas rápidas. ✅
+2. **Caja diaria y comandas**: apertura y cierre, mesas, cuentas y menú interno. ✅
+3. **Proveedores, inventario y sugerencias**. ✅
+4. **Empleados, cronograma y nómina**. ✅
 5. **Menú QR público, barra y reservas de la discoteca**.
 6. **Inicio con indicadores, notificaciones y pizzería**.
 

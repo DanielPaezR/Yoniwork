@@ -1,14 +1,17 @@
 import { Link } from 'react-router-dom'
-import { Truck, UtensilsCrossed, CalendarHeart, LogOut, ChevronRight } from 'lucide-react'
+import { Truck, UtensilsCrossed, CalendarHeart, LogOut, ChevronRight, UserCog, Users } from 'lucide-react'
 import Cabecera from '../componentes/Cabecera'
 import { sesion } from '../servicios/api'
 
 export default function Mas({ usuario }) {
+  const esAdmin = usuario.rol === 'admin'
   const opciones = [
+    esAdmin && { a: '/menu', icono: UtensilsCrossed, titulo: 'Menú y mesas', sub: 'Platos, precios, zonas y mesas' },
     { a: '/proveedores', icono: Truck, titulo: 'Proveedores e inventario', sub: 'Conteos, pedidos y sugerencias' },
-    { a: '/menu', icono: UtensilsCrossed, titulo: 'Menú y mesas', sub: 'Platos, precios y QR por mesa' },
-    { a: '/reservas', icono: CalendarHeart, titulo: 'Eventos y reservas', sub: 'Discoteca' },
-  ]
+    !esAdmin && { a: '/personal', icono: Users, titulo: 'Personal', sub: 'Turnos de la semana y pagos por turno' },
+    { a: '/reservas', icono: CalendarHeart, titulo: 'Eventos y reservas', sub: 'La Estación' },
+    esAdmin && { a: '/usuarios', icono: UserCog, titulo: 'Usuarios', sub: 'Accesos de Sebastián y Laura' },
+  ].filter(Boolean)
   return (
     <>
       <Cabecera titulo="Más" />

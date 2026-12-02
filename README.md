@@ -13,9 +13,10 @@ El plan completo y las fases están en [PLAN.md](PLAN.md).
 | Login, roles y negocios | ✅ |
 | Finanzas: ingresos, gastos y traslados con negocio y categoría; saldos, comparaciones y datos de interés | ✅ |
 | Funciona sin conexión (caché y cola de envío) | ✅ |
-| Caja diaria, mesas y comandas | Fase 2 |
-| Proveedores, inventario y sugerencias | Fase 3 |
-| Personal, cronograma y nómina | Fase 4 |
+| Caja diaria: apertura con base, cuentas por mesa, cobro dividido, gastos de caja, cierre con cuadre y recepción por Yoni | ✅ |
+| Menú, zonas y mesas (configuración) y usuarios de los encargados | ✅ |
+| Proveedores, inventario, conteos, pedidos sugeridos por WhatsApp y deudas con proveedores | ✅ |
+| Personal: cronograma semanal/mensual arrastrando turnos, horarios fijos y pagos por turno, semana, quincena o mes | ✅ |
 | Menú QR, barra y reservas | Fase 5 |
 
 El esquema de la base de datos ya incluye todos los módulos (`backend/migrations/001_esquema_inicial.sql`).
