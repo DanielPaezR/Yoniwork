@@ -1,10 +1,10 @@
 import { useState } from 'react'
-import { CloudOff, RefreshCw, AlertTriangle, X } from 'lucide-react'
+import { CloudOff, RefreshCw, AlertTriangle, X, ArrowLeft } from 'lucide-react'
 import { useEnLinea, usePendientes, sincronizar, descartarPendiente, reintentarPendiente } from '../servicios/api'
 import { hace } from '../utils/formato'
 
 // Título de la pantalla + estado de conexión y de lo que falta por enviar.
-export default function Cabecera({ titulo, children }) {
+export default function Cabecera({ titulo, children, alVolver }) {
   const enLinea = useEnLinea()
   const pendientes = usePendientes()
   const [abierto, setAbierto] = useState(false)
@@ -12,7 +12,8 @@ export default function Cabecera({ titulo, children }) {
 
   return (
     <header className="cabecera">
-      <h1>{titulo}</h1>
+      {alVolver && <button className="icono" onClick={alVolver} aria-label="Volver"><ArrowLeft size={22} /></button>}
+      <h1 className="crece">{titulo}</h1>
       <div className="cabecera-acciones">
         {children}
         {(!enLinea || pendientes.length > 0) && (

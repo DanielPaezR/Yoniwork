@@ -23,12 +23,12 @@ r.post('/negocios', requiereRol('admin'), async (req, res) => {
   res.status(201).json(rows[0]);
 });
 
-r.get('/cuentas', requiereRol('admin'), async (_req, res) => {
+r.get('/cuentas', async (_req, res) => {
   const { rows } = await pool.query('SELECT * FROM cuentas_dinero WHERE activo = true ORDER BY orden, id');
   res.json(rows);
 });
 
-r.get('/categorias', requiereRol('admin'), async (_req, res) => {
+r.get('/categorias', async (_req, res) => {
   const { rows } = await pool.query('SELECT * FROM categorias_movimiento WHERE activo = true ORDER BY tipo, orden, nombre');
   res.json(rows);
 });

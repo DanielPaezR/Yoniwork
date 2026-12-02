@@ -13,7 +13,8 @@ El plan completo y las fases están en [PLAN.md](PLAN.md).
 | Login, roles y negocios | ✅ |
 | Finanzas: ingresos, gastos y traslados con negocio y categoría; saldos, comparaciones y datos de interés | ✅ |
 | Funciona sin conexión (caché y cola de envío) | ✅ |
-| Caja diaria, mesas y comandas | Fase 2 |
+| Caja diaria: apertura con base, cuentas por mesa, cobro dividido, gastos de caja, cierre con cuadre y recepción por Yoni | ✅ |
+| Menú, zonas y mesas (configuración) y usuarios de los encargados | ✅ |
 | Proveedores, inventario y sugerencias | Fase 3 |
 | Personal, cronograma y nómina | Fase 4 |
 | Menú QR, barra y reservas | Fase 5 |

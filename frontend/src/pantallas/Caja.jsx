@@ -1,0 +1,198 @@
+import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { Plus, Receipt, Lock, ShoppingBag, Clock, ChevronRight } from 'lucide-react'
+import Cabecera from '../componentes/Cabecera'
+import { useDatos, escribir, uuid } from '../servicios/api'
+import { useCaja, refCuenta, totalDe, negocioCaja } from '../servicios/caja'
+import { pesos, pesosCorto, aNumero, conPuntos, hace, fechaHora } from '../utils/formato'
+import GastoCaja from '../componentes/GastoCaja'
+import CerrarCaja from '../componentes/CerrarCaja'
+import PorRecibir from '../componentes/PorRecibir'
+
+export default function Caja({ usuario }) {
+  const esAdmin = usuario.rol === 'admin'
+  const { datos: negocios } = useDatos('/negocios')
+  const [negocioId, setNegocioId] = useState(negocioCaja() || null)
+  const id = negocioId || negocios?.[0]?.id || null
+  const negocio = negocios?.find(n => n.id === id)
+  const caja = useCaja(id)
+  const [hojaAbierta, setHoja] = useState(null)
+  const navegar = useNavigate()
+
+  function elegirNegocio(nid) {
+    localStorage.setItem('negocio_caja', nid)
+    setNegocioId(nid)
+  }
+
+  const e = caja.estado
+
+  async function abrirCuenta(mesa) {
+    const existente = e.cuentas.find(c => mesa ? c.mesa_id === mesa.id : false)
+    if (existente) return navegar(`/caja/cuenta/${refCuenta(existente)}?negocio=${id}`)
+    const cuerpo = { negocio_id: id, mesa_id: mesa?.id || null, client_uuid: uuid() }
+    if (!mesa) {
+      const nombre = prompt('¿A nombre de quién? (barra, para llevar…)', 'Barra')
+      if (nombre === null) return
+      cuerpo.nombre = nombre || 'Barra'
+    }
+    try {
+      await escribir('/caja/cuentas', cuerpo, { descripcion: `Abrir cuenta ${mesa ? 'mesa ' + mesa.nombre : cuerpo.nombre}` })
+      navegar(`/caja/cuenta/${cuerpo.client_uuid}?negocio=${id}`)
+    } catch (err) {
+      alert(err.message)
+      caja.recargar()
+    }
+  }
+
+  return (
+    <>
+      <Cabecera titulo={negocio ? negocio.nombre : 'Caja'} />
+
+      {esAdmin && (
+        <>
+          <div className="chips desplazable">
+            {(negocios || []).map(n => (
+              <button key={n.id} className={`chip cuenta ${id === n.id ? 'activo' : ''}`} style={{ '--color': n.color }}
+                onClick={() => elegirNegocio(n.id)}>{n.nombre}</button>
+            ))}
+          </div>
+          <PorRecibir />
+        </>
+      )}
+
+      {caja.desdeCache && caja.en && <p className="aviso">Sin señal: datos de {hace(caja.en)}. Lo que registres se envía al volver.</p>}
+      {caja.cargando && <p className="tenue">Cargando…</p>}
+      {caja.error && !e && <p className="error">{caja.error}</p>}
+
+      {e && !e.turno && <AbrirCaja negocioId={id} baseSugerida={e.base_sugerida} cerradoLocal={e.cerrado_local} alAbrir={caja.recargar} />}
+
+      {e?.turno && (
+        <>
+          <section className="tarjeta periodo">
+            <div><small>Vendido</small><strong>{pesosCorto(e.resumen.ventas_total)}</strong>
+              <em className="tenue">{e.resumen.cuentas_pagadas} cuenta{e.resumen.cuentas_pagadas === 1 ? '' : 's'}</em></div>
+            <div><small>Abierto en mesas</small><strong>{pesosCorto(e.resumen.cuentas_abiertas_total)}</strong>
+              <em className="tenue">{e.resumen.cuentas_abiertas} abierta{e.resumen.cuentas_abiertas === 1 ? '' : 's'}</em></div>
+            <div><small>Efectivo en caja</small><strong>{pesosCorto(e.resumen.efectivo_esperado)}</strong>
+              <em className="tenue">base {pesosCorto(e.resumen.base)}</em></div>
+          </section>
+
+          <Mesas mesas={caja.mesas} cuentas={e.cuentas} alTocar={abrirCuenta} />
+
+          {e.cuentas.filter(c => !c.mesa_id).length > 0 && (
+            <section className="tarjeta">
+              <h3>Cuentas sin mesa</h3>
+              {e.cuentas.filter(c => !c.mesa_id).map(c => (
+                <button key={refCuenta(c)} className="movimiento" onClick={() => navegar(`/caja/cuenta/${refCuenta(c)}?negocio=${id}`)}>
+                  <span className="icono-mov"><ShoppingBag size={16} /></span>
+                  <div className="crece"><strong>{c.nombre || 'Sin nombre'}</strong><small>{c.items.length} platos · {fechaHora(c.abierta_en)}</small></div>
+                  <span>{pesos(totalDe(c))}</span>
+                </button>
+              ))}
+            </section>
+          )}
+
+          <div className="acciones-rapidas">
+            <button className="accion" onClick={() => abrirCuenta(null)}><ShoppingBag /> Venta en barra</button>
+            <button className="accion egreso" onClick={() => setHoja('gasto')}><Receipt /> Gasto de caja</button>
+          </div>
+
+          {e.gastos.length > 0 && (
+            <section className="tarjeta">
+              <h3>Gastos de caja · {pesos(e.resumen.gastos_total)}</h3>
+              {e.gastos.map(g => (
+                <div key={g.client_uuid || g.id} className={`movimiento ${g.pendiente ? 'pendiente-envio' : ''}`}>
+                  <div className="crece">
+                    <strong>{g.descripcion}</strong>
+                    <small>{g.pendiente && <Clock size={11} />} {fechaHora(g.creado_en)}{g.usuario ? ' · ' + g.usuario : ''}</small>
+                  </div>
+                  <span className="negativo">−{pesos(g.monto)}</span>
+                </div>
+              ))}
+            </section>
+          )}
+
+          {e.resumen.platos_top.length > 0 && (
+            <section className="tarjeta">
+              <h3>Lo que más ha salido hoy</h3>
+              {e.resumen.platos_top.map(p => (
+                <div key={p.nombre} className="fila-negocio"><span className="crece">{p.nombre}</span><strong>{p.cantidad}</strong></div>
+              ))}
+            </section>
+          )}
+
+          <button className="boton grande" onClick={() => setHoja('cerrar')}><Lock size={16} /> Cerrar caja y entregar cuentas</button>
+          <p className="tenue centrado">Abierta {fechaHora(e.turno.abierto_en)}</p>
+        </>
+      )}
+
+      {hojaAbierta === 'gasto' && <GastoCaja negocioId={id} alCerrar={() => setHoja(null)} alGuardar={caja.recargar} />}
+      {hojaAbierta === 'cerrar' && e?.turno && (
+        <CerrarCaja negocioId={id} estado={e} alCerrar={() => setHoja(null)} alGuardar={caja.recargar} />
+      )}
+    </>
+  )
+}
+
+function AbrirCaja({ negocioId, baseSugerida, cerradoLocal, alAbrir }) {
+  const [base, setBase] = useState(baseSugerida || 0)
+  const [enviando, setEnviando] = useState(false)
+  async function abrir() {
+    setEnviando(true)
+    try {
+      await escribir('/caja/abrir', { negocio_id: negocioId, base_inicial: base, fecha: new Date().toISOString() },
+        { descripcion: `Abrir caja con base ${pesos(base)}` })
+      alAbrir()
+    } catch (err) {
+      alert(err.message)
+      alAbrir()
+    } finally {
+      setEnviando(false)
+    }
+  }
+  return (
+    <section className="tarjeta abrir-caja">
+      {cerradoLocal && <p className="aviso">Cierre guardado; se envía al volver la señal.</p>}
+      <h2>Abrir caja</h2>
+      <p className="tenue">¿Con cuánta base para vueltas arrancas hoy?</p>
+      <div className="monto-grande">
+        <span>$</span>
+        <input inputMode="numeric" value={conPuntos(base)} placeholder="0"
+          style={{ width: `${Math.max(1, conPuntos(base).length) + 0.5}ch` }}
+          onChange={ev => setBase(aNumero(ev.target.value))} />
+      </div>
+      <button className="boton primario grande" onClick={abrir} disabled={enviando}><Plus size={16} /> Abrir caja</button>
+    </section>
+  )
+}
+
+function Mesas({ mesas, cuentas, alTocar }) {
+  if (!mesas) return null
+  if (!mesas.mesas.length) {
+    return <p className="tenue">No hay mesas creadas. Yoni las agrega en Más → Menú y mesas. Mientras tanto usa “Venta en barra”.</p>
+  }
+  const grupos = [
+    ...mesas.zonas.map(z => ({ zona: z, mesas: mesas.mesas.filter(m => m.zona_id === z.id) })),
+    { zona: null, mesas: mesas.mesas.filter(m => !m.zona_id || !mesas.zonas.some(z => z.id === m.zona_id)) },
+  ].filter(g => g.mesas.length)
+
+  return grupos.map(g => (
+    <section key={g.zona?.id || 'sin'} className="tarjeta">
+      {(g.zona || grupos.length > 1) && (
+        <h3>{g.zona ? g.zona.nombre : 'Otras'}{g.zona?.consumo_minimo > 0 ? ` · mínimo ${pesosCorto(g.zona.consumo_minimo)}` : ''}</h3>
+      )}
+      <div className="mesas">
+        {g.mesas.map(m => {
+          const c = cuentas.find(x => x.mesa_id === m.id)
+          return (
+            <button key={m.id} className={`mesa ${c ? 'ocupada' : ''} ${c?.pendiente ? 'pendiente-envio' : ''}`} onClick={() => alTocar(m)}>
+              <strong>{m.nombre}</strong>
+              {c ? <small>{pesosCorto(totalDe(c))}</small> : <small className="tenue">libre</small>}
+              {c && <ChevronRight size={12} className="mesa-flecha" />}
+            </button>
+          )
+        })}
+      </div>
+    </section>
+  ))
+}

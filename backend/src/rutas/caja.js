@@ -1,0 +1,464 @@
+// Caja del día: apertura con base, cuentas por mesa, gastos de caja,
+// cierre con conteo y recepción del dinero por parte de Yoni.
+//
+// Todas las escrituras aceptan client_uuid para poder hacerse sin señal: la
+// cuenta y sus platos se pueden referenciar por id o por client_uuid (el
+// celular aún no conoce el id cuando trabaja sin conexión).
+const express = require('express');
+const { pool, transaccion } = require('../db');
+const { autenticar, requiereRol, puedeVerNegocio } = require('../middleware/auth');
+
+const r = express.Router();
+r.use(autenticar);
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const METODOS = ['efectivo', 'tarjeta', 'transferencia'];
+
+class ErrorNegocio extends Error {
+  constructor(msg, estado = 400) { super(msg); this.estado = estado; }
+}
+
+// Envuelve un handler: los ErrorNegocio se responden con su mensaje.
+const h = fn => async (req, res) => {
+  try {
+    await fn(req, res);
+  } catch (e) {
+    if (e instanceof ErrorNegocio) return res.status(e.estado).json({ error: e.message });
+    throw e;
+  }
+};
+
+function negocioPermitido(req) {
+  const id = Number(req.query.negocio_id || req.body?.negocio_id || req.usuario.negocio_id);
+  if (!id) throw new ErrorNegocio('Elige el negocio');
+  if (!puedeVerNegocio(req.usuario, id)) throw new ErrorNegocio('No tienes acceso a este negocio', 403);
+  return id;
+}
+
+async function turnoAbierto(db, negocioId) {
+  const { rows } = await db.query(`SELECT * FROM turnos_caja WHERE negocio_id = $1 AND estado = 'abierto'`, [negocioId]);
+  return rows[0] || null;
+}
+
+// Busca la cuenta por id o por client_uuid y valida el acceso.
+async function buscarCuenta(db, req, ref, { bloquear = false } = {}) {
+  const porUuid = UUID_RE.test(ref);
+  if (!porUuid && !/^\d+$/.test(ref)) throw new ErrorNegocio('Cuenta inválida');
+  const { rows } = await db.query(
+    `SELECT * FROM cuentas_mesa WHERE ${porUuid ? 'client_uuid' : 'id'} = $1 ${bloquear ? 'FOR UPDATE' : ''}`, [ref]
+  );
+  const cuenta = rows[0];
+  if (!cuenta) throw new ErrorNegocio('La cuenta no existe', 404);
+  if (!puedeVerNegocio(req.usuario, cuenta.negocio_id)) throw new ErrorNegocio('No tienes acceso a esta cuenta', 403);
+  return cuenta;
+}
+
+async function totalCuenta(db, cuentaId) {
+  const { rows } = await db.query(
+    `SELECT COALESCE(SUM(precio * cantidad), 0)::float AS total FROM cuenta_items WHERE cuenta_id = $1 AND estado <> 'anulado'`,
+    [cuentaId]
+  );
+  return rows[0].total;
+}
+
+// Todo lo que pasó en un turno: ventas por método, transferencias por
+// cuenta, gastos y efectivo que debería haber en la caja.
+async function resumenTurno(db, turno) {
+  // En secuencia: dentro de una transacción todas usan el mismo cliente.
+  const consultas = [
+    [
+      `SELECT p.metodo, SUM(p.monto)::float AS total, COUNT(DISTINCT p.cuenta_id)::int AS cuentas
+       FROM cuenta_pagos p JOIN cuentas_mesa c ON c.id = p.cuenta_id
+       WHERE c.turno_caja_id = $1 AND c.estado = 'pagada' GROUP BY p.metodo`, [turno.id]],
+    [
+      `SELECT p.cuenta_dinero_id, SUM(p.monto)::float AS total
+       FROM cuenta_pagos p JOIN cuentas_mesa c ON c.id = p.cuenta_id
+       WHERE c.turno_caja_id = $1 AND c.estado = 'pagada' AND p.metodo = 'transferencia'
+       GROUP BY p.cuenta_dinero_id`, [turno.id]],
+    [
+      `SELECT COALESCE(SUM(monto), 0)::float AS total, COUNT(*)::int AS cantidad
+       FROM gastos_caja WHERE turno_caja_id = $1 AND NOT anulado`, [turno.id]],
+    [
+      `SELECT COUNT(*)::int AS cantidad,
+              COALESCE(SUM((SELECT SUM(i.precio * i.cantidad) FROM cuenta_items i WHERE i.cuenta_id = c.id AND i.estado <> 'anulado')), 0)::float AS total
+       FROM cuentas_mesa c WHERE c.turno_caja_id = $1 AND c.estado = 'abierta'`, [turno.id]],
+    [
+      `SELECT i.nombre, SUM(i.cantidad)::int AS cantidad, SUM(i.precio * i.cantidad)::float AS total
+       FROM cuenta_items i JOIN cuentas_mesa c ON c.id = i.cuenta_id
+       WHERE c.turno_caja_id = $1 AND c.estado = 'pagada' AND i.estado <> 'anulado'
+       GROUP BY i.nombre ORDER BY cantidad DESC LIMIT 5`, [turno.id]],
+  ];
+  const res = [];
+  for (const [sql, params] of consultas) res.push(await db.query(sql, params));
+  const [pagos, transf, gastos, abiertas, platos] = res;
+  const porMetodo = Object.fromEntries(METODOS.map(m => [m, 0]));
+  let cuentasPagadas = 0;
+  for (const p of pagos.rows) porMetodo[p.metodo] = p.total;
+  const { rows: [cp] } = await db.query(
+    `SELECT COUNT(*)::int AS n, COALESCE(SUM(descuento), 0)::float AS descuentos
+     FROM cuentas_mesa WHERE turno_caja_id = $1 AND estado = 'pagada'`, [turno.id]);
+  cuentasPagadas = cp.n;
+  const base = Number(turno.base_inicial);
+  const ventas = porMetodo.efectivo + porMetodo.tarjeta + porMetodo.transferencia;
+  return {
+    base,
+    ventas_total: ventas,
+    por_metodo: porMetodo,
+    transferencias_por_cuenta: transf.rows,
+    gastos_total: gastos.rows[0].total,
+    gastos_cantidad: gastos.rows[0].cantidad,
+    efectivo_esperado: base + porMetodo.efectivo - gastos.rows[0].total,
+    cuentas_pagadas: cuentasPagadas,
+    descuentos: cp.descuentos,
+    ticket_promedio: cuentasPagadas ? Math.round(ventas / cuentasPagadas) : 0,
+    cuentas_abiertas: abiertas.rows[0].cantidad,
+    cuentas_abiertas_total: abiertas.rows[0].total,
+    platos_top: platos.rows,
+  };
+}
+
+async function cuentasAbiertas(db, turnoId) {
+  const { rows } = await db.query(
+    `SELECT c.id, c.client_uuid, c.mesa_id, c.nombre, c.abierta_en, c.descuento::float AS descuento,
+            COALESCE(json_agg(json_build_object(
+              'id', i.id, 'client_uuid', i.client_uuid, 'menu_item_id', i.menu_item_id, 'nombre', i.nombre,
+              'precio', i.precio::float, 'cantidad', i.cantidad, 'notas', i.notas, 'creado_en', i.creado_en
+            ) ORDER BY i.id) FILTER (WHERE i.id IS NOT NULL), '[]') AS items
+     FROM cuentas_mesa c
+     LEFT JOIN cuenta_items i ON i.cuenta_id = c.id AND i.estado <> 'anulado'
+     WHERE c.turno_caja_id = $1 AND c.estado = 'abierta'
+     GROUP BY c.id ORDER BY c.abierta_en`, [turnoId]
+  );
+  return rows;
+}
+
+// ---------- estado de la caja ----------
+r.get('/estado', h(async (req, res) => {
+  const negocioId = negocioPermitido(req);
+  const turno = await turnoAbierto(pool, negocioId);
+  if (!turno) {
+    // Sugerir como base la que quedó en el último cierre.
+    const { rows } = await pool.query(
+      `SELECT t.base_inicial::float AS base, n.base_caja_sugerida::float AS sugerida
+       FROM negocios n LEFT JOIN LATERAL (
+         SELECT base_inicial FROM turnos_caja WHERE negocio_id = n.id ORDER BY abierto_en DESC LIMIT 1
+       ) t ON true WHERE n.id = $1`, [negocioId]);
+    return res.json({ turno: null, base_sugerida: rows[0]?.base ?? rows[0]?.sugerida ?? 0 });
+  }
+  const [resumen, cuentas, gastos] = await Promise.all([
+    resumenTurno(pool, turno),
+    cuentasAbiertas(pool, turno.id),
+    pool.query(
+      `SELECT g.id, g.client_uuid, g.monto::float AS monto, g.descripcion, g.creado_en, u.nombre AS usuario
+       FROM gastos_caja g LEFT JOIN usuarios u ON u.id = g.usuario_id
+       WHERE g.turno_caja_id = $1 AND NOT g.anulado ORDER BY g.creado_en DESC`, [turno.id]),
+  ]);
+  res.json({
+    turno: { id: turno.id, abierto_en: turno.abierto_en, base_inicial: Number(turno.base_inicial) },
+    resumen, cuentas, gastos: gastos.rows,
+  });
+}));
+
+r.post('/abrir', h(async (req, res) => {
+  const negocioId = negocioPermitido(req);
+  const base = Number(req.body.base_inicial);
+  if (!(base >= 0)) throw new ErrorNegocio('Escribe la base');
+  const uuid = UUID_RE.test(req.body.client_uuid || '') ? req.body.client_uuid : null;
+  if (uuid) {
+    const { rows } = await pool.query('SELECT id FROM turnos_caja WHERE client_uuid = $1', [uuid]);
+    if (rows[0]) return res.json({ id: rows[0].id });
+  }
+  try {
+    const { rows } = await pool.query(
+      `INSERT INTO turnos_caja (negocio_id, base_inicial, abierto_por, client_uuid, abierto_en)
+       VALUES ($1, $2, $3, $4, COALESCE($5::timestamptz, now())) RETURNING id`,
+      [negocioId, base, req.usuario.id, uuid, req.body.fecha || null]
+    );
+    res.status(201).json(rows[0]);
+  } catch (e) {
+    if (e.code === '23505') throw new ErrorNegocio('La caja de este negocio ya está abierta', 409);
+    throw e;
+  }
+}));
+
+// ---------- gastos de caja ----------
+r.post('/gastos', h(async (req, res) => {
+  const negocioId = negocioPermitido(req);
+  const monto = Number(req.body.monto);
+  if (!(monto > 0)) throw new ErrorNegocio('Escribe el monto');
+  if (!req.body.descripcion?.trim()) throw new ErrorNegocio('Escribe en qué se gastó');
+  const turno = await turnoAbierto(pool, negocioId);
+  if (!turno) throw new ErrorNegocio('Primero abre la caja');
+  const { rows } = await pool.query(
+    `INSERT INTO gastos_caja (turno_caja_id, monto, descripcion, categoria_id, usuario_id, client_uuid)
+     VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (client_uuid) DO NOTHING RETURNING id`,
+    [turno.id, monto, req.body.descripcion.trim().slice(0, 200), req.body.categoria_id || null,
+     req.usuario.id, UUID_RE.test(req.body.client_uuid || '') ? req.body.client_uuid : null]
+  );
+  res.status(rows[0] ? 201 : 200).json(rows[0] || { duplicado: true });
+}));
+
+r.patch('/gastos/:id/anular', h(async (req, res) => {
+  const { rows } = await pool.query(
+    `UPDATE gastos_caja g SET anulado = true FROM turnos_caja t
+     WHERE g.id = $1 AND t.id = g.turno_caja_id AND t.estado = 'abierto' RETURNING t.negocio_id`, [req.params.id]);
+  if (!rows[0]) throw new ErrorNegocio('No se puede anular: no existe o la caja ya se cerró', 404);
+  if (!puedeVerNegocio(req.usuario, rows[0].negocio_id)) throw new ErrorNegocio('Sin acceso', 403);
+  res.json({ ok: true });
+}));
+
+// ---------- cuentas por mesa ----------
+r.post('/cuentas', h(async (req, res) => {
+  const negocioId = negocioPermitido(req);
+  const turno = await turnoAbierto(pool, negocioId);
+  if (!turno) throw new ErrorNegocio('Primero abre la caja');
+  const { mesa_id, nombre } = req.body;
+  const uuid = UUID_RE.test(req.body.client_uuid || '') ? req.body.client_uuid : null;
+  if (mesa_id) {
+    // Una mesa no puede tener dos cuentas abiertas a la vez.
+    const { rows } = await pool.query(
+      `SELECT id, client_uuid FROM cuentas_mesa WHERE mesa_id = $1 AND estado = 'abierta'`, [mesa_id]);
+    if (rows[0] && rows[0].client_uuid !== uuid) throw new ErrorNegocio('Esa mesa ya tiene una cuenta abierta', 409);
+  }
+  const { rows } = await pool.query(
+    `INSERT INTO cuentas_mesa (negocio_id, turno_caja_id, mesa_id, nombre, usuario_id, client_uuid)
+     VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (client_uuid) DO NOTHING RETURNING id, client_uuid`,
+    [negocioId, turno.id, mesa_id || null, nombre?.trim()?.slice(0, 60) || null, req.usuario.id, uuid]
+  );
+  if (rows[0]) return res.status(201).json(rows[0]);
+  const ex = await pool.query('SELECT id, client_uuid FROM cuentas_mesa WHERE client_uuid = $1', [uuid]);
+  res.json(ex.rows[0]);
+}));
+
+r.post('/cuentas/:ref/items', h(async (req, res) => {
+  const cuenta = await buscarCuenta(pool, req, req.params.ref);
+  if (cuenta.estado !== 'abierta') throw new ErrorNegocio('La cuenta ya está cerrada');
+  const cantidad = Math.max(1, Math.floor(Number(req.body.cantidad) || 1));
+  const { rows: [plato] } = await pool.query(
+    'SELECT id, nombre, precio FROM menu_items WHERE id = $1 AND negocio_id = $2', [req.body.menu_item_id, cuenta.negocio_id]);
+  if (!plato) throw new ErrorNegocio('Ese plato no existe en el menú');
+  const { rows } = await pool.query(
+    `INSERT INTO cuenta_items (cuenta_id, menu_item_id, nombre, precio, cantidad, notas, client_uuid)
+     VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (client_uuid) DO NOTHING RETURNING id`,
+    [cuenta.id, plato.id, plato.nombre, plato.precio, cantidad, req.body.notas?.trim()?.slice(0, 200) || null,
+     UUID_RE.test(req.body.client_uuid || '') ? req.body.client_uuid : null]
+  );
+  res.status(rows[0] ? 201 : 200).json(rows[0] || { duplicado: true });
+}));
+
+// Cambiar la cantidad de un plato (0 = quitarlo). :ref = id o client_uuid del plato.
+r.patch('/items/:ref', h(async (req, res) => {
+  const porUuid = UUID_RE.test(req.params.ref);
+  const { rows: [item] } = await pool.query(
+    `SELECT i.id, c.negocio_id, c.estado FROM cuenta_items i JOIN cuentas_mesa c ON c.id = i.cuenta_id
+     WHERE i.${porUuid ? 'client_uuid' : 'id'} = $1`, [req.params.ref]);
+  if (!item) throw new ErrorNegocio('Ese plato ya no está en la cuenta', 404);
+  if (!puedeVerNegocio(req.usuario, item.negocio_id)) throw new ErrorNegocio('Sin acceso', 403);
+  if (item.estado !== 'abierta') throw new ErrorNegocio('La cuenta ya está cerrada');
+  const cantidad = Math.floor(Number(req.body.cantidad));
+  if (!(cantidad >= 0)) throw new ErrorNegocio('Cantidad inválida');
+  await pool.query(
+    cantidad === 0
+      ? `UPDATE cuenta_items SET estado = 'anulado' WHERE id = $1`
+      : `UPDATE cuenta_items SET cantidad = $2 WHERE id = $1`,
+    cantidad === 0 ? [item.id] : [item.id, cantidad]
+  );
+  res.json({ ok: true });
+}));
+
+// Cobrar: pagos = [{ metodo, monto, cuenta_dinero_id? }]. Se puede
+// dividir entre varios métodos. Las vueltas no se registran: solo lo que
+// realmente se queda el negocio.
+r.post('/cuentas/:ref/pagar', h(async (req, res) => {
+  await transaccion(async db => {
+    const cuenta = await buscarCuenta(db, req, req.params.ref, { bloquear: true });
+    if (cuenta.estado === 'pagada') return res.json({ ok: true, ya_pagada: true }); // reenvío sin señal
+    if (cuenta.estado !== 'abierta') throw new ErrorNegocio('La cuenta está anulada');
+
+    const descuento = Math.max(0, Number(req.body.descuento) || 0);
+    const total = await totalCuenta(db, cuenta.id);
+    if (total <= 0) throw new ErrorNegocio('La cuenta no tiene platos');
+    const aPagar = Math.max(0, total - descuento);
+
+    const pagos = (req.body.pagos || []).filter(p => Number(p.monto) > 0);
+    if (!pagos.length && aPagar > 0) throw new ErrorNegocio('Agrega cómo pagaron');
+    for (const p of pagos) {
+      if (!METODOS.includes(p.metodo)) throw new ErrorNegocio('Método de pago inválido');
+      if (p.metodo === 'transferencia' && !p.cuenta_dinero_id) throw new ErrorNegocio('Elige a qué cuenta llegó la transferencia');
+    }
+    const pagado = pagos.reduce((a, p) => a + Number(p.monto), 0);
+    if (Math.abs(pagado - aPagar) > 0.5) {
+      throw new ErrorNegocio(`Los pagos suman ${pagado.toLocaleString('es-CO')} y la cuenta es ${aPagar.toLocaleString('es-CO')}`);
+    }
+
+    for (const p of pagos) {
+      await db.query(
+        `INSERT INTO cuenta_pagos (cuenta_id, metodo, monto, cuenta_dinero_id) VALUES ($1, $2, $3, $4)`,
+        [cuenta.id, p.metodo, Number(p.monto), p.metodo === 'transferencia' ? p.cuenta_dinero_id : null]
+      );
+    }
+    await db.query(
+      `UPDATE cuentas_mesa SET estado = 'pagada', cerrada_en = COALESCE($2::timestamptz, now()), descuento = $3 WHERE id = $1`,
+      [cuenta.id, req.body.fecha || null, descuento]
+    );
+    res.json({ ok: true, total, descuento });
+  });
+}));
+
+r.post('/cuentas/:ref/anular', h(async (req, res) => {
+  const cuenta = await buscarCuenta(pool, req, req.params.ref);
+  if (cuenta.estado === 'anulada') return res.json({ ok: true });
+  if (cuenta.estado !== 'abierta') throw new ErrorNegocio('Esa cuenta ya se cobró');
+  await pool.query(`UPDATE cuentas_mesa SET estado = 'anulada', cerrada_en = now() WHERE id = $1`, [cuenta.id]);
+  res.json({ ok: true });
+}));
+
+// Mover la cuenta a otra mesa o cambiarle el nombre.
+r.patch('/cuentas/:ref', h(async (req, res) => {
+  const cuenta = await buscarCuenta(pool, req, req.params.ref);
+  if (cuenta.estado !== 'abierta') throw new ErrorNegocio('La cuenta ya está cerrada');
+  if (req.body.mesa_id) {
+    const { rows } = await pool.query(
+      `SELECT 1 FROM cuentas_mesa WHERE mesa_id = $1 AND estado = 'abierta' AND id <> $2`, [req.body.mesa_id, cuenta.id]);
+    if (rows[0]) throw new ErrorNegocio('Esa mesa ya tiene una cuenta abierta', 409);
+  }
+  await pool.query(
+    `UPDATE cuentas_mesa SET mesa_id = COALESCE($2, mesa_id), nombre = COALESCE($3, nombre) WHERE id = $1`,
+    [cuenta.id, req.body.mesa_id || null, req.body.nombre?.trim() || null]);
+  res.json({ ok: true });
+}));
+
+// ---------- cierre ----------
+r.post('/cerrar', h(async (req, res) => {
+  const negocioId = negocioPermitido(req);
+  const contado = Number(req.body.efectivo_contado);
+  if (!(contado >= 0)) throw new ErrorNegocio('Escribe cuánto efectivo contaste');
+  await transaccion(async db => {
+    const { rows: [turno] } = await db.query(
+      `SELECT * FROM turnos_caja WHERE negocio_id = $1 AND estado = 'abierto' FOR UPDATE`, [negocioId]);
+    if (!turno) {
+      // Reenvío desde la cola: si ese turno ya quedó cerrado, ok.
+      if (/^\d+$/.test(String(req.body.turno_id || ''))) {
+        const { rows } = await db.query(
+          `SELECT id FROM turnos_caja WHERE id = $1 AND negocio_id = $2 AND estado <> 'abierto'`, [req.body.turno_id, negocioId]);
+        if (rows[0]) return res.json({ ok: true, id: rows[0].id });
+      }
+      throw new ErrorNegocio('La caja no está abierta');
+    }
+    const { rows: [ab] } = await db.query(
+      `SELECT COUNT(*)::int AS n FROM cuentas_mesa c
+       WHERE c.turno_caja_id = $1 AND c.estado = 'abierta'
+         AND EXISTS (SELECT 1 FROM cuenta_items i WHERE i.cuenta_id = c.id AND i.estado <> 'anulado')`, [turno.id]);
+    if (ab.n > 0) throw new ErrorNegocio(`Hay ${ab.n} cuenta(s) sin cobrar. Cóbralas o anúlalas antes de cerrar.`);
+    // Las cuentas vacías se anulan solas.
+    await db.query(`UPDATE cuentas_mesa SET estado = 'anulada', cerrada_en = now() WHERE turno_caja_id = $1 AND estado = 'abierta'`, [turno.id]);
+
+    const resumen = await resumenTurno(db, turno);
+    const base = Number(turno.base_inicial);
+    // La base se queda en el negocio; lo demás se le entrega a Yoni.
+    const entregado = Math.max(0, contado - base);
+    await db.query(
+      `UPDATE turnos_caja SET estado = 'cerrado', cerrado_en = now(), cerrado_por = $2,
+         efectivo_contado = $3, efectivo_esperado = $4, base_que_queda = $5, efectivo_entregado = $6, notas_cierre = $7
+       WHERE id = $1`,
+      [turno.id, req.usuario.id, contado, resumen.efectivo_esperado, Math.min(base, contado), entregado,
+       req.body.notas?.trim()?.slice(0, 500) || null]
+    );
+    res.json({ ok: true, id: turno.id, diferencia: contado - resumen.efectivo_esperado, entregado });
+  });
+}));
+
+// ---------- recepción (Yoni) ----------
+r.get('/turnos', requiereRol('admin'), h(async (req, res) => {
+  const params = [];
+  let filtro = '';
+  if (['abierto', 'cerrado', 'recibido'].includes(req.query.estado)) {
+    params.push(req.query.estado);
+    filtro = `AND t.estado = $${params.length}`;
+  }
+  if (/^\d+$/.test(req.query.negocio_id || '')) {
+    params.push(Number(req.query.negocio_id));
+    filtro += ` AND t.negocio_id = $${params.length}`;
+  }
+  const { rows } = await pool.query(
+    `SELECT t.id, t.negocio_id, n.nombre AS negocio, n.color, t.estado, t.abierto_en, t.cerrado_en, t.recibido_en,
+            t.base_inicial::float AS base_inicial, t.efectivo_contado::float AS efectivo_contado,
+            t.efectivo_esperado::float AS efectivo_esperado, t.efectivo_entregado::float AS efectivo_entregado,
+            t.notas_cierre, ua.nombre AS abierto_por, uc.nombre AS cerrado_por
+     FROM turnos_caja t JOIN negocios n ON n.id = t.negocio_id
+     LEFT JOIN usuarios ua ON ua.id = t.abierto_por LEFT JOIN usuarios uc ON uc.id = t.cerrado_por
+     WHERE true ${filtro} ORDER BY t.abierto_en DESC LIMIT 60`, params);
+  res.json(rows);
+}));
+
+r.get('/turnos/:id', h(async (req, res) => {
+  const { rows: [turno] } = await pool.query('SELECT * FROM turnos_caja WHERE id = $1', [req.params.id]);
+  if (!turno) throw new ErrorNegocio('No existe', 404);
+  if (!puedeVerNegocio(req.usuario, turno.negocio_id)) throw new ErrorNegocio('Sin acceso', 403);
+  const [resumen, gastos] = await Promise.all([
+    resumenTurno(pool, turno),
+    pool.query(`SELECT id, monto::float AS monto, descripcion, creado_en FROM gastos_caja WHERE turno_caja_id = $1 AND NOT anulado ORDER BY creado_en`, [turno.id]),
+  ]);
+  res.json({
+    turno: {
+      id: turno.id, negocio_id: turno.negocio_id, estado: turno.estado, abierto_en: turno.abierto_en, cerrado_en: turno.cerrado_en,
+      base_inicial: Number(turno.base_inicial), efectivo_contado: turno.efectivo_contado === null ? null : Number(turno.efectivo_contado),
+      efectivo_esperado: turno.efectivo_esperado === null ? null : Number(turno.efectivo_esperado),
+      efectivo_entregado: turno.efectivo_entregado === null ? null : Number(turno.efectivo_entregado),
+      notas_cierre: turno.notas_cierre,
+    },
+    resumen, gastos: gastos.rows,
+  });
+}));
+
+// Yoni confirma que recibió la plata: se crean los movimientos de Finanzas.
+r.post('/turnos/:id/recibir', requiereRol('admin'), h(async (req, res) => {
+  await transaccion(async db => {
+    const { rows: [turno] } = await db.query('SELECT * FROM turnos_caja WHERE id = $1 FOR UPDATE', [req.params.id]);
+    if (!turno) throw new ErrorNegocio('No existe', 404);
+    if (turno.estado === 'recibido') return res.json({ ok: true, ya_recibido: true });
+    if (turno.estado !== 'cerrado') throw new ErrorNegocio('Primero hay que cerrar la caja');
+
+    const resumen = await resumenTurno(db, turno);
+    const { rows: cuentas } = await db.query('SELECT id, tipo FROM cuentas_dinero WHERE activo ORDER BY orden, id');
+    const { rows: cats } = await db.query('SELECT id, nombre, tipo FROM categorias_movimiento');
+    const cat = (nombre, tipo) => cats.find(c => c.nombre === nombre && c.tipo === tipo)?.id || null;
+    const efectivoId = cuentas.find(c => c.tipo === 'efectivo')?.id;
+    const datafonoId = cuentas.find(c => c.tipo === 'datafono')?.id;
+    if (!efectivoId) throw new ErrorNegocio('Falta la cuenta de Efectivo');
+
+    const fecha = turno.cerrado_en;
+    const dia = new Date(turno.abierto_en).toLocaleDateString('es-CO', { timeZone: 'America/Bogota', day: 'numeric', month: 'short' });
+    const movs = [];
+    const agregar = (tipo, monto, cuentaId, categoria, descripcion) => {
+      if (monto > 0.5 && cuentaId) movs.push({ tipo, monto, cuentaId, categoria, descripcion });
+    };
+    const ventas = cat('Ventas del día', 'ingreso');
+    agregar('ingreso', resumen.por_metodo.efectivo, efectivoId, ventas, `Ventas en efectivo ${dia}`);
+    agregar('ingreso', resumen.por_metodo.tarjeta, datafonoId || efectivoId, ventas, `Ventas con tarjeta ${dia}`);
+    for (const t of resumen.transferencias_por_cuenta) {
+      agregar('ingreso', t.total, t.cuenta_dinero_id, ventas, `Transferencias ${dia}`);
+    }
+    const { rows: gastos } = await db.query(
+      `SELECT monto::float AS monto, descripcion, categoria_id FROM gastos_caja WHERE turno_caja_id = $1 AND NOT anulado`, [turno.id]);
+    for (const g of gastos) {
+      agregar('egreso', g.monto, efectivoId, g.categoria_id || cat('Gastos de caja', 'egreso'), `Caja ${dia}: ${g.descripcion}`);
+    }
+    const diferencia = Number(turno.efectivo_contado) - Number(turno.efectivo_esperado);
+    if (diferencia > 0.5) agregar('ingreso', diferencia, efectivoId, cat('Sobrante de caja', 'ingreso'), `Sobrante caja ${dia}`);
+    if (diferencia < -0.5) agregar('egreso', -diferencia, efectivoId, cat('Faltante de caja', 'egreso'), `Faltante caja ${dia}`);
+
+    for (const m of movs) {
+      await db.query(
+        `INSERT INTO movimientos (tipo, monto, fecha, cuenta_id, negocio_id, categoria_id, descripcion, turno_caja_id, usuario_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+        [m.tipo, m.monto, fecha, m.cuentaId, turno.negocio_id, m.categoria, m.descripcion.slice(0, 200), turno.id, req.usuario.id]
+      );
+    }
+    await db.query(`UPDATE turnos_caja SET estado = 'recibido', recibido_por = $2, recibido_en = now() WHERE id = $1`,
+      [turno.id, req.usuario.id]);
+    res.json({ ok: true, movimientos: movs.length });
+  });
+}));
+
+module.exports = r;

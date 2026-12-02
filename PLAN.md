@@ -79,10 +79,25 @@ PWA para el celular con la que Yoni administra sus negocios (restaurante, discot
 | Menú público + QR | `MenuPublico.jsx`, `qrcode` |
 | Railway | `railway.json` y scripts de `package.json` |
 
+## Cómo funciona la caja (fase 2)
+
+1. El encargado abre la caja con la base. Por defecto se sugiere la del último cierre.
+2. Toca una mesa, agrega platos y cobra. Puede dividir el pago entre efectivo, transferencia (marcando si llegó a Nequi o a Bancolombia) y tarjeta (Bold), y la app calcula las vueltas.
+3. Los gastos pagados con la plata de la caja (hielo, gas…) se registran ahí mismo y se descuentan del efectivo esperado.
+4. Al cerrar, cuenta el efectivo y ve si cuadra. **La base se queda en el negocio** y se entrega el resto.
+5. Yoni ve el cierre en *Cuentas por recibir* y toca **Recibí**. En ese momento se crean solos los movimientos de Finanzas:
+   - ventas en efectivo, a Efectivo;
+   - transferencias, a Nequi o Bancolombia;
+   - tarjeta, a Bold;
+   - cada gasto de caja;
+   - el sobrante o faltante.
+
+Todo, menos la recepción de Yoni y la configuración del menú, funciona sin señal.
+
 ## Fases
 
-1. **Base + Finanzas**: estructura, login, esquema completo y finanzas rápidas. *(en curso)*
-2. **Caja diaria y comandas**: apertura y cierre, mesas, cuentas y menú interno.
+1. **Base + Finanzas**: estructura, login, esquema completo y finanzas rápidas. ✅
+2. **Caja diaria y comandas**: apertura y cierre, mesas, cuentas y menú interno. ✅
 3. **Proveedores, inventario y sugerencias**.
 4. **Empleados, cronograma y nómina**.
 5. **Menú QR público, barra y reservas de la discoteca**.
