@@ -208,9 +208,17 @@ PASOS = [
   [(0, 'Tipo', 'Reunión, evento, pago, pendiente u otro. Cada uno tiene su color y su ícono.'),
    (2, 'Día', 'Hoy y Mañana con un toque, o cualquier fecha en el calendario.'),
    (3, 'Con o sin hora', 'Los pagos y pendientes suelen ser "todo el día"; las reuniones y eventos llevan hora.'),
-   ([50, 58.9, 92, 4.4], 'Cruces', 'Si a esa hora ya tienes algo, te lo dice antes de guardar.'),
-   ([50, 84.5, 92, 9.5], 'Recordarme', 'Te llega una notificación al celular 15 minutos, 1 hora o 1 día antes. El resumen de las 8 a.m. también te cuenta lo del día.'),
-   ([50, 97.5, 92, 4.5], 'Repetir', 'El arriendo cada mes o la junta cada semana: se agrega solo por los próximos 12.')]),
+   ([50, 57.9, 92, 2.8], 'Cruces', 'Si a esa hora ya tienes algo, te lo dice antes de guardar.'),
+   ([50, 83.6, 92, 11.5], 'Recordarme', 'Te llega una notificación al celular 15 minutos, 1 hora o 1 día antes. El resumen de las 8 a.m. también te cuenta lo del día.'),
+   ([50, 95.8, 92, 4.5], 'Repetir', 'El arriendo cada mes o la junta cada semana: se agrega solo por los próximos 12.')]),
+
+ ('agenda-listas', 'yoni', 'Yoni', 'Listas por actividad',
+  'En Agenda → Listas: una lista por actividad (el quince de mañana, el matrimonio del sábado, el mercado del bar) con lo que hay que conseguir o hacer. Se crea con el +, o desde un evento de la agenda con "Hacer lista de cosas por conseguir".',
+  [(1, 'Agregar rápido', 'Escribe y dale Enter: queda agregada y sigues con la siguiente. Si pegas varias líneas (por ejemplo de WhatsApp), entra cada una por separado.'),
+   (2, 'Marcar', 'Toca la cosa cuando ya esté. La barra verde muestra cuánto falta; cuando está todo, sale "¡Todo listo!".'),
+   (3, 'Lo que ya está', 'Lo hecho baja a "Listo", tachado, para que arriba solo quede lo que falta.'),
+   (4, 'Volver a usarla', 'Copiar sirve para el próximo evento parecido; Desmarcar todo, para repetir la misma lista. Archivar la guarda sin borrarla.'),
+   ([80.4, 28.9, 29.5, 4.5], 'Pestaña Listas', 'Aquí están todas; el número dice cuántas tienen cosas pendientes. Si la actividad es hoy o mañana y falta algo, también te sale en Avisos, y en la agenda el evento muestra cuánto lleva (ej. 2/6).')]),
 
  ('cronograma', 'personal', 'Todos', 'Cronograma del personal',
   'La semana de cada negocio. Quien tiene horario fijo se llena solo; lo demás se arrastra con el dedo.',
@@ -341,7 +349,7 @@ CHECKLIST = [
 # ============ ROLES ============
 # Cada rol tiene su propio recorrido (orden de pantallas), textos donde haga
 # falta, mapa, prueba y lista para arrancar.
-ORDEN_YONI = ['login', 'instalar', 'inicio', 'inicio-negocio', 'inicio-platos', 'avisos', 'agenda', 'agenda-mes', 'agenda-nuevo', 'movimiento', 'finanzas',
+ORDEN_YONI = ['login', 'instalar', 'inicio', 'inicio-negocio', 'inicio-platos', 'avisos', 'agenda', 'agenda-mes', 'agenda-nuevo', 'agenda-listas', 'movimiento', 'finanzas',
   'caja', 'cuenta', 'cobrar', 'caja-abajo', 'cerrar', 'caja-yoni', 'recibir', 'sin-senal-arriba',
   'carta', 'carta-foto', 'carrito', 'carta-abajo', 'pedidos', 'preparar', 'qr', 'reservas', 'reserva',
   'proveedores', 'sugerencia', 'insumos', 'conteo', 'pedidos-prov', 'cronograma', 'cronograma-mes', 'pagos', 'equipo',
@@ -414,7 +422,7 @@ META = {
 # Mapa mental de cada rol: (título, subtítulo, emoji, color, suave, [(hoja, pantalla)], pronto)
 RAMAS = {
  'yoni': [
-  ('Tú (Yoni)', 'Ves todo', '👑', '#2b7cba', '#e3f2fc', [('Inicio y gráficas', 'inicio'), ('Tu agenda', 'agenda'), ('Avisos y notificaciones', 'avisos'), ('Finanzas y cuentas', 'finanzas'), ('Recibir las cajas', 'caja-yoni'), ('Pagos del personal', 'pagos')]),
+  ('Tú (Yoni)', 'Ves todo', '👑', '#2b7cba', '#e3f2fc', [('Inicio y gráficas', 'inicio'), ('Tu agenda', 'agenda'), ('Listas por actividad', 'agenda-listas'), ('Avisos y notificaciones', 'avisos'), ('Finanzas y cuentas', 'finanzas'), ('Recibir las cajas', 'caja-yoni'), ('Pagos del personal', 'pagos')]),
   ('El Mirador', 'Sebastián', '🍽️', '#e0782f', '#fdeedf', [('Caja del día', 'caja'), ('Cuentas por mesa', 'cuenta'), ('Cobrar y dividir', 'cobrar'), ('Cerrar caja', 'cerrar'), ('Proveedores', 'proveedores'), ('Pedido sugerido', 'sugerencia')]),
   ('La Estación', 'Laura', '🪩', '#8b4fe0', '#efe6fc', [('Carta QR con fotos', 'carta'), ('Pedidos que llegan', 'pedidos'), ('Barra y cocina', 'preparar'), ('Eventos y cover', 'reservas'), ('Reservas y anticipos', 'reserva')]),
   ('Para todos', 'Los dos negocios', '🤝', '#1d9a60', '#e1f4ea', [('Instalar la app', 'instalar'), ('Turnos (arrastrar)', 'cronograma'), ('Inventario y conteo', 'insumos'), ('Funciona sin señal', 'sin-senal-arriba')]),

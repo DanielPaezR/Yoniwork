@@ -40,6 +40,12 @@ const pines = JSON.parse(fs.readFileSync(__dirname + '/pines.json'));
   await p.fill('input[type=time] >> nth=0', '15:30');
   await p.evaluate(() => { document.querySelector('.hoja').scrollTop = 0 });
   await foto('agenda-nuevo', ['.ag-tipo.activo', 'input[placeholder^="Ej:"]', '.ag-fechas', '.ag-interruptor']);
+  await p.click('.hoja-titulo button[aria-label=Cerrar]');
+  // Una lista abierta con cosas hechas y sin hacer (en los datos de prueba, "Quince de Valentina").
+  await p.click('.segmento:has-text("Listas")'); await p.waitForSelector('.lista-tarjeta');
+  await p.click('.lista-tarjeta:has-text("Quince")'); await p.waitForSelector('.lista-agregar');
+  await foto('agenda-listas', ['.segmento:has-text("Listas")', '.lista-agregar', '.lista-cosa:not(.hecho) .lista-marca', '.lista-cosa.hecho', '.lista-acciones']);
+  await p.evaluate(() => localStorage.setItem('agenda_vista', 'semana'));
   fs.writeFileSync(__dirname + '/pines.json', JSON.stringify(pines, null, 1));
   await b.close();
 })();

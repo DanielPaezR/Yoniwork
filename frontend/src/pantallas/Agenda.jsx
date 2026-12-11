@@ -5,10 +5,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
-  ChevronLeft, ChevronRight, Plus, Trash2, Check, BellRing, Repeat, MapPin, AlertTriangle, Hand, CalendarCheck, Sparkles,
+  ChevronLeft, ChevronRight, Plus, Trash2, Check, BellRing, Repeat, MapPin, AlertTriangle, Hand, CalendarCheck, Sparkles, ListChecks,
 } from 'lucide-react'
 import Cabecera from '../componentes/Cabecera'
 import NuevoMovimiento from '../componentes/NuevoMovimiento'
+import { VistaListas, ListaAbierta, EditarLista } from '../componentes/Listas'
+import { aplicarListas, refLista, esDe, avance } from '../servicios/listas'
 import { Hoja, Campo } from '../componentes/InventarioHojas'
 import { useDatos, usePendientes, escribir, uuid } from '../servicios/api'
 import { useArrastre } from '../servicios/arrastre'
@@ -26,11 +28,19 @@ export default function Agenda() {
   const navegar = useNavigate()
   const [params] = useSearchParams()
   const pedida = /^\d{4}-\d{2}-\d{2}$/.test(params.get('fecha') || '') ? params.get('fecha') : null
-  const [vista, setVistaEstado] = useState(() => guardado('agenda_vista', 'semana'))
+  const listaPedida = params.get('lista')
+  const [vista, setVistaEstado] = useState(() => (listaPedida ? 'listas' : guardado('agenda_vista', 'semana')))
   const [ancla, setAncla] = useState(pedida || h)
-  const [desde, hasta] = rangoDe(vista, ancla)
+  // En "Listas" el calendario sigue cargando la semana (para los enlaces y lo próximo).
+  const enListas = vista === 'listas'
+  const [desde, hasta] = rangoDe(enListas ? 'semana' : vista, enListas ? h : ancla)
   const { datos, recargar, desdeCache, en } = useDatos(`/agenda?desde=${desde}&hasta=${hasta}`)
   const { datos: negocios } = useDatos('/negocios')
+  const { datos: datosListas, recargar: recargarListas } = useDatos('/listas')
+  const [listaAbierta, setListaAbierta] = useState(listaPedida)
+  const [editandoLista, setEditandoLista] = useState(null)
+  // Para enlazar una lista a algo de la agenda: lo de los próximos 3 meses.
+  const { datos: futuro } = useDatos(editandoLista ? `/agenda?desde=${h}&hasta=${sumarDias(h, 90)}` : null)
   const pendientes = usePendientes()
   const [locales, setLocales] = useState([])
   const [filtro, setFiltro] = useState(null)
@@ -58,6 +68,17 @@ export default function Agenda() {
     const l = aplicarAgenda(datos?.atrasados, ops) || []
     return l.filter(c => !c.hecho && c.fecha < h)
   }, [datos, ops, h])
+  const listas = useMemo(() => aplicarListas(datosListas, ops) || [], [datosListas, ops])
+  const listaDe = c => listas.find(l => esDe(l, c))
+  const abierta = listaAbierta && listas.find(l => refLista(l) === listaAbierta || String(l.id) === listaAbierta)
+  const proximos = useMemo(() => {
+    const vistos = new Set()
+    return [...(aplicarAgenda(futuro?.compromisos, ops) || []), ...propios]
+      .sort((a, b) => a.fecha.localeCompare(b.fecha) || ordenar(a, b))
+      // De lo que se repite, solo la próxima vez.
+      .filter(c => { const k = c.serie_uuid || refDe(c); return c.fecha >= h && !c.hecho && !vistos.has(k) && vistos.add(k) })
+      .slice(0, 8)
+  }, [futuro, propios, ops, h])
   const nombreNegocio = id => (negocios || []).find(n => n.id === id)?.nombre
 
   async function enviar(ruta, cuerpo, metodo, descripcion) {
@@ -65,7 +86,7 @@ export default function Agenda() {
     setLocales(l => [...l, op])
     try {
       await escribir(ruta, op.cuerpo, { metodo, descripcion })
-      await recargar()
+      await (ruta.startsWith('/listas') ? recargarListas() : recargar())
     } catch (e) {
       alert(e.message)
     } finally {
@@ -73,6 +94,22 @@ export default function Agenda() {
     }
   }
   const crear = f => enviar('/agenda', f, 'POST', `Agenda: ${f.titulo}`)
+  function guardarLista(cuerpo) {
+    const e = editandoLista
+    setEditandoLista(null)
+    if (e.l) return enviar(`/listas/${refLista(e.l)}`, cuerpo, 'PATCH', `Lista: ${cuerpo.titulo}`)
+    const id = uuid()
+    enviar('/listas', { ...cuerpo, client_uuid: id }, 'POST', `Nueva lista: ${cuerpo.titulo}`)
+    setListaAbierta(id)
+  }
+  // Desde un compromiso: abre su lista o crea una enlazada a él.
+  function listaDelCompromiso(c) {
+    const l = listaDe(c)
+    if (l) return setListaAbierta(refLista(l))
+    const id = uuid()
+    enviar('/listas', { titulo: c.titulo, emoji: tipoDe(c.tipo).emoji, compromiso_ref: refDe(c), client_uuid: id }, 'POST', `Nueva lista: ${c.titulo}`)
+    setListaAbierta(id)
+  }
   const cambiar = (c, cambios, texto) => enviar(`/agenda/${refDe(c)}`, cambios, 'PATCH', texto || `Agenda: cambio en "${c.titulo}"`)
   const quitar = (c, siguientes) => enviar(`/agenda/${refDe(c)}/quitar`, { siguientes: !!siguientes }, 'POST', `Agenda: quitar "${c.titulo}"`)
   function marcarHecho(c) {
@@ -150,6 +187,17 @@ export default function Agenda() {
           {c.auto && <span className="ag-auto">app</span>}
           {c.recordar_min != null && !c.hecho && !c.auto && <BellRing size={13} />}
           {c.serie_uuid && <Repeat size={13} />}
+          {(() => {
+            const l = listaDe(c)
+            if (!l) return null
+            const a = avance(l)
+            return (
+              <button className={`ag-lista ${a.completa ? 'completa' : ''}`} onClick={e => { e.stopPropagation(); setListaAbierta(refLista(l)) }}
+                aria-label={`Lista: ${a.hechas} de ${a.total}`}>
+                <ListChecks size={12} /> {a.hechas}/{a.total}
+              </button>
+            )
+          })()}
         </div>
       </div>
     )
@@ -210,19 +258,25 @@ export default function Agenda() {
       )}
 
       <div className="crono-barra">
-        <div className="segmentos dos crono-vistas">
+        <div className="segmentos crono-vistas">
           <button className={`segmento ${vista === 'semana' ? 'activo' : ''}`} onClick={() => setVista('semana')}>Semana</button>
           <button className={`segmento ${vista === 'mes' ? 'activo' : ''}`} onClick={() => setVista('mes')}>Mes</button>
+          <button className={`segmento ${enListas ? 'activo' : ''}`} onClick={() => setVista('listas')}>
+            Listas{listas.filter(l => !l.archivada && avance(l).faltan > 0).length > 0 && <b className="segmento-n">{listas.filter(l => !l.archivada && avance(l).faltan > 0).length}</b>}
+          </button>
         </div>
-        <div className="crono-nav">
+        {!enListas && <div className="crono-nav">
           <button className="icono" onClick={() => mover(-1)} aria-label="Anterior"><ChevronLeft size={20} /></button>
           <strong>{titulo}</strong>
           <button className="icono" onClick={() => mover(1)} aria-label="Siguiente"><ChevronRight size={20} /></button>
           {!(h >= desde && h <= hasta) && <button className="chip" onClick={() => setAncla(h)}>Hoy</button>}
-        </div>
+        </div>}
       </div>
       {desdeCache && en && <p className="aviso">Sin señal: los cambios se guardan en el celular y se envían al volver.</p>}
 
+      {enListas ? (
+        <VistaListas listas={listas} alAbrir={setListaAbierta} alNueva={() => setEditandoLista({})} />
+      ) : <>
       <div className="ag-resumen desplazable">
         {ORDEN_TIPOS.filter(t => resumen[t].n > 0 || filtro === t).map(t => (
           <button key={t} className={`ag-pildora ${filtro === t ? 'activo' : ''}`} style={{ '--color': TIPOS[t].color }}
@@ -286,11 +340,12 @@ export default function Agenda() {
             Toca <b>+</b> para agregar una reunión, un evento, un pago o un pendiente.</p>
         </div>
       )}
+      </>}
       <div style={{ height: 90 }} />
 
       {!fantasma && (
         <div className="fab-grupo">
-          <button className="fab" onClick={() => nuevo()} aria-label="Agregar a la agenda"><Plus size={28} /></button>
+          <button className="fab" onClick={() => (enListas ? setEditandoLista({}) : nuevo())} aria-label={enListas ? 'Nueva lista' : 'Agregar a la agenda'}><Plus size={28} /></button>
         </div>
       )}
 
@@ -318,8 +373,20 @@ export default function Agenda() {
         </Hoja>
       )}
 
+      {abierta && !editandoLista && (
+        <ListaAbierta l={abierta} enviar={enviar} alCerrar={() => setListaAbierta(null)}
+          alEditar={() => setEditandoLista({ l: abierta })} alCopiar={() => setEditandoLista({ copiaDe: abierta })}
+          alQuitar={() => { setListaAbierta(null); enviar(`/listas/${refLista(abierta)}/quitar`, {}, 'POST', `Borrar lista: ${abierta.titulo}`) }} />
+      )}
+      {editandoLista && (
+        <EditarLista l={editandoLista.l} copiaDe={editandoLista.copiaDe} listas={listas} proximos={proximos}
+          alCerrar={() => setEditandoLista(null)} alGuardar={guardarLista} />
+      )}
+
       {editando && (
         <EditarCompromiso c={editando} todos={todos} negocios={negocios || []}
+          lista={!editando.nuevo && !editando.auto ? listaDe(editando) || null : undefined}
+          alLista={() => { const c = editando; setEditando(null); listaDelCompromiso(c) }}
           alCerrar={() => setEditando(null)}
           alGuardar={cuerpo => {
             setEditando(null)
@@ -349,7 +416,7 @@ const EJEMPLOS = {
 }
 
 // ---------- hoja para crear o cambiar un compromiso ----------
-function EditarCompromiso({ c, todos, negocios, alCerrar, alGuardar, alHecho, alQuitar }) {
+function EditarCompromiso({ c, todos, negocios, lista, alLista, alCerrar, alGuardar, alHecho, alQuitar }) {
   const h = hoy()
   const [f, setF] = useState(() => ({
     tipo: c.tipo || 'reunion',
@@ -500,6 +567,12 @@ function EditarCompromiso({ c, todos, negocios, alCerrar, alGuardar, alHecho, al
       <button className="boton primario grande" onClick={guardar}>
         {c.nuevo ? <><Sparkles size={18} /> Agregar a la agenda</> : 'Guardar cambios'}
       </button>
+      {lista !== undefined && (
+        <button className="boton ag-boton-lista" onClick={alLista}>
+          <ListChecks size={17} />
+          {lista ? <>Lista de cosas · {avance(lista).hechas} de {avance(lista).total}</> : <>Hacer lista de cosas por conseguir</>}
+        </button>
+      )}
       {!c.nuevo && (
         <div className="fila">
           <button className="boton crece" onClick={alHecho}>

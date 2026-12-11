@@ -203,6 +203,20 @@ async function avisosPara(usuario) {
       agregar('info', 'agenda-hoy', `Hoy en tu agenda: ${deHoy.length} compromiso${deHoy.length === 1 ? '' : 's'}`,
         deHoy.slice(0, 3).map(x => (x.hora ? hora(x.hora) + ' ' : '') + x.titulo).join(' · '), '/agenda');
     }
+
+    // Listas de una actividad que es hoy o mañana y todavía tienen cosas sin hacer.
+    const { rows: listas } = await pool.query(
+      `SELECT l.id, l.titulo, to_char(COALESCE(c.fecha, l.fecha), 'YYYY-MM-DD') AS fecha,
+              COUNT(i.id) FILTER (WHERE NOT i.hecho)::int AS faltan
+       FROM listas l LEFT JOIN compromisos c ON c.id = l.compromiso_id AND c.activo
+       LEFT JOIN lista_items i ON i.lista_id = l.id AND i.activo
+       WHERE l.usuario_id = $1 AND l.activo AND NOT l.archivada AND COALESCE(c.fecha, l.fecha) BETWEEN $2 AND $3
+       GROUP BY l.id, c.fecha HAVING COUNT(i.id) FILTER (WHERE NOT i.hecho) > 0`, [usuario.id, hoyColombia(), masDias(hoyColombia(), 1)]);
+    for (const l of listas) {
+      const cuando = l.fecha === hoyColombia() ? 'hoy' : 'mañana';
+      agregar(cuando === 'hoy' ? 'amarillo' : 'info', `lista-${l.id}`, `${l.titulo} es ${cuando}: faltan ${l.faltan} ${l.faltan === 1 ? 'cosa' : 'cosas'}`,
+        'Toca para ver la lista', `/agenda?lista=${l.id}`);
+    }
   }
 
   const orden = { rojo: 0, amarillo: 1, info: 2 };

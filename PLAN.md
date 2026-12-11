@@ -150,6 +150,8 @@ Todo, menos la recepción de Yoni y la configuración del menú, funciona sin se
 5. **Lo que ya sabe la app** sale solo, marcado "app": eventos de los negocios, pagos a proveedores por vencer y la nómina.
 6. **Que no se le pase nada**: arriba "Lo próximo" con cuánto falta, en rojo lo atrasado (marcar hecho o pasar a hoy), tarjeta "Tu agenda hoy" en Inicio, notificación según el recordatorio y el resumen de las 8 a.m. Al marcar un pago como pagado ofrece registrar el gasto en Finanzas.
 
+7. **Listas por actividad** (Agenda → Listas): una lista por cosa que viene ("Quince de Valentina", "Matrimonio de los Gómez") con lo que hay que conseguir o hacer. Se agrega con Enter (o pegando varias líneas), se marca con un toque y lo hecho baja a "Listo". Puede tener fecha o ir enlazada a un evento de la agenda (que muestra "2/6"); se copia para el próximo evento parecido, se desmarca todo para reusarla o se archiva. Si la actividad es hoy o mañana y falta algo, sale en Avisos y en el resumen de las 8 a.m.
+
 ## Tutorial dentro de la app
 
 1. **Más → "Cómo se usa"** abre el tutorial con capturas de cada pantalla. Yoni ve el suyo y puede cambiar al de los encargados; los encargados solo ven el suyo (el servidor no les entrega el de Yoni).
