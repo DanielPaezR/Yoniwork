@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowDownLeft, ArrowUpRight, Store, Truck, Users, CalendarHeart, CalendarDays, Bell } from 'lucide-react'
+import { ArrowDownLeft, ArrowUpRight, Store, Truck, Users, CalendarHeart, CalendarDays, Bell, PenLine, Mic } from 'lucide-react'
 import Cabecera from '../componentes/Cabecera'
 import NuevoMovimiento from '../componentes/NuevoMovimiento'
 import PorRecibir from '../componentes/PorRecibir'
@@ -8,10 +8,12 @@ import AvisosProveedores from '../componentes/AvisosProveedores'
 import AvisosNomina from '../componentes/AvisosNomina'
 import ResumenNegocio from '../componentes/ResumenNegocio'
 import AgendaHoy from '../componentes/AgendaHoy'
+import AnotarRapido from '../componentes/AnotarRapido'
 import ActivarNotificaciones from '../componentes/ActivarNotificaciones'
 import SugerenciaInstalar from '../componentes/SugerenciaInstalar'
 import { FilaAviso } from './Avisos'
-import { useDatos } from '../servicios/api'
+import { useDatos, usePendientes, escribir, uuid } from '../servicios/api'
+import { aplicarListas } from '../servicios/listas'
 import { pesos, pesosCorto, hoy } from '../utils/formato'
 
 function saludo() {
@@ -27,6 +29,26 @@ export default function Inicio({ usuario }) {
   const inicio = useDatos('/inicio')
   const avisos = useDatos('/avisos')
   const [nuevo, setNuevo] = useState(null)
+  // Anotar rápido desde el inicio (lo mismo que en la agenda).
+  const [anotar, setAnotar] = useState(false)
+  const [listo, setListo] = useState(null)
+  const [locales, setLocales] = useState([])
+  const pendientes = usePendientes()
+  const listasDatos = useDatos(esAdmin ? '/listas' : null)
+  const listas = aplicarListas(listasDatos.datos, [...pendientes, ...locales]) || []
+  async function enviar(ruta, cuerpo, metodo, descripcion) {
+    const op = { ruta, metodo, cuerpo: { ...cuerpo, client_uuid: cuerpo.client_uuid || uuid() }, creado: Date.now() }
+    setLocales(l => [...l, op])
+    try {
+      await escribir(ruta, op.cuerpo, { metodo, descripcion })
+      if (ruta.startsWith('/listas')) await listasDatos.recargar()
+    } catch (e) {
+      alert(e.message)
+    } finally {
+      setLocales(l => l.filter(x => x !== op))
+      if (ruta.startsWith('/agenda')) window.dispatchEvent(new Event('agenda-cambio'))
+    }
+  }
   const recargar = () => { mes.recargar(); dia.recargar(); inicio.recargar() }
   // Las cajas por recibir ya salen en su propia tarjeta (PorRecibir).
   const atencion = (avisos.datos || []).filter(a => !a.id.startsWith('caja-recibir-'))
@@ -58,6 +80,12 @@ export default function Inicio({ usuario }) {
               ))}
             </div>
           </section>
+
+          <button className="anotar-barra" onClick={() => setAnotar(true)}>
+            <PenLine size={20} />
+            <span className="crece"><b>Anotar algo…</b> escribe o dicta</span>
+            <Mic size={18} />
+          </button>
 
           <AgendaHoy />
 
@@ -112,6 +140,8 @@ export default function Inicio({ usuario }) {
         <Link to="/reservas"><CalendarHeart /> Reservas</Link>
       </section>
 
+      {anotar && <AnotarRapido enviar={enviar} listas={listas} alCerrar={() => setAnotar(false)} alGuardado={setListo} />}
+      {listo && <div key={listo} className="aviso-listo" onAnimationEnd={() => setListo(null)}>✓ {listo}</div>}
       {nuevo && <NuevoMovimiento tipoInicial={nuevo} alCerrar={() => setNuevo(null)} alGuardar={recargar} />}
     </>
   )

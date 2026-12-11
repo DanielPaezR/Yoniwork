@@ -5,10 +5,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
-  ChevronLeft, ChevronRight, Plus, Trash2, Check, BellRing, Repeat, MapPin, AlertTriangle, Hand, CalendarCheck, Sparkles, ListChecks,
+  ChevronLeft, ChevronRight, Plus, Trash2, Check, BellRing, Repeat, MapPin, AlertTriangle, Hand, CalendarCheck, Sparkles, ListChecks, PenLine,
 } from 'lucide-react'
 import Cabecera from '../componentes/Cabecera'
 import NuevoMovimiento from '../componentes/NuevoMovimiento'
+import AnotarRapido from '../componentes/AnotarRapido'
 import { VistaListas, ListaAbierta, EditarLista } from '../componentes/Listas'
 import { aplicarListas, refLista, esDe, avance, sinVer } from '../servicios/listas'
 import { Hoja, Campo } from '../componentes/InventarioHojas'
@@ -45,7 +46,10 @@ export default function Agenda() {
     if (params.get('vista') === 'listas' || params.get('nueva') === 'lista') setVistaEstado('listas')
     if (params.get('nueva') === 'lista') setEditandoLista({})
     if (params.get('nuevo') === '1') setEditando({ nuevo: true, fecha: h, tipo: 'reunion' })
+    if (params.get('anotar') === '1') setAnotando(true)
   }, [params])
+  const [anotando, setAnotando] = useState(false)
+  const [listo, setListo] = useState(null)
   const [editandoLista, setEditandoLista] = useState(null)
   // Para enlazar una lista a algo de la agenda: lo de los próximos 3 meses.
   const { datos: futuro } = useDatos(editandoLista ? `/agenda?desde=${h}&hasta=${sumarDias(h, 90)}` : null)
@@ -358,6 +362,7 @@ export default function Agenda() {
 
       {!fantasma && (
         <div className="fab-grupo">
+          <button className="fab secundario" onClick={() => setAnotando(true)} aria-label="Anotar rápido"><PenLine size={22} /></button>
           <button className="fab" onClick={() => (enListas ? setEditandoLista({}) : nuevo())} aria-label={enListas ? 'Nueva lista' : 'Agregar a la agenda'}><Plus size={28} /></button>
         </div>
       )}
@@ -409,6 +414,12 @@ export default function Agenda() {
           alHecho={() => { setEditando(null); marcarHecho(editando) }}
           alQuitar={siguientes => { setEditando(null); quitar(editando, siguientes) }} />
       )}
+
+      {anotando && (
+        <AnotarRapido enviar={enviar} listas={listas} destinoInicial={enListas && abierta ? refLista(abierta) : undefined}
+          alCerrar={() => setAnotando(false)} alGuardado={setListo} />
+      )}
+      {listo && <div key={listo} className="aviso-listo" onAnimationEnd={() => setListo(null)}>✓ {listo}</div>}
 
       {pagar && (
         <NuevoMovimiento tipoInicial="egreso" montoInicial={pagar.monto} negocioInicial={pagar.negocio_id} descripcionInicial={pagar.titulo}

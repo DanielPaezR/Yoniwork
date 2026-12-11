@@ -1,4 +1,5 @@
 // Tarjeta del inicio: lo de hoy en la agenda y cuánto hay mañana.
+import { useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { CalendarDays, ChevronRight, ListChecks } from 'lucide-react'
 import { useDatos, usePendientes } from '../servicios/api'
@@ -11,7 +12,12 @@ export default function AgendaHoy() {
   const h = hoy()
   const [d, hs] = rangoDe('semana', h)
   // La misma ruta que la semana de la agenda: así sirve sin señal.
-  const { datos } = useDatos(`/agenda?desde=${d}&hasta=${hs === h ? sumarDias(h, 1) : hs}`)
+  const { datos, recargar } = useDatos(`/agenda?desde=${d}&hasta=${hs === h ? sumarDias(h, 1) : hs}`)
+  // Lo que se anota desde el inicio aparece aquí sin recargar la página.
+  useEffect(() => {
+    window.addEventListener('agenda-cambio', recargar)
+    return () => window.removeEventListener('agenda-cambio', recargar)
+  }, [recargar])
   const pendientes = usePendientes()
   const { datos: datosListas } = useDatos('/listas')
   if (!datos) return null
