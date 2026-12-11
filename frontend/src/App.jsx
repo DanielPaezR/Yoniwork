@@ -19,6 +19,7 @@ import Barra from './pantallas/Barra'
 import Reservas from './pantallas/Reservas'
 import CodigosQR from './pantallas/CodigosQR'
 import MenuPublico from './pantallas/MenuPublico'
+import ListaPublica from './pantallas/ListaPublica'
 import Avisos from './pantallas/Avisos'
 import Ayuda from './pantallas/Ayuda'
 import Agenda from './pantallas/Agenda'
@@ -46,7 +47,7 @@ export default function App() {
   const [usuario, setUsuario] = useState(sesion.usuario())
   const navegar = useNavigate()
   const ubicacion = useLocation()
-  const publico = ubicacion.pathname.startsWith('/m/')
+  const publico = ubicacion.pathname.startsWith('/m/') || ubicacion.pathname.startsWith('/l/')
   // Insignia de Pedidos: pedidos por QR sin confirmar y mesas llamando.
   const { datos: avisosBarra } = useSondeo(usuario?.negocio_id && !publico ? `/barra/resumen?negocio_id=${usuario.negocio_id}` : null, 15000)
   const nAvisos = (avisosBarra?.nuevos || 0) + (avisosBarra?.llamados || 0)
@@ -66,7 +67,7 @@ export default function App() {
   }, [usuario])
 
   // La carta QR de una mesa es pública: no pide iniciar sesión.
-  if (publico) return <Routes><Route path="/m/:token" element={<MenuPublico />} /></Routes>
+  if (publico) return <Routes><Route path="/m/:token" element={<MenuPublico />} /><Route path="/l/:token" element={<ListaPublica />} /></Routes>
   if (!usuario) return <Login alEntrar={setUsuario} />
   const esAdmin = usuario.rol === 'admin'
 

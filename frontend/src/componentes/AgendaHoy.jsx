@@ -1,10 +1,11 @@
 // Tarjeta del inicio: lo de hoy en la agenda y cuánto hay mañana.
 import { Link } from 'react-router-dom'
-import { CalendarDays, ChevronRight } from 'lucide-react'
+import { CalendarDays, ChevronRight, ListChecks } from 'lucide-react'
 import { useDatos, usePendientes } from '../servicios/api'
 import { hoy, sumarDias } from '../utils/formato'
 import { rangoDe } from '../servicios/personal'
 import { aplicarAgenda, tipoDe, ordenar, horario, faltaPara, refDe } from '../servicios/agenda'
+import { aplicarListas, avance, sinVer, ordenarListas, refLista, cuandoEs } from '../servicios/listas'
 
 export default function AgendaHoy() {
   const h = hoy()
@@ -12,13 +13,18 @@ export default function AgendaHoy() {
   // La misma ruta que la semana de la agenda: así sirve sin señal.
   const { datos } = useDatos(`/agenda?desde=${d}&hasta=${hs === h ? sumarDias(h, 1) : hs}`)
   const pendientes = usePendientes()
+  const { datos: datosListas } = useDatos('/listas')
   if (!datos) return null
+  // Las listas con algo pendiente, a un toque desde el inicio.
+  const listas = (aplicarListas(datosListas, pendientes) || [])
+    .filter(l => !l.archivada && (avance(l).faltan > 0 || sinVer(l) > 0)).sort(ordenarListas).slice(0, 4)
   const todos = [...(aplicarAgenda(datos.compromisos, pendientes) || []), ...(datos.automaticos || [])]
   const deHoy = todos.filter(c => c.fecha === h).sort(ordenar)
   const manana = todos.filter(c => c.fecha === sumarDias(h, 1)).length
   const atrasados = (datos.atrasados || []).length
 
   return (
+    <>
     <Link to="/agenda" className="tarjeta ag-hoy">
       <div className="fila-titulo">
         <h3><CalendarDays size={17} /> Tu agenda hoy</h3>
@@ -44,5 +50,20 @@ export default function AgendaHoy() {
         </small>
       )}
     </Link>
+    {listas.length > 0 && (
+      <div className="ag-hoy-listas desplazable">
+        <ListChecks size={16} className="tenue" />
+        {listas.map(l => {
+          const c = cuandoEs(l), n = sinVer(l)
+          return (
+            <Link key={refLista(l)} to={`/agenda?lista=${encodeURIComponent(refLista(l))}`} className={`ag-hoy-lista ${c?.pronto ? 'pronto' : ''}`}>
+              {l.emoji || '📝'} {l.titulo}
+              {n > 0 ? <b className="nuevos">🙋{n}</b> : <b>{avance(l).faltan}</b>}
+            </Link>
+          )
+        })}
+      </div>
+    )}
+    </>
   )
 }

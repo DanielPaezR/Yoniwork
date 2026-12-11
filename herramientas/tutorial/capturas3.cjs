@@ -14,7 +14,8 @@ const pines = JSON.parse(fs.readFileSync(__dirname + '/pines.json'));
   await p.click('button:has-text("Entrar")'); await p.waitForTimeout(1500);
   await p.evaluate(() => localStorage.setItem('agenda_vista', 'semana'));
 
-  async function foto(id, sels) {
+  async function foto(id, sels, pg = p) {
+    const p = pg;
     await p.waitForTimeout(700);
     const vp = p.viewportSize(), lista = [];
     for (const sel of sels) {
@@ -45,6 +46,15 @@ const pines = JSON.parse(fs.readFileSync(__dirname + '/pines.json'));
   await p.click('.segmento:has-text("Listas")'); await p.waitForSelector('.lista-tarjeta');
   await p.click('.lista-tarjeta:has-text("Quince")'); await p.waitForSelector('.lista-agregar');
   await foto('agenda-listas', ['.segmento:has-text("Listas")', '.lista-agregar', '.lista-cosa:not(.hecho) .lista-marca', '.lista-cosa.hecho', '.lista-acciones']);
+  // Compartir la lista y lo que ven los demás con el enlace.
+  await p.click('.lista-compartir'); await p.waitForSelector('.lista-enlace');
+  await foto('agenda-compartir', ['text=Enviar enlace', '.lista-enlace', '.lista-permiso >> nth=0', '.lista-permiso >> nth=1']);
+  const token = await p.evaluate(() => document.querySelector('.lista-enlace').innerText.split('/l/')[1]);
+  const otro = await (await b.newContext({ ...devices['Pixel 7'], timezoneId: 'America/Bogota' })).newPage();
+  await otro.evaluate(() => {}).catch(() => {});
+  await otro.goto(`${URL}/l/${token.trim()}`); await otro.waitForSelector('.lp-cab');
+  await otro.evaluate(() => localStorage.setItem('lista_nombre', 'Carlos')); await otro.reload(); await otro.waitForSelector('.lp-cab');
+  await foto('lista-publica', ['.lp-cab', '.lp-pedir', '.lp-permiso', '.lista-quien'], otro);
   await p.evaluate(() => localStorage.setItem('agenda_vista', 'semana'));
   fs.writeFileSync(__dirname + '/pines.json', JSON.stringify(pines, null, 1));
   await b.close();

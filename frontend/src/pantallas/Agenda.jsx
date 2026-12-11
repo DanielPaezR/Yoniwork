@@ -10,7 +10,7 @@ import {
 import Cabecera from '../componentes/Cabecera'
 import NuevoMovimiento from '../componentes/NuevoMovimiento'
 import { VistaListas, ListaAbierta, EditarLista } from '../componentes/Listas'
-import { aplicarListas, refLista, esDe, avance } from '../servicios/listas'
+import { aplicarListas, refLista, esDe, avance, sinVer } from '../servicios/listas'
 import { Hoja, Campo } from '../componentes/InventarioHojas'
 import { useDatos, usePendientes, escribir, uuid } from '../servicios/api'
 import { useArrastre } from '../servicios/arrastre'
@@ -38,6 +38,14 @@ export default function Agenda() {
   const { datos: negocios } = useDatos('/negocios')
   const { datos: datosListas, recargar: recargarListas } = useDatos('/listas')
   const [listaAbierta, setListaAbierta] = useState(listaPedida)
+  // Si llega una notificación con ?lista= estando ya en la agenda, abre esa lista.
+  useEffect(() => { if (listaPedida) { setVistaEstado('listas'); setListaAbierta(listaPedida) } }, [listaPedida])
+  // Accesos directos del ícono: ?nuevo=1, ?nueva=lista, ?vista=listas
+  useEffect(() => {
+    if (params.get('vista') === 'listas' || params.get('nueva') === 'lista') setVistaEstado('listas')
+    if (params.get('nueva') === 'lista') setEditandoLista({})
+    if (params.get('nuevo') === '1') setEditando({ nuevo: true, fecha: h, tipo: 'reunion' })
+  }, [params])
   const [editandoLista, setEditandoLista] = useState(null)
   // Para enlazar una lista a algo de la agenda: lo de los próximos 3 meses.
   const { datos: futuro } = useDatos(editandoLista ? `/agenda?desde=${h}&hasta=${sumarDias(h, 90)}` : null)
@@ -262,7 +270,12 @@ export default function Agenda() {
           <button className={`segmento ${vista === 'semana' ? 'activo' : ''}`} onClick={() => setVista('semana')}>Semana</button>
           <button className={`segmento ${vista === 'mes' ? 'activo' : ''}`} onClick={() => setVista('mes')}>Mes</button>
           <button className={`segmento ${enListas ? 'activo' : ''}`} onClick={() => setVista('listas')}>
-            Listas{listas.filter(l => !l.archivada && avance(l).faltan > 0).length > 0 && <b className="segmento-n">{listas.filter(l => !l.archivada && avance(l).faltan > 0).length}</b>}
+            Listas{(() => {
+              const nuevos = listas.reduce((n, l) => n + sinVer(l), 0)
+              if (nuevos) return <b className="segmento-n nuevos" aria-label={`${nuevos} pedidos nuevos`}>🙋{nuevos}</b>
+              const n = listas.filter(l => !l.archivada && avance(l).faltan > 0).length
+              return n > 0 && <b className="segmento-n">{n}</b>
+            })()}
           </button>
         </div>
         {!enListas && <div className="crono-nav">

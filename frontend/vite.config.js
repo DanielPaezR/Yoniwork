@@ -31,6 +31,13 @@ export default defineConfig({
           { src: '/icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: '/icon-512.png', sizes: '512x512', type: 'image/png' },
           { src: '/icon-maskable.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
+        ],
+        // Al mantener presionado el ícono (Android): directo a lo más usado.
+        shortcuts: [
+          { name: 'Agregar a la agenda', short_name: 'Agregar', url: '/agenda?nuevo=1', icons: [{ src: '/icon-192.png', sizes: '192x192' }] },
+          { name: 'Nueva lista', short_name: 'Nueva lista', url: '/agenda?nueva=lista', icons: [{ src: '/icon-192.png', sizes: '192x192' }] },
+          { name: 'Mis listas', short_name: 'Listas', url: '/agenda?vista=listas', icons: [{ src: '/icon-192.png', sizes: '192x192' }] },
+          { name: 'Caja', short_name: 'Caja', url: '/caja', icons: [{ src: '/icon-192.png', sizes: '192x192' }] }
         ]
       }
     })

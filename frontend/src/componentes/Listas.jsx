@@ -2,14 +2,15 @@
 // los Gómez"), con las cosas por conseguir o por hacer. Se agregan rápido
 // (Enter y sigue escribiendo; pegar varias líneas agrega varias) y se marcan
 // con un toque. Pueden ir enlazadas a un evento de la agenda.
-import { useMemo, useRef, useState } from 'react'
-import { Plus, Trash2, Check, RotateCcw, Copy, Archive, ArchiveRestore, Pencil, CalendarDays, ListChecks, ChevronDown } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { Plus, Trash2, Check, RotateCcw, Copy, Archive, ArchiveRestore, Pencil, CalendarDays, ListChecks, ChevronDown, Share2, Link2, Users, RefreshCw, Hand } from 'lucide-react'
 import { Hoja, Campo } from './InventarioHojas'
 import { uuid } from '../servicios/api'
 import { hoy, sumarDias } from '../utils/formato'
 import { horaCorta } from '../servicios/personal'
 import { tipoDe, diaBonito } from '../servicios/agenda'
-import { EMOJIS, refLista, refCosa, avance, cuandoEs, ordenarListas } from '../servicios/listas'
+import { EMOJIS, refLista, refCosa, avance, cuandoEs, ordenarListas, tokenNuevo, enlaceDe, sinVer } from '../servicios/listas'
 
 // ---------- todas las listas ----------
 export function VistaListas({ listas, alAbrir, alNueva }) {
@@ -49,6 +50,7 @@ function TarjetaLista({ l, alAbrir }) {
       <div className="crece">
         <div className="lista-cab">
           <strong>{l.titulo}</strong>
+          {sinVer(l) > 0 && <small className="lista-nuevos">🙋 {sinVer(l)} nuevo{sinVer(l) === 1 ? '' : 's'}</small>}
           {cuando && <small className={`lista-cuando ${cuando.pronto ? 'pronto' : ''} ${cuando.pasado ? 'pasado' : ''}`}>{cuando.texto}</small>}
         </div>
         {a.total > 0 && (
@@ -58,6 +60,7 @@ function TarjetaLista({ l, alAbrir }) {
           </div>
         )}
         {a.total === 0 && <small className="tenue">Vacía: toca para agregar cosas</small>}
+        {l.token && <small className="lista-compartida"><Users size={12} /> Compartida{l.permiso === 'marcar' ? ' · el encargado marca' : ''}</small>}
         {faltan.length > 0 && <small className="lista-faltan">Falta: {faltan.slice(0, 3).map(i => i.texto).join(' · ')}{faltan.length > 3 ? ` y ${faltan.length - 3} más` : ''}</small>}
       </div>
     </button>
@@ -68,7 +71,12 @@ function TarjetaLista({ l, alAbrir }) {
 export function ListaAbierta({ l, enviar, alCerrar, alEditar, alCopiar, alQuitar }) {
   const [texto, setTexto] = useState('')
   const [verHechas, setVerHechas] = useState(true)
+  const [compartir, setCompartir] = useState(false)
   const entrada = useRef(null)
+  // Lo que pidieron por el enlace se resalta mientras la lista esté abierta;
+  // al abrirla queda como visto (ya no sale en Avisos).
+  const [nuevos] = useState(() => new Set(l.items.filter(i => i.visto === false).map(refCosa)))
+  useEffect(() => { if (nuevos.size) enviar(`/listas/${refLista(l)}/visto`, {}, 'POST', `${l.titulo}: visto`) }, [])
   const ref = refLista(l)
   const a = avance(l)
   const cuando = cuandoEs(l)
@@ -89,10 +97,17 @@ export function ListaAbierta({ l, enviar, alCerrar, alEditar, alCopiar, alQuitar
   const quitarCosa = i => enviar(`/listas/items/${refCosa(i)}/quitar`, {}, 'POST', `${l.titulo}: quitar ${i.texto.slice(0, 40)}`)
 
   const fila = i => (
-    <div key={refCosa(i)} className={`lista-cosa ${i.hecho ? 'hecho' : ''} ${i.pendiente ? 'por-enviar' : ''}`}>
+    <div key={refCosa(i)} className={`lista-cosa ${i.hecho ? 'hecho' : ''} ${i.pendiente ? 'por-enviar' : ''} ${nuevos.has(refCosa(i)) ? 'nueva' : ''}`}>
       <button className="lista-marca" onClick={() => marcar(i)} aria-label={i.hecho ? 'Desmarcar' : 'Marcar como listo'}>
         <span className="ag-check">{i.hecho && <Check size={15} strokeWidth={3} />}</span>
-        <span className="crece">{i.texto}</span>
+        <span className="crece">
+          <span>{i.texto}</span>
+          {(i.pedido_por || i.hecho_por) && (
+            <small className="lista-quien">
+              {i.pedido_por && <>🙋 Lo pidió {i.pedido_por}</>}{i.pedido_por && i.hecho && i.hecho_por && ' · '}{i.hecho && i.hecho_por && <>✓ {i.hecho_por}</>}
+            </small>
+          )}
+        </span>
       </button>
       <button className="icono tenue" onClick={() => quitarCosa(i)} aria-label={`Quitar ${i.texto}`}><Trash2 size={16} /></button>
     </div>
@@ -104,6 +119,11 @@ export function ListaAbierta({ l, enviar, alCerrar, alEditar, alCopiar, alQuitar
         {cuando && <span><CalendarDays size={14} /> {cuando.texto}{l.compromiso_titulo && l.compromiso_titulo !== l.titulo ? ` · ${l.compromiso_titulo}` : ''}{l.compromiso_hora ? ` · ${horaCorta(l.compromiso_hora)}` : ''}</span>}
         {a.total > 0 && <span className="crece lista-avance"><span className="barra-avance"><span style={{ width: `${(100 * a.hechas) / a.total}%` }} /></span><small>{a.hechas}/{a.total}</small></span>}
       </div>
+      <button className={`lista-compartir ${l.token ? 'activa' : ''}`} onClick={() => setCompartir(true)}>
+        {l.token
+          ? <><Users size={18} /><span className="crece">Compartida{l.permiso === 'marcar' ? ' · el encargado puede marcar' : ' · pueden pedirte cosas'}</span><Share2 size={17} /></>
+          : <><Share2 size={18} /><span className="crece">Compartir con los del evento</span><small>Te piden cosas sin llamarte</small></>}
+      </button>
       {a.completa && <p className="lista-celebra">🎉 ¡Todo listo para {l.titulo}!</p>}
 
       <form className="lista-agregar" onSubmit={e => { e.preventDefault(); agregar([texto]) }}>
@@ -142,6 +162,61 @@ export function ListaAbierta({ l, enviar, alCerrar, alEditar, alCopiar, alQuitar
         </button>
         <button className="boton chico peligro" onClick={() => confirm(`¿Borrar la lista "${l.titulo}" con todo lo que tiene?`) && alQuitar()}>
           <Trash2 size={15} /> Borrar
+        </button>
+      </div>
+      {compartir && createPortal(<CompartirLista l={l} enviar={enviar} alCerrar={() => setCompartir(false)} />, document.body)}
+    </Hoja>
+  )
+}
+
+// ---------- compartir por enlace ----------
+// Quien abre el enlace no necesita usuario: ve lo que falta y pide cosas (a
+// Yoni le llega notificación). Con "marcar", el encargado de la actividad
+// también marca lo que va consiguiendo.
+function CompartirLista({ l, enviar, alCerrar }) {
+  const [copiado, setCopiado] = useState(false)
+  const ref = refLista(l)
+  // Al abrir por primera vez ya queda el enlace listo (sirve aunque no haya señal).
+  useEffect(() => { if (!l.token) enviar(`/listas/${ref}/compartir`, { token: tokenNuevo(), permiso: 'pedir' }, 'POST', `${l.titulo}: compartir`) }, [])
+  if (!l.token) return null
+  const url = enlaceDe(l)
+  const mensaje = `${l.emoji || '📝'} *${l.titulo}*\nAquí ves lo que falta y me puedes pedir algo más${l.permiso === 'marcar' ? ' (y marcar lo que ya conseguiste)' : ''}:\n${url}`
+
+  async function enviarEnlace() {
+    try {
+      if (navigator.share) { await navigator.share({ title: l.titulo, text: mensaje.replace(url, '').trim(), url }); return }
+    } catch (e) { if (e.name === 'AbortError') return }
+    window.open(`https://wa.me/?text=${encodeURIComponent(mensaje)}`, '_blank')
+  }
+  async function copiar() {
+    try { await navigator.clipboard.writeText(url); setCopiado(true); setTimeout(() => setCopiado(false), 2000) } catch { prompt('Copia el enlace:', url) }
+  }
+  const permiso = p => enviar(`/listas/${ref}/compartir`, { permiso: p }, 'POST', `${l.titulo}: ${p === 'marcar' ? 'el encargado puede marcar' : 'solo pedir'}`)
+
+  return (
+    <Hoja titulo="Compartir lista" alCerrar={alCerrar}>
+      <p className="tenue lista-explica">Mándale el enlace a los que están contigo en <b>{l.titulo}</b>. Lo abren sin usuario ni clave, ven lo que falta y, si necesitan algo más, te lo piden ahí: te llega una notificación y queda en la lista.</p>
+      <button className="boton primario grande" onClick={enviarEnlace}><Share2 size={18} /> Enviar enlace (WhatsApp…)</button>
+      <button className="boton grande lista-enlace" onClick={copiar}>
+        <Link2 size={17} /> <span className="crece">{copiado ? '¡Copiado!' : url.replace(/^https?:\/\//, '')}</span>
+      </button>
+
+      <h3 className="lista-sub">¿Qué pueden hacer?</h3>
+      <div className="lista-permisos">
+        <button className={`lista-permiso ${l.permiso !== 'marcar' ? 'activo' : ''}`} onClick={() => permiso('pedir')}>
+          <span>🙋</span><div><strong>Ver y pedir</strong><small>Para todos los del evento</small></div>
+        </button>
+        <button className={`lista-permiso ${l.permiso === 'marcar' ? 'activo' : ''}`} onClick={() => permiso('marcar')}>
+          <span><Hand size={20} /></span><div><strong>También marcar lo que consiguen</strong><small>Para el encargado de la actividad</small></div>
+        </button>
+      </div>
+
+      <div className="lista-acciones">
+        <button className="boton chico" onClick={() => confirm('El enlace de ahora deja de servir y se crea uno nuevo. ¿Sigo?') && enviar(`/listas/${ref}/compartir`, { nuevo: true, token: tokenNuevo() }, 'POST', `${l.titulo}: enlace nuevo`)}>
+          <RefreshCw size={15} /> Cambiar enlace
+        </button>
+        <button className="boton chico peligro" onClick={() => { if (confirm('¿Dejar de compartir? El enlace deja de servir.')) { enviar(`/listas/${ref}/dejar-de-compartir`, {}, 'POST', `${l.titulo}: dejar de compartir`); alCerrar() } }}>
+          Dejar de compartir
         </button>
       </div>
     </Hoja>

@@ -204,6 +204,17 @@ async function avisosPara(usuario) {
         deHoy.slice(0, 3).map(x => (x.hora ? hora(x.hora) + ' ' : '') + x.titulo).join(' · '), '/agenda');
     }
 
+    // Lo que pidieron por el enlace de una lista y Yoni todavía no ha visto.
+    const { rows: pedidos } = await pool.query(
+      `SELECT l.id, l.titulo, COUNT(*)::int AS n, string_agg(DISTINCT i.pedido_por, ', ') AS quienes,
+              string_agg(i.texto, ', ' ORDER BY i.id) AS que
+       FROM lista_items i JOIN listas l ON l.id = i.lista_id
+       WHERE l.usuario_id = $1 AND l.activo AND i.activo AND NOT i.visto GROUP BY l.id`, [usuario.id]);
+    for (const p of pedidos) {
+      agregar('amarillo', `lista-pedidos-${p.id}`, `${p.quienes} ${p.n === 1 ? 'pidió algo' : `pidieron ${p.n} cosas`} para ${p.titulo}`,
+        p.que.slice(0, 120), `/agenda?lista=${p.id}`);
+    }
+
     // Listas de una actividad que es hoy o mañana y todavía tienen cosas sin hacer.
     const { rows: listas } = await pool.query(
       `SELECT l.id, l.titulo, to_char(COALESCE(c.fecha, l.fecha), 'YYYY-MM-DD') AS fecha,
@@ -214,7 +225,7 @@ async function avisosPara(usuario) {
        GROUP BY l.id, c.fecha HAVING COUNT(i.id) FILTER (WHERE NOT i.hecho) > 0`, [usuario.id, hoyColombia(), masDias(hoyColombia(), 1)]);
     for (const l of listas) {
       const cuando = l.fecha === hoyColombia() ? 'hoy' : 'mañana';
-      agregar(cuando === 'hoy' ? 'amarillo' : 'info', `lista-${l.id}`, `${l.titulo} es ${cuando}: faltan ${l.faltan} ${l.faltan === 1 ? 'cosa' : 'cosas'}`,
+      agregar(cuando === 'hoy' ? 'amarillo' : 'info', `lista-${l.id}`, `${l.titulo} es ${cuando}: ${l.faltan === 1 ? 'falta 1 cosa' : `faltan ${l.faltan} cosas`}`,
         'Toca para ver la lista', `/agenda?lista=${l.id}`);
     }
   }

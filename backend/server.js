@@ -17,6 +17,7 @@ app.use(express.json({ limit: '1mb' }));
 app.get('/api/salud', (_req, res) => res.json({ ok: true }));
 // Menú QR: público, va antes de las rutas que piden sesión.
 app.use('/api/publico', require('./src/rutas/publico'));
+app.use('/api/publico', require('./src/rutas/listaPublica'));
 app.use('/api/auth', require('./src/rutas/auth'));
 app.use('/api', require('./src/rutas/catalogos'));
 app.use('/api/finanzas', require('./src/rutas/finanzas'));

@@ -152,6 +152,9 @@ Todo, menos la recepción de Yoni y la configuración del menú, funciona sin se
 
 7. **Listas por actividad** (Agenda → Listas): una lista por cosa que viene ("Quince de Valentina", "Matrimonio de los Gómez") con lo que hay que conseguir o hacer. Se agrega con Enter (o pegando varias líneas), se marca con un toque y lo hecho baja a "Listo". Puede tener fecha o ir enlazada a un evento de la agenda (que muestra "2/6"); se copia para el próximo evento parecido, se desmarca todo para reusarla o se archiva. Si la actividad es hoy o mañana y falta algo, sale en Avisos y en el resumen de las 8 a.m.
 
+8. **Compartir una lista** ("Compartir con los del evento"): un enlace para el grupo de WhatsApp. Lo abren sin usuario ni clave (`/l/<enlace>`), ven lo que falta y piden cosas con su nombre: a Yoni le llega notificación, queda en la lista con "Lo pidió Ana" y sale en Avisos hasta que la abre. Si él da el permiso, el encargado de la actividad también marca lo que consigue (y a Yoni le avisa cuando queda todo). "Cambiar enlace" invalida el anterior; "Dejar de compartir" lo apaga.
+9. **A la mano**: en Inicio, debajo de "Tu agenda hoy", las listas con cosas pendientes a un toque. En Android, al mantener presionado el ícono: Agregar a la agenda, Nueva lista, Mis listas y Caja.
+
 ## Tutorial dentro de la app
 
 1. **Más → "Cómo se usa"** abre el tutorial con capturas de cada pantalla. Yoni ve el suyo y puede cambiar al de los encargados; los encargados solo ven el suyo (el servidor no les entrega el de Yoni).

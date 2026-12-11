@@ -3,6 +3,7 @@
 // enlazada a un compromiso de la agenda. Todo admite client_uuid para que se
 // pueda crear y marcar sin señal.
 const express = require('express');
+const crypto = require('crypto');
 const { pool } = require('../db');
 const { autenticar, requiereRol } = require('../middleware/auth');
 
@@ -48,13 +49,13 @@ async function limpiar(b, nuevo, usuarioId) {
 
 async function todas(usuarioId) {
   const { rows: listas } = await pool.query(
-    `SELECT l.id, l.client_uuid, l.titulo, l.emoji, to_char(l.fecha, 'YYYY-MM-DD') AS fecha, l.archivada,
+    `SELECT l.id, l.client_uuid, l.titulo, l.emoji, to_char(l.fecha, 'YYYY-MM-DD') AS fecha, l.archivada, l.token, l.permiso,
             l.compromiso_id, c.client_uuid AS compromiso_uuid, c.titulo AS compromiso_titulo,
             to_char(c.fecha, 'YYYY-MM-DD') AS compromiso_fecha, to_char(c.hora_inicio, 'HH24:MI') AS compromiso_hora
      FROM listas l LEFT JOIN compromisos c ON c.id = l.compromiso_id AND c.activo
      WHERE l.usuario_id = $1 AND l.activo ORDER BY l.archivada, COALESCE(c.fecha, l.fecha) NULLS LAST, l.id DESC`, [usuarioId]);
   const { rows: items } = await pool.query(
-    `SELECT i.id, i.client_uuid, i.lista_id, i.texto, i.hecho, i.orden FROM lista_items i
+    `SELECT i.id, i.client_uuid, i.lista_id, i.texto, i.hecho, i.orden, i.pedido_por, i.hecho_por, i.visto FROM lista_items i
      JOIN listas l ON l.id = i.lista_id WHERE l.usuario_id = $1 AND l.activo AND i.activo ORDER BY i.orden, i.id`, [usuarioId]);
   return listas.map(l => ({ ...l, items: items.filter(i => i.lista_id === l.id) }));
 }
@@ -110,6 +111,42 @@ r.post('/listas/:ref/reiniciar', async (req, res) => {
   res.json({ id });
 });
 
+// ---------- compartir ----------
+// La app genera el token (así se puede compartir aunque no haya señal);
+// si no llega uno válido, se genera aquí. { nuevo: true } cambia el enlace
+// (el anterior deja de servir). permiso: 'pedir' o 'marcar'.
+const TOKEN_RE = /^[0-9a-z]{16,40}$/i;
+r.post('/listas/:ref/compartir', async (req, res) => {
+  const b = req.body || {};
+  const id = await listaDe(req.usuario.id, req.params.ref);
+  if (!id) return res.status(404).json({ error: 'Esa lista ya no existe' });
+  const { rows: [l] } = await pool.query('SELECT token, permiso FROM listas WHERE id = $1', [id]);
+  const permiso = ['pedir', 'marcar'].includes(b.permiso) ? b.permiso : l.permiso;
+  let token = l.token;
+  if (!token || b.nuevo) token = TOKEN_RE.test(b.token || '') ? b.token : crypto.randomBytes(12).toString('hex');
+  try {
+    await pool.query('UPDATE listas SET token = $2, permiso = $3, actualizado_en = now() WHERE id = $1', [id, token, permiso]);
+  } catch (e) {
+    if (e.code !== '23505') throw e;
+    token = crypto.randomBytes(12).toString('hex');
+    await pool.query('UPDATE listas SET token = $2, permiso = $3 WHERE id = $1', [id, token, permiso]);
+  }
+  res.json({ token, permiso });
+});
+
+r.post('/listas/:ref/dejar-de-compartir', async (req, res) => {
+  const id = await listaDe(req.usuario.id, req.params.ref);
+  if (id) await pool.query('UPDATE listas SET token = NULL WHERE id = $1', [id]);
+  res.json({ id });
+});
+
+// Ya vio lo que le pidieron.
+r.post('/listas/:ref/visto', async (req, res) => {
+  const id = await listaDe(req.usuario.id, req.params.ref);
+  if (id) await pool.query('UPDATE lista_items SET visto = true WHERE lista_id = $1 AND NOT visto', [id]);
+  res.json({ id });
+});
+
 // ---------- cosas de una lista ----------
 r.post('/listas/:ref/items', async (req, res) => {
   const b = req.body || {};
@@ -147,7 +184,7 @@ r.patch('/listas/items/:ref', async (req, res) => {
     await pool.query('UPDATE lista_items SET texto = $2 WHERE id = $1', [id, t]);
   }
   if (b.hecho !== undefined) {
-    await pool.query(`UPDATE lista_items SET hecho = $2, hecho_en = ${b.hecho ? 'now()' : 'NULL'} WHERE id = $1`, [id, Boolean(b.hecho)]);
+    await pool.query(`UPDATE lista_items SET hecho = $2, hecho_en = ${b.hecho ? 'now()' : 'NULL'}, hecho_por = NULL, visto = true WHERE id = $1`, [id, Boolean(b.hecho)]);
   }
   res.json({ id });
 });

@@ -37,11 +37,14 @@ export function aplicarListas(listas, ops) {
       }
       continue
     }
-    m = p.ruta.match(/^\/listas\/([^/]+)(\/quitar|\/reiniciar|\/items)?$/)
+    m = p.ruta.match(/^\/listas\/([^/]+)(\/quitar|\/reiniciar|\/items|\/compartir|\/dejar-de-compartir|\/visto)?$/)
     if (!m) continue
     const l = out.find(x => es(x, m[1]))
     if (!l) continue
     if (m[2] === '/quitar') out = out.filter(x => x !== l)
+    else if (m[2] === '/compartir') { if (!l.token || b.nuevo) l.token = b.token; if (b.permiso) l.permiso = b.permiso }
+    else if (m[2] === '/dejar-de-compartir') l.token = null
+    else if (m[2] === '/visto') l.items.forEach(i => { i.visto = true })
     else if (m[2] === '/reiniciar') l.items.forEach(i => { i.hecho = false })
     else if (m[2] === '/items') {
       if (!l.items.some(i => i.client_uuid === b.client_uuid)) {
@@ -84,3 +87,11 @@ export function ordenarListas(a, b) {
   const grupo = f => (!f ? 1 : f >= h ? 0 : 2)
   return grupo(fa) - grupo(fb) || (grupo(fa) === 2 ? (fb || '').localeCompare(fa || '') : (fa || '').localeCompare(fb || '')) || (b.id || 0) - (a.id || 0)
 }
+
+// Enlace para compartir: el token lo genera el celular (sirve aunque no haya señal).
+export function tokenNuevo() {
+  const b = new Uint8Array(12); crypto.getRandomValues(b)
+  return [...b].map(x => x.toString(16).padStart(2, '0')).join('')
+}
+export const enlaceDe = l => `${location.origin}/l/${l.token}`
+export const sinVer = l => l.items.filter(i => i.visto === false).length
