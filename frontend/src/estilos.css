@@ -1086,3 +1086,155 @@ textarea.campo { resize: vertical; }
   animation: aviso-listo 2.4s ease forwards; white-space: nowrap; max-width: calc(100vw - 32px); overflow: hidden; text-overflow: ellipsis;
 }
 @keyframes aviso-listo { 0% { opacity: 0; transform: translate(-50%, -10px) } 10%, 80% { opacity: 1; transform: translate(-50%, 0) } 100% { opacity: 0 } }
+
+/* ---------- restaurante: platos con opciones ---------- */
+.chip.mini { padding: 4px 10px; font-size: 12px; }
+.opcion-fila { align-items: center; margin: 6px 0; }
+.campo.precio-corto { width: 112px; flex: none; }
+.ingrediente-fila { padding: 8px 0; border-bottom: 1px solid var(--borde); }
+.ingrediente-fila:last-child { border-bottom: 0; }
+.ingrediente-en { margin: 4px 0 0; align-items: center; font-size: 12px; color: var(--tenue); }
+.menu-accesos { margin-bottom: 10px; }
+.menu-accesos .boton { flex: 1; }
+.enlace-caja { padding: 12px; border-radius: 12px; background: var(--superficie-2); border: 1px dashed var(--borde); font-family: ui-monospace, monospace; font-size: 13px; word-break: break-all; margin: 10px 0; }
+
+.elegir-plato h3 { margin-top: 16px; }
+.ep-presentaciones { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin: 8px 0 4px; }
+.ep-pres { padding: 12px; border-radius: 14px; border: 2px solid var(--borde); background: var(--superficie); display: flex; flex-direction: column; gap: 2px; text-align: left; }
+.ep-pres small { color: var(--tenue); }
+.ep-pres.activo { border-color: var(--primario-oscuro); background: color-mix(in srgb, var(--primario) 25%, white); }
+.ep-ingredientes { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.ep-ing { padding: 10px 14px; border-radius: 12px; border: 1px solid var(--borde); background: var(--superficie-2); display: inline-flex; align-items: center; gap: 4px; font-size: 15px; }
+.ep-ing.sin { background: color-mix(in srgb, var(--negativo) 12%, white); border-color: var(--negativo); color: var(--negativo); font-weight: 600; }
+.ep-ing.extra small { color: var(--tenue); }
+.ep-ing.extra.activo { background: var(--amarillo); border-color: var(--amarillo-texto); color: var(--amarillo-texto); font-weight: 600; }
+.ep-pie { display: flex; gap: 10px; align-items: center; margin-top: 14px; position: sticky; bottom: 0; background: var(--superficie); padding: 8px 0; }
+.ep-pie .boton.grande { margin-top: 0; }
+.contador.grande button { width: 42px; height: 42px; }
+.contador.grande span { font-size: 18px; min-width: 26px; }
+.carta-presentaciones { display: block; font-size: 12px; color: var(--tenue); }
+.carta-agregar { position: relative; }
+
+/* ---------- panel del mesero ---------- */
+.pedido-mesa { padding-top: 10px; }
+.grupo-puesto + .grupo-puesto { margin-top: 8px; }
+.grupo-titulo { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; color: var(--tenue); text-transform: uppercase; letter-spacing: .04em; padding: 4px 0; }
+.puesto-num { width: 22px; height: 22px; border-radius: 7px; background: var(--primario); color: var(--primario-texto); display: grid; place-items: center; font-size: 12px; }
+.item-cuenta strong b { font-weight: 700; }
+.item-cuenta .opciones-item, .opciones-item { display: block; font-size: 12px; color: var(--primario-oscuro); font-weight: 500; }
+.item-cuenta.por-enviar { background: var(--amarillo-suave); margin: 0 -10px; padding: 8px 10px; border-radius: 10px; border-bottom: 0; margin-bottom: 4px; }
+.texto-boton { border: 0; background: none; text-align: left; padding: 0; }
+.estado-pill { display: inline-flex; align-items: center; gap: 4px; margin-top: 3px; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 99px; border: 0; background: var(--superficie-2); color: var(--tenue); }
+.estado-pill.por-enviar { background: var(--amarillo); color: var(--amarillo-texto); }
+.estado-pill.preparando { background: color-mix(in srgb, var(--primario) 30%, white); color: var(--primario-texto); }
+.estado-pill.preparando.tarde { background: color-mix(in srgb, var(--negativo) 14%, white); color: var(--negativo); }
+.estado-pill.listo { background: var(--positivo); color: #fff; padding: 4px 10px; animation: latido 1.4s ease-in-out infinite; }
+.estado-pill.enviando { background: var(--amarillo-suave); color: var(--aviso); }
+.estado-pill.entregado { background: none; padding-left: 0; }
+.en-cocina-resumen { display: flex; align-items: center; gap: 4px; margin-top: 6px; font-size: 12px; }
+.aviso-listo { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 12px; margin-bottom: 12px; border-radius: var(--radio); border: 2px solid var(--positivo); background: color-mix(in srgb, var(--positivo) 10%, white); font-size: 14px; }
+.aviso-listo .campana { font-size: 24px; animation: latido 1.4s ease-in-out infinite; }
+@keyframes latido { 50% { transform: scale(1.08); } }
+.puestos { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 4px 0 10px; font-size: 14px; }
+.puestos .chip { min-width: 40px; justify-content: center; display: inline-flex; align-items: center; }
+.plato.dest-barra { background: color-mix(in srgb, var(--primario) 10%, white); }
+.platos.con-envio { margin-bottom: 110px; }
+.barra-cobro.envio .enviar-cocina { justify-content: center; font-size: 16px; padding: 14px; }
+.boton.secundario { padding: 12px; }
+.toast-comanda {
+  position: fixed; left: 12px; right: 12px; top: calc(10px + env(safe-area-inset-top)); z-index: 60; max-width: 616px; margin: 0 auto;
+  display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 14px; background: var(--positivo); color: #fff; font-weight: 600; box-shadow: 0 10px 24px rgba(0,0,0,.15);
+}
+.toast-comanda .boton { background: #fff; color: var(--positivo); border-color: #fff; }
+.comanda-grande { position: fixed; inset: 0; z-index: 70; background: #fff; overflow-y: auto; padding: calc(16px + env(safe-area-inset-top)) 18px 24px; }
+.comanda-grande > div { max-width: 720px; margin: 0 auto; }
+.comanda-grande h2 { font-size: 30px; }
+.cg-linea { display: flex; gap: 14px; padding: 12px 0; border-bottom: 2px solid var(--borde); font-size: 26px; font-weight: 700; line-height: 1.2; }
+.cg-linea b { min-width: 48px; }
+.cg-linea small { font-size: 16px; color: var(--tenue); }
+.cg-linea em { display: block; font-style: normal; font-size: 19px; color: var(--negativo); margin-top: 4px; }
+
+/* ---------- plano de mesas ---------- */
+.plano-tarjeta .fila-titulo { gap: 8px; }
+.chips.sin-margen { margin: 0; }
+.segmentos.mini { grid-template-columns: 1fr 1fr; padding: 3px; flex: none; }
+.segmentos.mini .segmento { padding: 6px 10px; }
+.plano {
+  position: relative; width: 100%; aspect-ratio: 3 / 4; margin-top: 6px; border-radius: 14px; overflow: hidden; touch-action: manipulation;
+  background: var(--superficie-2); border: 1px solid var(--borde);
+}
+.plano.editando {
+  border: 2px dashed var(--primario-oscuro);
+  background-image: linear-gradient(var(--borde) 1px, transparent 1px), linear-gradient(90deg, var(--borde) 1px, transparent 1px);
+  background-size: 10% 7.5%;
+}
+.mesa-plano {
+  position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 2px;
+  border-radius: 10px; border: 1.5px solid #c6d9ea; background: var(--superficie); box-shadow: 0 1px 3px rgba(23,50,74,.08); overflow: visible;
+}
+.mesa-plano.redonda { border-radius: 50%; }
+.mesa-plano strong { font-size: clamp(13px, 4vw, 20px); line-height: 1; }
+.mesa-plano small { font-size: 11px; display: flex; flex-direction: column; align-items: center; line-height: 1.15; font-weight: 600; }
+.mesa-plano small em { font-style: normal; font-weight: 500; color: var(--tenue); font-size: 10px; }
+.mesa-plano.ocupada { background: color-mix(in srgb, var(--primario) 40%, white); border-color: var(--primario-oscuro); }
+.mesa-plano.listo { background: color-mix(in srgb, var(--positivo) 22%, white); border-color: var(--positivo); animation: latido-mesa 1.6s ease-in-out infinite; }
+@keyframes latido-mesa { 50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--positivo) 30%, transparent); } }
+.mesa-plano.qr { border-color: var(--amarillo-texto); }
+.mesa-plano.elegida { outline: 3px solid var(--primario-oscuro); outline-offset: 2px; z-index: 2; }
+.plano.editando .mesa-plano { cursor: grab; border-style: dashed; touch-action: none; }
+.mp-marca { position: absolute; top: -7px; right: -7px; font-size: 10px; padding: 1px 5px; border-radius: 99px; background: var(--superficie); border: 1px solid var(--borde); font-weight: 700; line-height: 1.4; }
+.mp-marca.qr { background: var(--amarillo); color: var(--amarillo-texto); border-color: var(--amarillo); top: auto; bottom: -7px; }
+.mp-marca.listo { background: var(--positivo); border-color: var(--positivo); }
+.plano-pista { position: absolute; left: 0; right: 0; bottom: 6px; text-align: center; font-size: 12px; color: var(--tenue); pointer-events: none; }
+.plano-pie { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
+.leyenda { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; font-size: 11px; color: var(--tenue); }
+.leyenda i { width: 10px; height: 10px; border-radius: 3px; border: 1px solid #c6d9ea; background: var(--superficie); margin-left: 4px; }
+.leyenda i.ocupada { background: color-mix(in srgb, var(--primario) 40%, white); border-color: var(--primario-oscuro); }
+.leyenda i.listo { background: color-mix(in srgb, var(--positivo) 22%, white); border-color: var(--positivo); }
+.plano-herramientas { margin: 10px 0 6px; }
+.plano-herramientas .chips { margin: 6px 0; }
+.mesa.listo { border: 2px solid var(--positivo); background: color-mix(in srgb, var(--positivo) 18%, white); }
+.insignia.listo { background: var(--positivo); left: auto; right: -6px; top: -6px; }
+
+/* ---------- pantalla de cocina ---------- */
+.cocina { --letra: 1; min-height: 100dvh; background: #10202f; color: #f4f8fb; font-size: calc(18px * var(--letra)); padding-bottom: 70px; }
+.cocina-error { display: grid; place-items: center; text-align: center; padding: 40px; font-size: 20px; }
+.cocina-cabecera { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 12px; padding: 10px 14px; background: #0a1621; border-bottom: 1px solid #22384b; }
+.cocina-cabecera strong { font-size: 18px; color: var(--primario); }
+.cocina-cabecera button { background: #1c3245; border: 0; color: #fff; width: 42px; height: 42px; border-radius: 10px; display: grid; place-items: center; }
+.cocina-cuenta { font-size: 15px; color: #b6c8d8; }
+.cocina-sin-senal { background: var(--amarillo); color: #4a3700; padding: 2px 10px; border-radius: 99px; font-size: 13px; font-weight: 700; }
+.cocina-vacia { text-align: center; padding: 80px 20px; font-size: 26px; color: #8aa3b8; }
+.cocina-comandas { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(300px * var(--letra)), 1fr)); gap: 12px; padding: 12px; align-items: start; }
+.comanda { background: #fff; color: #10202f; border-radius: 16px; overflow: hidden; border-top: 10px solid var(--primario); display: flex; flex-direction: column; }
+.comanda.demora { border-top-color: #f2c94c; }
+.comanda.tarde { border-top-color: var(--negativo); }
+.comanda-cabeza { display: flex; align-items: baseline; gap: 10px; padding: 10px 14px 4px; }
+.comanda-cabeza strong { font-size: 1.5em; flex: 1; }
+.comanda-cabeza span { color: #556b7f; font-weight: 600; }
+.comanda-min { font-size: 1.1em; color: #10202f !important; background: #eef5fc; padding: 2px 10px; border-radius: 99px; }
+.comanda.demora .comanda-min { background: var(--amarillo); }
+.comanda.tarde .comanda-min { background: var(--negativo); color: #fff !important; }
+.comanda-zona { padding: 0 14px; color: #556b7f; font-size: .8em; }
+.comanda ul { list-style: none; margin: 6px 0 0; padding: 0; }
+.comanda li + li { border-top: 1px solid #e3ecf4; }
+.comanda-item { display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 12px 14px; border: 0; background: none; text-align: left; font-size: 1em; }
+.comanda-item:active { background: #eef5fc; }
+.ci-cant { min-width: 1.7em; height: 1.7em; border-radius: 10px; background: #10202f; color: #fff; display: grid; place-items: center; font-size: 1.15em; }
+.ci-texto { flex: 1; display: flex; flex-direction: column; gap: 3px; }
+.ci-nombre { font-size: 1.25em; font-weight: 800; line-height: 1.15; }
+.ci-nombre small { font-size: .65em; color: #556b7f; font-weight: 600; }
+.ci-pres { font-weight: 800; color: var(--primario-oscuro); font-size: 1em; }
+.ci-sin { font-weight: 800; color: #fff; background: var(--negativo); align-self: flex-start; padding: 1px 8px; border-radius: 6px; font-size: .9em; }
+.ci-extra { font-weight: 800; color: #4a3700; background: var(--amarillo); align-self: flex-start; padding: 1px 8px; border-radius: 6px; font-size: .9em; }
+.ci-nota { font-style: italic; font-weight: 600; background: #fff7dc; border-left: 4px solid #f2c94c; padding: 2px 8px; font-size: .95em; }
+.comanda-item.listo { opacity: .45; }
+.comanda-item.listo .ci-nombre { text-decoration: line-through; }
+.ci-check { color: var(--positivo); flex: none; }
+.comanda-listo { margin: 8px 12px 12px; padding: 14px; border-radius: 12px; border: 0; background: var(--positivo); color: #fff; font-size: 1.05em; font-weight: 800; display: flex; align-items: center; justify-content: center; gap: 8px; }
+.cocina-listas { position: fixed; left: 0; right: 0; bottom: 0; display: flex; gap: 8px; align-items: center; overflow-x: auto; padding: 10px 14px; background: #0a1621; border-top: 1px solid #22384b; font-size: 14px; color: #8aa3b8; }
+.cocina-listas button { flex: none; display: inline-flex; align-items: center; gap: 6px; background: #1c3245; color: #d7e4ef; border: 0; border-radius: 99px; padding: 8px 14px; font-size: 14px; }
+.cocina-empezar { position: fixed; inset: 0; z-index: 20; border: 0; background: #10202f; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 30px; text-align: center; }
+.cocina-empezar strong { font-size: 28px; }
+.cocina-empezar span { font-size: 22px; background: var(--primario); color: var(--primario-texto); padding: 16px 32px; border-radius: 16px; font-weight: 800; }
+.cocina-empezar small { color: #8aa3b8; font-size: 15px; }

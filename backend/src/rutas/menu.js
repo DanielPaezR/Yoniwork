@@ -1,7 +1,9 @@
 // Menú (categorías y platos) y mesas (zonas y mesas) de cada negocio.
 // Yoni administra todo; el encargado puede marcar un plato como agotado.
 const express = require('express');
-const { pool } = require('../db');
+const crypto = require('crypto');
+const { pool, transaccion } = require('../db');
+const { conOpciones } = require('../helpers/platos');
 const { autenticar, requiereRol, puedeVerNegocio } = require('../middleware/auth');
 
 const r = express.Router();
@@ -36,7 +38,7 @@ r.get('/menu', async (req, res) => {
       `SELECT id, categoria_id, nombre, descripcion, precio::float AS precio, foto_url, disponible, visible_publico, orden
        FROM menu_items WHERE negocio_id = $1 AND activo ORDER BY orden, nombre`, [negocioId]),
   ]);
-  res.json({ categorias: cats.rows, items: items.rows });
+  res.json({ categorias: cats.rows, items: await conOpciones(pool, items.rows) });
 });
 
 r.post('/menu/categorias', requiereRol('admin'), async (req, res) => {
@@ -112,12 +114,76 @@ r.delete('/menu/items/:id/foto', requiereRol('admin'), async (req, res) => {
   rows[0] ? res.json(rows[0]) : res.status(404).json({ error: 'No existe' });
 });
 
+// ---------- presentaciones e ingredientes ----------
+// Reemplaza todas las opciones del plato de una vez:
+// { presentaciones: [{ id?, nombre, precio }], ingredientes: [{ id?, nombre, tipo, precio, presentaciones: [indices o ids] }] }
+// En ingredientes.presentaciones se usan las POSICIONES (0, 1…) de la lista
+// de presentaciones enviada, porque las nuevas aún no tienen id.
+r.put('/menu/items/:id/opciones', requiereRol('admin'), async (req, res) => {
+  const itemId = Number(req.params.id);
+  const pres = Array.isArray(req.body.presentaciones) ? req.body.presentaciones.slice(0, 12) : [];
+  const ings = Array.isArray(req.body.ingredientes) ? req.body.ingredientes.slice(0, 60) : [];
+  for (const p of pres) {
+    if (!String(p.nombre || '').trim()) return res.status(400).json({ error: 'Cada presentación necesita nombre' });
+    if (!(Number(p.precio) >= 0)) return res.status(400).json({ error: `Revisa el precio de ${p.nombre}` });
+  }
+  for (const g of ings) if (!String(g.nombre || '').trim()) return res.status(400).json({ error: 'Cada ingrediente necesita nombre' });
+  const resultado = await transaccion(async db => {
+    const { rows: [item] } = await db.query('SELECT id FROM menu_items WHERE id = $1 FOR UPDATE', [itemId]);
+    if (!item) return null;
+    // Presentaciones: se actualizan las que ya existían (por id) para no
+    // romper los pedidos viejos; las que no vienen se desactivan.
+    const { rows: viejas } = await db.query('SELECT id FROM menu_presentaciones WHERE item_id = $1 AND activo', [itemId]);
+    const ids = [];
+    for (const [k, p] of pres.entries()) {
+      const existe = viejas.some(v => v.id === Number(p.id));
+      const { rows: [f] } = existe
+        ? await db.query('UPDATE menu_presentaciones SET nombre = $2, precio = $3, orden = $4 WHERE id = $1 RETURNING id',
+            [Number(p.id), p.nombre.trim().slice(0, 60), Number(p.precio), k])
+        : await db.query('INSERT INTO menu_presentaciones (item_id, nombre, precio, orden) VALUES ($1, $2, $3, $4) RETURNING id',
+            [itemId, p.nombre.trim().slice(0, 60), Number(p.precio), k]);
+      ids.push(f.id);
+    }
+    await db.query('UPDATE menu_presentaciones SET activo = false WHERE item_id = $1 AND activo AND NOT (id = ANY($2::int[]))', [itemId, ids]);
+    // El precio del plato queda como el de la primera presentación (lo usa la carta).
+    if (ids.length) await db.query('UPDATE menu_items SET precio = $2 WHERE id = $1', [itemId, Number(pres[0].precio)]);
+
+    await db.query('UPDATE menu_ingredientes SET activo = false WHERE item_id = $1 AND activo', [itemId]);
+    for (const [k, g] of ings.entries()) {
+      const en = Array.isArray(g.presentaciones) ? g.presentaciones.map(Number).filter(i => ids[i]).map(i => ids[i]) : [];
+      const tipo = g.tipo === 'extra' ? 'extra' : 'quitar';
+      await db.query(
+        `INSERT INTO menu_ingredientes (item_id, nombre, tipo, precio, presentaciones, orden) VALUES ($1, $2, $3, $4, $5, $6)`,
+        [itemId, g.nombre.trim().slice(0, 60), tipo, tipo === 'extra' ? Math.max(0, Number(g.precio) || 0) : 0,
+         en.length && en.length < ids.length ? en : null, k]);
+    }
+    const { rows: [fila] } = await db.query(`SELECT ${SELECT_ITEM} FROM menu_items WHERE id = $1`, [itemId]);
+    return (await conOpciones(db, [fila]))[0];
+  });
+  resultado ? res.json(resultado) : res.status(404).json({ error: 'No existe' });
+});
+
+// ---------- pantalla de cocina ----------
+// Enlace secreto para abrir la pantalla de cocina en cualquier celular,
+// tableta o televisor sin usuario ni clave. nuevo = cambiarlo (el viejo deja de servir).
+r.post('/cocina/enlace', requiereRol('admin'), async (req, res) => {
+  const negocioId = negocioDe(req, res); if (!negocioId) return;
+  const { rows: [n] } = await pool.query('SELECT cocina_token FROM negocios WHERE id = $1', [negocioId]);
+  if (!n) return res.status(404).json({ error: 'No existe' });
+  let token = n.cocina_token;
+  if (!token || req.body.nuevo) {
+    token = crypto.randomBytes(12).toString('hex');
+    await pool.query('UPDATE negocios SET cocina_token = $2 WHERE id = $1', [negocioId, token]);
+  }
+  res.json({ token });
+});
+
 // ---------- zonas y mesas ----------
 r.get('/mesas', async (req, res) => {
   const negocioId = negocioDe(req, res); if (!negocioId) return;
   const [zonas, mesas] = await Promise.all([
     pool.query('SELECT id, nombre, consumo_minimo::float AS consumo_minimo, color, orden FROM zonas WHERE negocio_id = $1 AND activo ORDER BY orden, nombre', [negocioId]),
-    pool.query('SELECT id, nombre, zona_id, capacidad, qr_token FROM mesas WHERE negocio_id = $1 AND activo ORDER BY length(nombre), nombre', [negocioId]),
+    pool.query('SELECT id, nombre, zona_id, capacidad, qr_token, pos_x, pos_y, ancho, alto, forma FROM mesas WHERE negocio_id = $1 AND activo ORDER BY length(nombre), nombre', [negocioId]),
   ]);
   res.json({ zonas: zonas.rows, mesas: mesas.rows });
 });
@@ -162,10 +228,27 @@ r.post('/mesas', requiereRol('admin'), async (req, res) => {
   const { rows } = await pool.query(
     `INSERT INTO mesas (negocio_id, nombre, zona_id, capacidad)
      SELECT $1, n, $3, $4 FROM unnest($2::text[]) AS n
-     RETURNING id, nombre, zona_id, capacidad, qr_token`,
+     RETURNING id, nombre, zona_id, capacidad, qr_token, pos_x, pos_y, ancho, alto, forma`,
     [negocioId, nombres, zona_id || null, capacidad || null]
   );
   res.status(201).json(rows);
+});
+
+// Guardar el plano: [{ id, pos_x, pos_y, ancho, alto, forma }] en % del plano.
+// Lo puede acomodar Yoni o el encargado de ese negocio.
+const FORMAS = ['cuadrada', 'redonda', 'larga', 'alta'];
+r.post('/mesas/plano', async (req, res) => {
+  const negocioId = negocioDe(req, res); if (!negocioId) return;
+  const mesas = Array.isArray(req.body.mesas) ? req.body.mesas.slice(0, 200) : [];
+  const n = v => (Number.isFinite(Number(v)) ? Math.min(100, Math.max(0, Number(v))) : null);
+  await transaccion(async db => {
+    for (const m of mesas) {
+      await db.query(
+        `UPDATE mesas SET pos_x = $3, pos_y = $4, ancho = $5, alto = $6, forma = $7 WHERE id = $1 AND negocio_id = $2`,
+        [Number(m.id) || 0, negocioId, n(m.pos_x), n(m.pos_y), n(m.ancho), n(m.alto), FORMAS.includes(m.forma) ? m.forma : 'cuadrada']);
+    }
+  });
+  res.json({ ok: true });
 });
 
 r.put('/mesas/:id', requiereRol('admin'), async (req, res) => {

@@ -22,7 +22,7 @@ export function aplicarPendientes(estado, pendientes, negocioId) {
   for (const p of pendientes) {
     if (p.error) continue
     const b = p.cuerpo
-    const m = p.ruta.match(/^\/caja\/cuentas\/([^/]+)\/(items|pagar|anular)$/)
+    const m = p.ruta.match(/^\/caja\/cuentas\/([^/]+)\/(items|pagar|anular|comanda|entregar)$/)
     if (p.ruta === '/caja/abrir' && esDeAqui(p) && !e.turno) {
       e = { turno: { id: null, local: true, base_inicial: Number(b.base_inicial), abierto_en: new Date(p.creado).toISOString() },
             resumen: vacioResumen(Number(b.base_inicial)), cuentas: [], gastos: [] }
@@ -41,10 +41,21 @@ export function aplicarPendientes(estado, pendientes, negocioId) {
     } else if (m) {
       const cuenta = e.cuentas.find(c => coincide(c, m[1]))
       if (!cuenta) continue
-      if (m[2] === 'items') {
+      if (m[2] === 'comanda') {
+        // Comanda enviada sin señal: se ve en la cuenta como "en cocina".
+        for (const l of b.items || []) {
+          if (cuenta.items.some(i => i.client_uuid === l.client_uuid)) continue
+          cuenta.items.push({ id: null, client_uuid: l.client_uuid, menu_item_id: l.menu_item_id, nombre: l.nombre,
+            precio: Number(l.precio), cantidad: Number(l.cantidad) || 1, notas: l.notas || null, opciones: l.opciones || null,
+            puesto: l.puesto || null, destino: l.destino || 'cocina', estado: 'pendiente', creado_en: new Date(p.creado).toISOString(), pendiente: true })
+        }
+      } else if (m[2] === 'entregar') {
+        for (const i of cuenta.items) if (i.estado === 'listo' || (b.todo && i.estado === 'pendiente')) i.estado = 'entregado'
+      } else if (m[2] === 'items') {
         if (!cuenta.items.some(i => i.client_uuid === b.client_uuid)) {
           cuenta.items.push({ id: null, client_uuid: b.client_uuid, menu_item_id: b.menu_item_id, nombre: b.nombre,
-            precio: Number(b.precio), cantidad: Number(b.cantidad) || 1, notas: b.notas || null, pendiente: true })
+            precio: Number(b.precio), cantidad: Number(b.cantidad) || 1, notas: b.notas || null, opciones: b.opciones || null,
+            puesto: b.puesto || null, destino: b.destino || null, estado: b.menu_item_id ? 'pendiente' : 'entregado', pendiente: true })
         }
       } else if (m[2] === 'pagar') {
         e.cuentas = e.cuentas.filter(c => c !== cuenta)

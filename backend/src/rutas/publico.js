@@ -7,6 +7,7 @@ const crypto = require('crypto');
 const { pool, transaccion } = require('../db');
 
 const { avisar } = require('../helpers/notificaciones');
+const { conOpciones, armarLinea, ErrorLinea } = require('../helpers/platos');
 
 const r = express.Router();
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -47,7 +48,7 @@ async function cuentaDeMesa(db, mesaId) {
      WHERE mesa_id = $1 AND estado = 'abierta' ORDER BY id DESC LIMIT 1`, [mesaId]);
   if (!c) return null;
   const { rows: items } = await db.query(
-    `SELECT nombre, precio::float AS precio, cantidad, estado, notas FROM cuenta_items
+    `SELECT nombre, precio::float AS precio, cantidad, estado, notas, opciones FROM cuenta_items
      WHERE cuenta_id = $1 AND estado <> 'anulado' ORDER BY id`, [c.id]);
   const total = items.filter(i => i.estado !== 'por_confirmar').reduce((a, i) => a + i.precio * i.cantidad, 0);
   return { items, total, anticipo: c.anticipo, consumo_minimo: c.consumo_minimo };
@@ -85,7 +86,7 @@ r.get('/mesa/:token', async (req, res) => {
     recibe_pedidos: recibe,
     evento: evento.rows[0] || null,
     categorias: cats.rows.filter(c => items.rows.some(i => i.categoria_id === c.id)),
-    items: items.rows,
+    items: await conOpciones(pool, items.rows),
     cuenta: recibe ? await cuentaDeMesa(pool, mesa.id) : null,
   });
 });
@@ -111,12 +112,12 @@ r.post('/mesa/:token/pedido', async (req, res) => {
     const { rows: [ya] } = await db.query('SELECT 1 FROM cuenta_items WHERE client_uuid = $1', [uuidLinea(base, 0)]);
     if (ya) return res.json({ ok: true, duplicado: true });
 
-    const { rows: platos } = await db.query(
-      `SELECT id, nombre, precio FROM menu_items WHERE negocio_id = $1 AND activo AND visible_publico AND disponible AND id = ANY($2::int[])`,
-      [mesa.negocio_id, lineas.map(l => Number(l.menu_item_id) || 0)]);
-    const validas = lineas
-      .map(l => ({ ...l, plato: platos.find(p => p.id === Number(l.menu_item_id)), cantidad: Math.min(20, Math.max(1, Math.floor(Number(l.cantidad) || 1))) }))
-      .filter(l => l.plato);
+    // Cada línea se arma con su presentación, lo que quitó y las adiciones.
+    const validas = [];
+    for (const l of lineas) {
+      try { validas.push(await armarLinea(db, mesa.negocio_id, { ...l, cantidad: Math.min(20, Number(l.cantidad) || 1) }, { publico: true })); }
+      catch (e) { if (!(e instanceof ErrorLinea)) throw e; }
+    }
     if (!validas.length) return res.status(400).json({ error: 'Lo que pediste ya no está disponible' });
 
     let { rows: [cuenta] } = await db.query(
@@ -128,14 +129,14 @@ r.post('/mesa/:token/pedido', async (req, res) => {
     }
     for (const [i, l] of validas.entries()) {
       await db.query(
-        `INSERT INTO cuenta_items (cuenta_id, menu_item_id, nombre, precio, cantidad, notas, estado, origen, client_uuid)
-         VALUES ($1, $2, $3, $4, $5, $6, 'por_confirmar', 'qr', $7)`,
-        [cuenta.id, l.plato.id, l.plato.nombre, l.plato.precio, l.cantidad,
-         typeof l.notas === 'string' && l.notas.trim() ? l.notas.trim().slice(0, 200) : null, uuidLinea(base, i)]);
+        `INSERT INTO cuenta_items (cuenta_id, menu_item_id, nombre, precio, cantidad, notas, estado, origen, client_uuid, presentacion_id, opciones)
+         VALUES ($1, $2, $3, $4, $5, $6, 'por_confirmar', 'qr', $7, $8, $9)`,
+        [cuenta.id, l.menu_item_id, l.nombre, l.precio, l.cantidad, l.notas, uuidLinea(base, i),
+         l.presentacion_id, l.opciones ? JSON.stringify(l.opciones) : null]);
     }
     avisar({ negocio: mesa.negocio_id }, {
       titulo: `Mesa ${mesa.nombre} pidió por QR`,
-      cuerpo: validas.map(l => `${l.cantidad}× ${l.plato.nombre}`).join(', ') + '. Confírmalo en Pedidos.',
+      cuerpo: validas.map(l => `${l.cantidad}× ${l.nombre}`).join(', ') + '. Confírmalo en Pedidos.',
       url: '/barra', etiqueta: `qr-${mesa.id}`, urgente: true, ttl: 1800,
     });
     res.status(201).json({ ok: true, lineas: validas.length, omitidas: lineas.length - validas.length });

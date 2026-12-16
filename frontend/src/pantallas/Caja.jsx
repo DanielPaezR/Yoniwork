@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Link } from 'react-router-dom'
-import { Plus, Receipt, Lock, ShoppingBag, Clock, ChevronRight, Ticket, QrCode } from 'lucide-react'
+import { Plus, Receipt, Lock, ShoppingBag, Clock, Ticket, QrCode } from 'lucide-react'
 import Cabecera from '../componentes/Cabecera'
 import { useDatos, escribir, uuid } from '../servicios/api'
 import { useCaja, refCuenta, totalDe, negocioCaja } from '../servicios/caja'
@@ -11,6 +11,7 @@ import CerrarCaja from '../componentes/CerrarCaja'
 import PorRecibir from '../componentes/PorRecibir'
 import ActivarNotificaciones from '../componentes/ActivarNotificaciones'
 import SugerenciaInstalar from '../componentes/SugerenciaInstalar'
+import PlanoMesas from '../componentes/PlanoMesas'
 
 export default function Caja({ usuario }) {
   const esAdmin = usuario.rol === 'admin'
@@ -21,6 +22,12 @@ export default function Caja({ usuario }) {
   const caja = useCaja(id)
   const [hojaAbierta, setHoja] = useState(null)
   const navegar = useNavigate()
+
+  // Se refresca sola para ver mesas nuevas, pedidos QR y lo que sale de cocina.
+  useEffect(() => {
+    const t = setInterval(() => { if (document.visibilityState === 'visible') caja.recargar() }, 15000)
+    return () => clearInterval(t)
+  }, [id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   function elegirNegocio(nid) {
     localStorage.setItem('negocio_caja', nid)
@@ -107,7 +114,7 @@ export default function Caja({ usuario }) {
           )}
           {e.evento && <p className="evento-hoy">🎉 Hoy: <b>{e.evento.nombre}</b>{e.evento.cobra_cover ? ` · cover ${pesosCorto(e.evento.cover)}` : ''}</p>}
 
-          <Mesas mesas={caja.mesas} cuentas={e.cuentas} alTocar={abrirCuenta} />
+          <PlanoMesas key={id} negocioId={id} mesas={caja.mesas} cuentas={e.cuentas} alTocar={abrirCuenta} alGuardar={caja.recargar} />
 
           {e.cuentas.filter(c => !c.mesa_id).length > 0 && (
             <section className="tarjeta">
@@ -195,36 +202,4 @@ function AbrirCaja({ negocioId, baseSugerida, cerradoLocal, alAbrir }) {
       <button className="boton primario grande" onClick={abrir} disabled={enviando}><Plus size={16} /> Abrir caja</button>
     </section>
   )
-}
-
-function Mesas({ mesas, cuentas, alTocar }) {
-  if (!mesas) return null
-  if (!mesas.mesas.length) {
-    return <p className="tenue">No hay mesas creadas. Yoni las agrega en Más → Menú y mesas. Mientras tanto usa “Venta en barra”.</p>
-  }
-  const grupos = [
-    ...mesas.zonas.map(z => ({ zona: z, mesas: mesas.mesas.filter(m => m.zona_id === z.id) })),
-    { zona: null, mesas: mesas.mesas.filter(m => !m.zona_id || !mesas.zonas.some(z => z.id === m.zona_id)) },
-  ].filter(g => g.mesas.length)
-
-  return grupos.map(g => (
-    <section key={g.zona?.id || 'sin'} className="tarjeta">
-      {(g.zona || grupos.length > 1) && (
-        <h3>{g.zona ? g.zona.nombre : 'Otras'}{g.zona?.consumo_minimo > 0 ? ` · mínimo ${pesosCorto(g.zona.consumo_minimo)}` : ''}</h3>
-      )}
-      <div className="mesas">
-        {g.mesas.map(m => {
-          const c = cuentas.find(x => x.mesa_id === m.id)
-          return (
-            <button key={m.id} className={`mesa ${c ? 'ocupada' : ''} ${c?.pendiente ? 'pendiente-envio' : ''}`} onClick={() => alTocar(m)}>
-              <strong>{m.nombre}</strong>
-              {c ? <small>{pesosCorto(totalDe(c))}</small> : <small className="tenue">libre</small>}
-              {c?.por_confirmar > 0 && <b className="insignia qr">QR</b>}
-              {c && <ChevronRight size={12} className="mesa-flecha" />}
-            </button>
-          )
-        })}
-      </div>
-    </section>
-  ))
 }

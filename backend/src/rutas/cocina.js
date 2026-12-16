@@ -1,0 +1,109 @@
+// Pantalla de cocina: se abre con el enlace secreto del negocio (sin usuario
+// ni clave) en cualquier celular, tableta o televisor. Muestra las comandas
+// con letra grande y las cocineras marcan "Listo"; al mesero le llega el aviso.
+const express = require('express');
+const { pool } = require('../db');
+const { avisar } = require('../helpers/notificaciones');
+
+const r = express.Router();
+
+async function negocioPorToken(token) {
+  if (typeof token !== 'string' || !/^[0-9a-f]{16,40}$/i.test(token)) return null;
+  const { rows: [n] } = await pool.query('SELECT id, nombre, color FROM negocios WHERE cocina_token = $1 AND activo', [token]);
+  return n || null;
+}
+
+const DE_COCINA = `COALESCE(mc.destino, 'cocina') = 'cocina'`;
+
+r.get('/cocina/:token', async (req, res) => {
+  const n = await negocioPorToken(req.params.token);
+  if (!n) return res.status(404).json({ error: 'Este enlace de cocina ya no sirve. Pide el nuevo.' });
+  // Lo pendiente, y lo que se marcó listo hace poco (por si fue sin querer).
+  const { rows } = await pool.query(
+    `SELECT i.id, i.nombre, i.cantidad, i.notas, i.opciones, i.puesto, i.estado, i.listo_en, i.creado_en, i.origen,
+            i.cuenta_id, k.id AS comanda_id, k.numero, k.creado_en AS comanda_en,
+            m.nombre AS mesa, z.nombre AS zona, c.nombre AS cuenta_nombre
+     FROM cuenta_items i
+     JOIN cuentas_mesa c ON c.id = i.cuenta_id
+     JOIN turnos_caja t ON t.id = c.turno_caja_id AND t.estado = 'abierto'
+     LEFT JOIN comandas k ON k.id = i.comanda_id
+     LEFT JOIN menu_items mi ON mi.id = i.menu_item_id
+     LEFT JOIN menu_categorias mc ON mc.id = mi.categoria_id
+     LEFT JOIN mesas m ON m.id = c.mesa_id
+     LEFT JOIN zonas z ON z.id = m.zona_id
+     WHERE c.negocio_id = $1 AND i.menu_item_id IS NOT NULL AND ${DE_COCINA}
+       AND (i.estado = 'pendiente' OR (i.estado = 'listo' AND i.listo_en > now() - interval '15 minutes'))
+     ORDER BY COALESCE(k.creado_en, i.creado_en), i.id`, [n.id]);
+  // Agrupar por comanda (lo viejo sin comanda, por cuenta).
+  const grupos = new Map();
+  for (const i of rows) {
+    const clave = i.comanda_id ? `k${i.comanda_id}` : `c${i.cuenta_id}`;
+    if (!grupos.has(clave)) {
+      grupos.set(clave, {
+        clave, comanda_id: i.comanda_id, numero: i.numero, cuenta_id: i.cuenta_id,
+        mesa: i.mesa, zona: i.zona, nombre: i.cuenta_nombre, origen: i.origen,
+        creado_en: i.comanda_en || i.creado_en, items: [],
+      });
+    }
+    const { comanda_id, numero, comanda_en, mesa, zona, cuenta_nombre, cuenta_id, ...item } = i;
+    grupos.get(clave).items.push(item);
+  }
+  const comandas = [...grupos.values()].map(g => ({ ...g, listo: g.items.every(i => i.estado === 'listo') }));
+  res.set('Cache-Control', 'no-store').json({ negocio: { nombre: n.nombre, color: n.color }, ahora: new Date().toISOString(), comandas });
+});
+
+async function avisarListo(negocioId, cuentaId, numero) {
+  const { rows: [c] } = await pool.query(
+    `SELECT m.nombre AS mesa, c.nombre, c.client_uuid, c.id FROM cuentas_mesa c LEFT JOIN mesas m ON m.id = c.mesa_id WHERE c.id = $1`, [cuentaId]);
+  if (!c) return;
+  const quien = c.mesa ? `Mesa ${c.mesa}` : c.nombre || 'Pedido';
+  avisar({ negocio: negocioId, admins: false }, {
+    titulo: `🍽️ ${quien}: listo para llevar`,
+    cuerpo: numero ? `Comanda #${numero}` : 'Ya salió de la cocina',
+    url: `/caja/cuenta/${c.client_uuid || c.id}?negocio=${negocioId}`,
+    etiqueta: `listo-${cuentaId}`, urgente: true, ttl: 1800,
+  });
+}
+
+// Marcar un plato listo (o devolverlo a pendiente si fue sin querer).
+r.post('/cocina/:token/items/:id', async (req, res) => {
+  const n = await negocioPorToken(req.params.token);
+  if (!n) return res.status(404).json({ error: 'Enlace inválido' });
+  const listo = req.body.estado !== 'pendiente';
+  const { rows: [i] } = await pool.query(
+    `UPDATE cuenta_items i SET estado = $3::varchar, listo_en = CASE WHEN $3::varchar = 'listo' THEN now() ELSE NULL END
+     FROM cuentas_mesa c WHERE c.id = i.cuenta_id AND c.negocio_id = $2 AND i.id = $1 AND i.estado IN ('pendiente', 'listo')
+     RETURNING i.cuenta_id, i.comanda_id`, [Number(req.params.id) || 0, n.id, listo ? 'listo' : 'pendiente']);
+  if (!i) return res.status(404).json({ error: 'Ese plato ya no está' });
+  if (listo) {
+    // Si con este quedó toda la comanda lista, se avisa al mesero.
+    const { rows: [f] } = await pool.query(
+      `SELECT k.numero, COUNT(*) FILTER (WHERE x.estado = 'pendiente' AND ${DE_COCINA})::int AS faltan
+       FROM cuenta_items x LEFT JOIN comandas k ON k.id = x.comanda_id
+       LEFT JOIN menu_items mi ON mi.id = x.menu_item_id LEFT JOIN menu_categorias mc ON mc.id = mi.categoria_id
+       WHERE x.cuenta_id = $1 AND x.comanda_id IS NOT DISTINCT FROM $2 GROUP BY k.numero`, [i.cuenta_id, i.comanda_id]);
+    if (f && f.faltan === 0) avisarListo(n.id, i.cuenta_id, f.numero).catch(() => {});
+  }
+  res.json({ ok: true });
+});
+
+// Toda la comanda lista de un toque. clave = k<id de comanda> o c<id de cuenta>.
+r.post('/cocina/:token/comandas/:clave/listo', async (req, res) => {
+  const n = await negocioPorToken(req.params.token);
+  if (!n) return res.status(404).json({ error: 'Enlace inválido' });
+  const m = /^([kc])(\d+)$/.exec(req.params.clave);
+  if (!m) return res.status(400).json({ error: 'Comanda inválida' });
+  const { rows } = await pool.query(
+    `UPDATE cuenta_items i SET estado = 'listo', listo_en = now()
+     FROM cuentas_mesa c, menu_items mi LEFT JOIN menu_categorias mc ON mc.id = mi.categoria_id
+     WHERE c.id = i.cuenta_id AND mi.id = i.menu_item_id AND c.negocio_id = $1 AND i.estado = 'pendiente' AND ${DE_COCINA}
+       AND ${m[1] === 'k' ? 'i.comanda_id = $2' : 'i.cuenta_id = $2 AND i.comanda_id IS NULL'}
+     RETURNING i.cuenta_id`, [n.id, Number(m[2])]);
+  if (rows[0]) {
+    const { rows: [k] } = m[1] === 'k' ? await pool.query('SELECT numero FROM comandas WHERE id = $1', [Number(m[2])]) : { rows: [] };
+    avisarListo(n.id, rows[0].cuenta_id, k?.numero).catch(() => {});
+  }
+  res.json({ listos: rows.length });
+});
+
+module.exports = r;

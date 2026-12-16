@@ -6,6 +6,8 @@ import { useParams } from 'react-router-dom'
 import { Plus, Minus, ShoppingBag, Bell, Receipt, X, Send, PartyPopper } from 'lucide-react'
 import { uuid } from '../servicios/api'
 import { pesos } from '../utils/formato'
+import { tieneOpciones, textoOpciones, claveLinea } from '../servicios/platos'
+import ElegirPlato from '../componentes/ElegirPlato'
 
 const ESTADO = { por_confirmar: 'Por confirmar', pendiente: 'Preparando', listo: 'Listo', entregado: 'Entregado' }
 
@@ -23,11 +25,12 @@ export default function MenuPublico() {
   const [datos, setDatos] = useState(null)
   const [error, setError] = useState('')
   const [categoria, setCategoria] = useState(null)
-  const [carrito, setCarrito] = useState(() => { try { return JSON.parse(sessionStorage.getItem('carrito_' + token)) || {} } catch { return {} } })
+  const [carrito, setCarrito] = useState(() => { try { return JSON.parse(sessionStorage.getItem('carrito2_' + token)) || {} } catch { return {} } })
   const [verCarrito, setVerCarrito] = useState(false)
   const [aviso, setAviso] = useState('')
   const [enviando, setEnviando] = useState(false)
   const [fotoGrande, setFotoGrande] = useState(null)
+  const [eligiendo, setEligiendo] = useState(null)
 
   const cargar = useCallback(() => api('GET', `/mesa/${token}`).then(d => { setDatos(d); setError('') }).catch(e => setError(e.message)), [token])
   useEffect(() => { cargar() }, [cargar])
@@ -37,28 +40,44 @@ export default function MenuPublico() {
     const t = setInterval(() => document.visibilityState === 'visible' && cargar(), 15000)
     return () => clearInterval(t)
   }, [datos?.recibe_pedidos, cargar])
-  useEffect(() => { try { sessionStorage.setItem('carrito_' + token, JSON.stringify(carrito)) } catch {} }, [carrito, token])
+  useEffect(() => { try { sessionStorage.setItem('carrito2_' + token, JSON.stringify(carrito)) } catch {} }, [carrito, token])
   useEffect(() => {
     if (datos) document.title = `${datos.negocio.nombre} · Mesa ${datos.mesa.nombre}`
   }, [datos])
   useEffect(() => { if (!aviso) return; const t = setTimeout(() => setAviso(''), 4000); return () => clearTimeout(t) }, [aviso])
 
+  // El carrito va por línea: el mismo plato puede ir dos veces con distinta forma.
   const lineas = useMemo(() => Object.entries(carrito)
-    .map(([id, x]) => ({ ...x, item: datos?.items.find(i => i.id === Number(id)) }))
+    .map(([clave, x]) => ({ ...x, clave, item: datos?.items.find(i => i.id === x.menu_item_id) }))
     .filter(x => x.item && x.cantidad > 0), [carrito, datos])
-  const totalCarrito = lineas.reduce((a, x) => a + x.item.precio * x.cantidad, 0)
+  const totalCarrito = lineas.reduce((a, x) => a + (x.precio ?? x.item.precio) * x.cantidad, 0)
   const nCarrito = lineas.reduce((a, x) => a + x.cantidad, 0)
 
   if (error && !datos) return <div className="publico"><div className="vacio"><h2>Ups</h2><p>{error}</p></div></div>
   if (!datos) return <div className="publico"><p className="tenue centrado">Cargando la carta…</p></div>
 
   const puedePedir = datos.recibe_pedidos
-  const sumar = (id, d) => setCarrito(c => {
-    const cant = Math.max(0, (c[id]?.cantidad || 0) + d)
-    const n = { ...c, [id]: { ...c[id], cantidad: cant } }
-    if (!cant) delete n[id]
+  const sumar = (clave, d) => setCarrito(c => {
+    const cant = Math.max(0, (c[clave]?.cantidad || 0) + d)
+    const n = { ...c, [clave]: { ...c[clave], cantidad: cant } }
+    if (!cant) delete n[clave]
     return n
   })
+  const simple = i => claveLinea({ menu_item_id: i.id })
+  // Sin opciones se suma directo; con opciones se abre para elegir.
+  function agregar(i) {
+    if (tieneOpciones(i)) return setEligiendo(i)
+    const k = simple(i)
+    setCarrito(c => ({ ...c, [k]: { menu_item_id: i.id, ...c[k], cantidad: (c[k]?.cantidad || 0) + 1 } }))
+  }
+  function agregarElegido(l) {
+    const k = claveLinea({ ...l, notas: '' })
+    setCarrito(c => ({ ...c, [k]: { ...l, notas: l.notas || c[k]?.notas || '', cantidad: (c[k]?.cantidad || 0) + l.cantidad } }))
+    setEligiendo(null)
+    setAviso(`${l.nombre} agregado al pedido`)
+  }
+  const enCarrito = i => lineas.filter(x => x.item.id === i.id).reduce((a, x) => a + x.cantidad, 0)
+  const precioDe = i => (i.presentaciones?.length > 1 ? `desde ${pesos(Math.min(...i.presentaciones.map(p => p.precio)))}` : pesos(i.precio))
   const grupos = datos.categorias
     .filter(c => !categoria || c.id === categoria)
     .map(c => ({ ...c, items: datos.items.filter(i => i.categoria_id === c.id) }))
@@ -69,7 +88,7 @@ export default function MenuPublico() {
     try {
       await api('POST', `/mesa/${token}/pedido`, {
         client_uuid: uuid(),
-        items: lineas.map(x => ({ menu_item_id: x.item.id, cantidad: x.cantidad, notas: x.notas })),
+        items: lineas.map(x => ({ menu_item_id: x.item.id, cantidad: x.cantidad, notas: x.notas, presentacion_id: x.presentacion_id, sin: x.sin, extras: x.extras })),
       })
       setCarrito({})
       setVerCarrito(false)
@@ -94,15 +113,16 @@ export default function MenuPublico() {
       <div className="crece">
         <strong>{i.nombre}</strong>
         {i.descripcion && <small>{i.descripcion}</small>}
-        <span className="carta-precio">{i.disponible ? pesos(i.precio) : 'Agotado'}</span>
+        <span className="carta-precio">{i.disponible ? precioDe(i) : 'Agotado'}</span>
+        {i.disponible && i.presentaciones?.length > 1 && <small className="carta-presentaciones">{i.presentaciones.map(p => p.nombre).join(' · ')}</small>}
       </div>
-      {puedePedir && i.disponible && (carrito[i.id]?.cantidad
+      {puedePedir && i.disponible && (!tieneOpciones(i) && carrito[simple(i)]?.cantidad
         ? <div className="contador">
-            <button onClick={() => sumar(i.id, -1)} aria-label="Menos"><Minus size={16} /></button>
-            <span>{carrito[i.id].cantidad}</span>
-            <button onClick={() => sumar(i.id, 1)} aria-label="Más"><Plus size={16} /></button>
+            <button onClick={() => sumar(simple(i), -1)} aria-label="Menos"><Minus size={16} /></button>
+            <span>{carrito[simple(i)].cantidad}</span>
+            <button onClick={() => sumar(simple(i), 1)} aria-label="Más"><Plus size={16} /></button>
           </div>
-        : <button className="carta-agregar" onClick={() => sumar(i.id, 1)} aria-label={`Agregar ${i.nombre}`}><Plus size={18} /></button>)}
+        : <button className="carta-agregar" onClick={() => agregar(i)} aria-label={`Agregar ${i.nombre}`}><Plus size={18} />{enCarrito(i) > 0 && <b className="insignia">{enCarrito(i)}</b>}</button>)}
     </div>
   )
 
@@ -135,7 +155,7 @@ export default function MenuPublico() {
           <div className="fila-titulo"><h3>Tu cuenta</h3><strong>{pesos(datos.cuenta.total)}</strong></div>
           {datos.cuenta.items.map((i, k) => (
             <div key={k} className="fila-negocio">
-              <span className="crece">{i.cantidad}× {i.nombre}</span>
+              <span className="crece">{i.cantidad}× {i.nombre}{i.opciones && <small className="tenue"> · {textoOpciones(i.opciones)}</small>}</span>
               <span className={`etiqueta ${i.estado === 'listo' ? 'verde' : i.estado === 'por_confirmar' ? 'amarilla' : ''}`}>{ESTADO[i.estado] || i.estado}</span>
             </div>
           ))}
@@ -183,17 +203,20 @@ export default function MenuPublico() {
               <button className="icono" onClick={() => setVerCarrito(false)} aria-label="Cerrar"><X size={20} /></button>
             </div>
             {lineas.map(x => (
-              <div key={x.item.id} className="carrito-linea">
+              <div key={x.clave} className="carrito-linea">
                 <div className="fila">
-                  <strong className="crece">{x.item.nombre}</strong>
+                  <div className="crece">
+                    <strong>{x.item.nombre}</strong>
+                    {x.opciones && <small className="opciones-item">{textoOpciones(x.opciones)}</small>}
+                  </div>
                   <div className="contador">
-                    <button onClick={() => sumar(x.item.id, -1)} aria-label="Menos"><Minus size={16} /></button>
+                    <button onClick={() => sumar(x.clave, -1)} aria-label="Menos"><Minus size={16} /></button>
                     <span>{x.cantidad}</span>
-                    <button onClick={() => sumar(x.item.id, 1)} aria-label="Más"><Plus size={16} /></button>
+                    <button onClick={() => sumar(x.clave, 1)} aria-label="Más"><Plus size={16} /></button>
                   </div>
                 </div>
                 <input className="campo" placeholder="Nota (ej. sin hielo)" value={x.notas || ''} maxLength={200}
-                  onChange={e => setCarrito(c => ({ ...c, [x.item.id]: { ...c[x.item.id], notas: e.target.value } }))} />
+                  onChange={e => setCarrito(c => ({ ...c, [x.clave]: { ...c[x.clave], notas: e.target.value } }))} />
               </div>
             ))}
             <p className="tenue">Un mesero confirma tu pedido y lo carga a la cuenta de la mesa. Pagas al final.</p>
@@ -202,6 +225,10 @@ export default function MenuPublico() {
             </button>
           </div>
         </div>
+      )}
+
+      {eligiendo && (
+        <ElegirPlato plato={eligiendo} publico textoBoton="Agregar al pedido" alCerrar={() => setEligiendo(null)} alAgregar={agregarElegido} />
       )}
 
       {fotoGrande && (
@@ -213,9 +240,9 @@ export default function MenuPublico() {
               <button className="icono" onClick={() => setFotoGrande(null)} aria-label="Cerrar"><X size={20} /></button>
             </div>
             {fotoGrande.descripcion && <p className="tenue">{fotoGrande.descripcion}</p>}
-            <strong className="carta-precio">{fotoGrande.disponible ? pesos(fotoGrande.precio) : 'Agotado'}</strong>
+            <strong className="carta-precio">{fotoGrande.disponible ? precioDe(fotoGrande) : 'Agotado'}</strong>
             {puedePedir && fotoGrande.disponible && (
-              <button className="boton primario grande" onClick={() => { sumar(fotoGrande.id, 1); setFotoGrande(null) }}>
+              <button className="boton primario grande" onClick={() => { agregar(fotoGrande); setFotoGrande(null) }}>
                 <Plus size={16} /> Agregar al pedido
               </button>
             )}

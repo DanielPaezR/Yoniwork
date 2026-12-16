@@ -8,6 +8,7 @@ const express = require('express');
 const { pool, transaccion } = require('../db');
 const { autenticar, requiereRol, puedeVerNegocio } = require('../middleware/auth');
 const { avisar } = require('../helpers/notificaciones');
+const { armarLinea, ErrorLinea, nuevaComanda } = require('../helpers/platos');
 
 const r = express.Router();
 r.use(autenticar);
@@ -25,6 +26,7 @@ const h = fn => async (req, res) => {
     await fn(req, res);
   } catch (e) {
     if (e instanceof ErrorNegocio) return res.status(e.estado).json({ error: e.message });
+    if (e instanceof ErrorLinea) return res.status(400).json({ error: e.message });
     throw e;
   }
 };
@@ -125,10 +127,15 @@ async function cuentasAbiertas(db, turnoId) {
             (SELECT COUNT(*) FROM cuenta_items x WHERE x.cuenta_id = c.id AND x.estado = 'por_confirmar')::int AS por_confirmar,
             COALESCE(json_agg(json_build_object(
               'id', i.id, 'client_uuid', i.client_uuid, 'menu_item_id', i.menu_item_id, 'nombre', i.nombre,
-              'precio', i.precio::float, 'cantidad', i.cantidad, 'notas', i.notas, 'creado_en', i.creado_en
+              'precio', i.precio::float, 'cantidad', i.cantidad, 'notas', i.notas, 'creado_en', i.creado_en,
+              'estado', i.estado, 'opciones', i.opciones, 'puesto', i.puesto, 'presentacion_id', i.presentacion_id,
+              'comanda', k.numero, 'listo_en', i.listo_en, 'destino', COALESCE(mc.destino, 'cocina')
             ) ORDER BY i.id) FILTER (WHERE i.id IS NOT NULL), '[]') AS items
      FROM cuentas_mesa c
      LEFT JOIN cuenta_items i ON i.cuenta_id = c.id AND i.estado NOT IN ('anulado', 'por_confirmar')
+     LEFT JOIN comandas k ON k.id = i.comanda_id
+     LEFT JOIN menu_items mi ON mi.id = i.menu_item_id
+     LEFT JOIN menu_categorias mc ON mc.id = mi.categoria_id
      WHERE c.turno_caja_id = $1 AND c.estado = 'abierta'
      GROUP BY c.id ORDER BY c.abierta_en`, [turnoId]
   );
@@ -257,15 +264,15 @@ r.post('/cuentas/:ref/items', h(async (req, res) => {
     plato = { id: null, nombre: 'Consumo mínimo (diferencia)', precio: falta };
     cantidad = 1;
   } else {
-    ({ rows: [plato] } = await pool.query(
-      'SELECT id, nombre, precio FROM menu_items WHERE id = $1 AND negocio_id = $2', [req.body.menu_item_id, cuenta.negocio_id]));
-    if (!plato) throw new ErrorNegocio('Ese plato no existe en el menú');
+    const l = await armarLinea(pool, cuenta.negocio_id, req.body);
+    plato = { id: l.menu_item_id, nombre: l.nombre, precio: l.precio, presentacion_id: l.presentacion_id, opciones: l.opciones, puesto: l.puesto };
   }
   const { rows } = await pool.query(
-    `INSERT INTO cuenta_items (cuenta_id, menu_item_id, nombre, precio, cantidad, notas, client_uuid, evento_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (client_uuid) DO NOTHING RETURNING id`,
+    `INSERT INTO cuenta_items (cuenta_id, menu_item_id, nombre, precio, cantidad, notas, client_uuid, evento_id, presentacion_id, opciones, puesto)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) ON CONFLICT (client_uuid) DO NOTHING RETURNING id`,
     [cuenta.id, plato.id, plato.nombre, plato.precio, cantidad, req.body.notas?.trim()?.slice(0, 200) || null,
-     UUID_RE.test(req.body.client_uuid || '') ? req.body.client_uuid : null, eventoId]
+     UUID_RE.test(req.body.client_uuid || '') ? req.body.client_uuid : null, eventoId,
+     plato.presentacion_id || null, plato.opciones ? JSON.stringify(plato.opciones) : null, plato.puesto || null]
   );
   res.status(rows[0] ? 201 : 200).json(rows[0] || { duplicado: true });
 }));
@@ -288,6 +295,44 @@ r.patch('/items/:ref', h(async (req, res) => {
     cantidad === 0 ? [item.id] : [item.id, cantidad]
   );
   res.json({ ok: true });
+}));
+
+// Enviar a la cocina lo que el mesero anotó: una comanda con su número y
+// sus platos. items = [{ menu_item_id, presentacion_id?, sin?, extras?, cantidad, notas?, puesto?, client_uuid }]
+r.post('/cuentas/:ref/comanda', h(async (req, res) => {
+  const lineas = Array.isArray(req.body.items) ? req.body.items.slice(0, 60) : [];
+  if (!lineas.length) throw new ErrorNegocio('No hay nada para enviar');
+  const uuid = UUID_RE.test(req.body.client_uuid || '') ? req.body.client_uuid : null;
+  await transaccion(async db => {
+    const cuenta = await buscarCuenta(db, req, req.params.ref, { bloquear: true });
+    if (uuid) {
+      const { rows: [ya] } = await db.query('SELECT id, numero FROM comandas WHERE client_uuid = $1', [uuid]);
+      if (ya) return res.json({ ...ya, duplicado: true }); // reenvío sin señal
+    }
+    if (cuenta.estado !== 'abierta') throw new ErrorNegocio('La cuenta ya está cerrada');
+    const armadas = [];
+    for (const l of lineas) armadas.push({ ...(await armarLinea(db, cuenta.negocio_id, l)), uuid: UUID_RE.test(l.client_uuid || '') ? l.client_uuid : null });
+    const comanda = await nuevaComanda(db, { cuentaId: cuenta.id, turnoId: cuenta.turno_caja_id, usuarioId: req.usuario.id, uuid });
+    for (const a of armadas) {
+      await db.query(
+        `INSERT INTO cuenta_items (cuenta_id, menu_item_id, nombre, precio, cantidad, notas, client_uuid, presentacion_id, opciones, puesto, comanda_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) ON CONFLICT (client_uuid) DO NOTHING`,
+        [cuenta.id, a.menu_item_id, a.nombre, a.precio, a.cantidad, a.notas, a.uuid, a.presentacion_id,
+         a.opciones ? JSON.stringify(a.opciones) : null, a.puesto, comanda.id]);
+    }
+    res.status(201).json(comanda);
+  });
+}));
+
+// El mesero llevó a la mesa lo que estaba listo (o todo: todo = true).
+r.post('/cuentas/:ref/entregar', h(async (req, res) => {
+  const cuenta = await buscarCuenta(pool, req, req.params.ref);
+  const ids = Array.isArray(req.body.ids) ? req.body.ids.map(Number).filter(Boolean) : null;
+  const { rowCount } = await pool.query(
+    `UPDATE cuenta_items SET estado = 'entregado', entregado_en = now()
+     WHERE cuenta_id = $1 AND estado IN (${req.body.todo ? "'pendiente', 'listo'" : "'listo'"}) AND ($2::int[] IS NULL OR id = ANY($2::int[]))`,
+    [cuenta.id, ids]);
+  res.json({ entregados: rowCount });
 }));
 
 // Cobrar: pagos = [{ metodo, monto, cuenta_dinero_id? }]. Se puede
@@ -322,6 +367,8 @@ r.post('/cuentas/:ref/pagar', h(async (req, res) => {
         [cuenta.id, p.metodo, Number(p.monto), p.metodo === 'transferencia' ? p.cuenta_dinero_id : null]
       );
     }
+    // Lo que seguía en cocina o sin entregar sale del tablero.
+    await db.query(`UPDATE cuenta_items SET estado = 'entregado', entregado_en = COALESCE(entregado_en, now()) WHERE cuenta_id = $1 AND estado IN ('pendiente', 'listo')`, [cuenta.id]);
     await db.query(
       `UPDATE cuentas_mesa SET estado = 'pagada', cerrada_en = COALESCE($2::timestamptz, now()), descuento = $3 WHERE id = $1`,
       [cuenta.id, req.body.fecha || null, descuento]

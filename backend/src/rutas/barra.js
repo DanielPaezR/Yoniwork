@@ -4,6 +4,7 @@
 const express = require('express');
 const { pool, transaccion } = require('../db');
 const { autenticar, puedeVerNegocio } = require('../middleware/auth');
+const { nuevaComanda } = require('../helpers/platos');
 
 const r = express.Router();
 r.use(autenticar);
@@ -39,10 +40,12 @@ r.get('/barra', async (req, res) => {
   if (!negocioId) return res.status(400).json({ error: 'Elige el negocio' });
   const { rows: items } = await pool.query(
     `SELECT i.id, i.cuenta_id, i.nombre, i.precio::float AS precio, i.cantidad, i.notas, i.estado, i.origen, i.creado_en, i.listo_en,
+            i.opciones, i.puesto, k.numero AS comanda,
             COALESCE(mc.destino, 'barra') AS destino, m.nombre AS mesa, z.nombre AS zona, c.nombre AS cuenta_nombre, c.client_uuid AS cuenta_uuid
      FROM cuenta_items i
      JOIN cuentas_mesa c ON c.id = i.cuenta_id
      JOIN turnos_caja t ON t.id = c.turno_caja_id AND t.estado = 'abierto'
+     LEFT JOIN comandas k ON k.id = i.comanda_id
      LEFT JOIN menu_items mi ON mi.id = i.menu_item_id
      LEFT JOIN menu_categorias mc ON mc.id = mi.categoria_id
      LEFT JOIN mesas m ON m.id = c.mesa_id
@@ -64,12 +67,18 @@ r.post('/barra/confirmar', async (req, res) => {
   const rechazar = (req.body.rechazar || []).map(Number).filter(Boolean);
   await transaccion(async db => {
     const { rows } = await db.query(
-      `SELECT i.id, c.negocio_id FROM cuenta_items i JOIN cuentas_mesa c ON c.id = i.cuenta_id
+      `SELECT i.id, i.cuenta_id, c.negocio_id, c.turno_caja_id FROM cuenta_items i JOIN cuentas_mesa c ON c.id = i.cuenta_id
        WHERE i.id = ANY($1::int[]) AND i.estado = 'por_confirmar' FOR UPDATE OF i`, [[...aceptar, ...rechazar]]);
     if (rows.some(x => !puedeVerNegocio(req.usuario, x.negocio_id))) return res.status(403).json({ error: 'Sin acceso' });
     const ids = new Set(rows.map(x => x.id));
     const si = aceptar.filter(id => ids.has(id)), no = rechazar.filter(id => ids.has(id));
-    if (si.length) await db.query(`UPDATE cuenta_items SET estado = 'pendiente' WHERE id = ANY($1::int[])`, [si]);
+    // Lo aceptado entra a la cocina como una comanda por mesa.
+    for (const cuentaId of new Set(rows.filter(x => si.includes(x.id)).map(x => x.cuenta_id))) {
+      const fila = rows.find(x => x.cuenta_id === cuentaId);
+      const ids = rows.filter(x => x.cuenta_id === cuentaId && si.includes(x.id)).map(x => x.id);
+      const comanda = await nuevaComanda(db, { cuentaId, turnoId: fila.turno_caja_id, usuarioId: req.usuario.id, origen: 'qr' });
+      await db.query(`UPDATE cuenta_items SET estado = 'pendiente', comanda_id = $2 WHERE id = ANY($1::int[])`, [ids, comanda.id]);
+    }
     if (no.length) await db.query(`UPDATE cuenta_items SET estado = 'anulado' WHERE id = ANY($1::int[])`, [no]);
     res.json({ aceptados: si.length, rechazados: no.length });
   });

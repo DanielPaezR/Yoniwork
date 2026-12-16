@@ -1,7 +1,9 @@
 import { useRef, useState } from 'react'
 import Cabecera from '../componentes/Cabecera'
 import { useNavigate } from 'react-router-dom'
-import { Plus, X, QrCode, Camera, ImageOff, Trash2 } from 'lucide-react'
+import { Plus, X, QrCode, Camera, ImageOff, Trash2, ChefHat, Sparkles } from 'lucide-react'
+import { ingredientesDeTexto } from '../servicios/platos'
+import EnlaceCocina from '../componentes/EnlaceCocina'
 import { achicarFoto } from '../servicios/fotos'
 import { useDatos, pedir } from '../servicios/api'
 import { pesos, aNumero, conPuntos } from '../utils/formato'
@@ -12,6 +14,7 @@ export default function MenuMesas() {
   const { datos: negocios } = useDatos('/negocios')
   const [negocioId, setNegocioId] = useState(null)
   const [pestana, setPestana] = useState('menu')
+  const [cocina, setCocina] = useState(false)
   const id = negocioId || negocios?.[0]?.id
 
   return (
@@ -27,7 +30,11 @@ export default function MenuMesas() {
         <button className={`segmento ${pestana === 'menu' ? 'activo' : ''}`} onClick={() => setPestana('menu')}>Menú</button>
         <button className={`segmento ${pestana === 'mesas' ? 'activo' : ''}`} onClick={() => setPestana('mesas')}>Mesas y zonas</button>
       </div>
-      <button className="boton crece qr-acceso" onClick={() => navegar(`/menu/qr?negocio=${id}`)}><QrCode size={16} /> Códigos QR de las mesas</button>
+      <div className="fila menu-accesos">
+        <button className="boton crece qr-acceso" onClick={() => navegar(`/menu/qr?negocio=${id}`)}><QrCode size={16} /> Códigos QR</button>
+        <button className="boton crece qr-acceso" onClick={() => setCocina(true)}><ChefHat size={16} /> Pantalla de cocina</button>
+      </div>
+      {cocina && id && <EnlaceCocina negocio={(negocios || []).find(n => n.id === id)} alCerrar={() => setCocina(false)} />}
       {id && (pestana === 'menu' ? <EditorMenu negocioId={id} key={'m' + id} /> : <EditorMesas negocioId={id} key={'t' + id} />)}
     </>
   )
@@ -70,7 +77,10 @@ function EditorMenu({ negocioId }) {
           {g.items.map(i => (
             <button key={i.id} className={`movimiento ${i.disponible ? '' : 'anulado-suave'}`} onClick={() => setEditando(i)}>
               {i.foto_url ? <img className="miniatura" src={i.foto_url} alt="" loading="lazy" /> : <span className="miniatura vacia"><Camera size={16} /></span>}
-              <div className="crece"><strong>{i.nombre}</strong>{!i.disponible && <small>Agotado</small>}</div>
+              <div className="crece"><strong>{i.nombre}</strong>
+                <small>{[!i.disponible && 'Agotado',
+                  i.presentaciones?.length > 1 && i.presentaciones.map(p => p.nombre).join(' / '),
+                  i.ingredientes?.length > 0 && `${i.ingredientes.length} ingrediente${i.ingredientes.length === 1 ? '' : 's'}`].filter(Boolean).join(' · ')}</small></div>
               <span>{pesos(i.precio)}</span>
             </button>
           ))}
@@ -94,6 +104,16 @@ function EditarPlato({ plato, categorias, negocioId, alCerrar, alGuardar }) {
   const [categoria, setCategoria] = useState(plato.categoria_id || null)
   const [disponible, setDisponible] = useState(plato.disponible ?? true)
   const [descripcion, setDescripcion] = useState(plato.descripcion || '')
+  // Presentaciones (Normal, Media…) e ingredientes: "en" = posiciones de las
+  // presentaciones donde aplica (null = en todas).
+  const [presentaciones, setPresentaciones] = useState(() => (plato.presentaciones || []).map(p => ({ ...p })))
+  const [ingredientes, setIngredientes] = useState(() => (plato.ingredientes || []).map(g => ({
+    nombre: g.nombre, tipo: g.tipo, precio: g.precio,
+    en: g.presentaciones?.length ? g.presentaciones.map(id => (plato.presentaciones || []).findIndex(p => p.id === id)).filter(i => i >= 0) : null,
+  })))
+  const [nuevoIng, setNuevoIng] = useState('')
+  const opcionesCambiaron = useRef(false)
+  const cambiarOpciones = f => { opcionesCambiaron.current = true; f() }
   // undefined = sin cambios · null = quitarla · 'data:...' = foto nueva
   const [foto, setFoto] = useState(undefined)
   const [preparando, setPreparando] = useState(false)
@@ -112,17 +132,37 @@ function EditarPlato({ plato, categorias, negocioId, alCerrar, alGuardar }) {
 
   async function guardar() {
     if (!nombre.trim()) return alert('Escribe el nombre')
-    const cuerpo = { nombre, precio, categoria_id: categoria, disponible, descripcion }
+    const conPres = presentaciones.filter(p => p.nombre.trim())
+    if (conPres.some(p => !(p.precio > 0))) return alert('Ponle precio a cada presentación')
+    const cuerpo = { nombre, precio: conPres[0]?.precio ?? precio, categoria_id: categoria, disponible, descripcion }
     setGuardando(true)
     try {
       const item = plato.nuevo
         ? await pedir('POST', '/menu/items', { ...cuerpo, negocio_id: negocioId })
         : await pedir('PUT', `/menu/items/${plato.id}`, cuerpo)
+      if (opcionesCambiaron.current) {
+        // Las posiciones de presentaciones vacías se descartan: se reindexa.
+        const vivas = presentaciones.map((p, i) => (p.nombre.trim() ? i : -1))
+        const reindice = i => vivas.filter(v => v >= 0).indexOf(i)
+        await pedir('PUT', `/menu/items/${item.id}/opciones`, {
+          presentaciones: conPres.map(p => ({ id: p.id, nombre: p.nombre, precio: p.precio })),
+          ingredientes: ingredientes.filter(g => g.nombre.trim()).map(g => ({
+            nombre: g.nombre, tipo: g.tipo, precio: g.precio,
+            presentaciones: g.en ? g.en.map(reindice).filter(i => i >= 0) : null,
+          })),
+        })
+      }
       if (foto) await pedir('PUT', `/menu/items/${item.id}/foto`, { imagen: foto })
       else if (foto === null && plato.foto_url) await pedir('DELETE', `/menu/items/${item.id}/foto`)
       alGuardar()
     } catch (e) { avisar(e) }
     setGuardando(false)
+  }
+  function agregarIngredientes(texto) {
+    const nuevos = ingredientesDeTexto(texto).filter(n => !ingredientes.some(g => g.tipo === 'quitar' && g.nombre.toLowerCase() === n.toLowerCase()))
+    if (!nuevos.length) return
+    cambiarOpciones(() => setIngredientes(l => [...l, ...nuevos.map(n => ({ nombre: n, tipo: 'quitar', precio: 0, en: null }))]))
+    setNuevoIng('')
   }
   async function eliminar() {
     if (!confirm(`¿Quitar "${plato.nombre}" del menú?`)) return
@@ -156,9 +196,54 @@ function EditarPlato({ plato, categorias, negocioId, alCerrar, alGuardar }) {
         </div>
         {foto === null && plato.foto_url && <p className="tenue foto-nota"><ImageOff size={14} /> La foto se quita al guardar.</p>}
         <input className="campo" placeholder="Nombre" value={nombre} onChange={e => setNombre(e.target.value)} autoFocus={plato.nuevo} />
-        <input className="campo" inputMode="numeric" placeholder="Precio" value={precio ? '$ ' + conPuntos(precio) : ''}
-          onChange={e => setPrecio(aNumero(e.target.value))} />
+        {presentaciones.length === 0 && (
+          <input className="campo" inputMode="numeric" placeholder="Precio" value={precio ? '$ ' + conPuntos(precio) : ''}
+            onChange={e => setPrecio(aNumero(e.target.value))} />
+        )}
         <input className="campo" placeholder="Descripción (opcional, para el menú QR)" value={descripcion} onChange={e => setDescripcion(e.target.value)} />
+
+        <h3>Presentaciones</h3>
+        <small className="tenue">Ej: Normal y Media porción, Personal y Familiar. Si se vende de una sola forma, no agregues ninguna.</small>
+        {presentaciones.map((p, k) => (
+          <div key={k} className="fila opcion-fila">
+            <input className="campo crece" placeholder={k === 0 ? 'Normal' : 'Media'} value={p.nombre}
+              onChange={e => cambiarOpciones(() => setPresentaciones(l => l.map((x, j) => (j === k ? { ...x, nombre: e.target.value } : x))))} />
+            <input className="campo precio-corto" inputMode="numeric" placeholder="$ precio" value={p.precio ? '$ ' + conPuntos(p.precio) : ''}
+              onChange={e => cambiarOpciones(() => setPresentaciones(l => l.map((x, j) => (j === k ? { ...x, precio: aNumero(e.target.value) } : x))))} />
+            <button className="icono" aria-label="Quitar presentación" onClick={() => cambiarOpciones(() => {
+              setPresentaciones(l => l.filter((_, j) => j !== k))
+              setIngredientes(l => l.map(g => (g.en ? { ...g, en: g.en.filter(i => i !== k).map(i => (i > k ? i - 1 : i)) } : g)))
+            })}><X size={16} /></button>
+          </div>
+        ))}
+        <button className="boton chico" onClick={() => cambiarOpciones(() => setPresentaciones(l => [
+          ...l, ...(l.length === 0 ? [{ nombre: 'Normal', precio }] : []), { nombre: '', precio: 0 }]))}>
+          <Plus size={14} /> {presentaciones.length ? 'Otra presentación' : 'Tiene varias presentaciones'}
+        </button>
+
+        <h3>Ingredientes que se pueden quitar</h3>
+        <small className="tenue">El mesero los toca para pedir "sin cebolla", "sin huevo"…</small>
+        <ListaIngredientes tipo="quitar" ingredientes={ingredientes} presentaciones={presentaciones}
+          cambiar={f => cambiarOpciones(() => setIngredientes(f))} />
+        <div className="fila opcion-fila">
+          <input className="campo crece" placeholder="Ej: cebolla, tomate, salsa (separa con comas)" value={nuevoIng}
+            onChange={e => setNuevoIng(e.target.value)}
+            onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); agregarIngredientes(nuevoIng) } }} />
+          <button className="boton" onClick={() => agregarIngredientes(nuevoIng)} aria-label="Agregar ingrediente"><Plus size={16} /></button>
+        </div>
+        {descripcion && !ingredientes.some(g => g.tipo === 'quitar') && (
+          <button className="boton chico" onClick={() => agregarIngredientes(descripcion)}>
+            <Sparkles size={14} /> Sacarlos de la descripción
+          </button>
+        )}
+
+        <h3>Adiciones (se cobran aparte)</h3>
+        <small className="tenue">Ej: huevo adicional $2.500, queso extra $3.000.</small>
+        <ListaIngredientes tipo="extra" ingredientes={ingredientes} presentaciones={presentaciones}
+          cambiar={f => cambiarOpciones(() => setIngredientes(f))} />
+        <button className="boton chico" onClick={() => cambiarOpciones(() => setIngredientes(l => [...l, { nombre: '', tipo: 'extra', precio: 0, en: null }]))}>
+          <Plus size={14} /> Adición
+        </button>
         <h3>Categoría</h3>
         <div className="chips">
           {categorias.map(c => (
@@ -174,6 +259,41 @@ function EditarPlato({ plato, categorias, negocioId, alCerrar, alGuardar }) {
       </div>
     </div>
   )
+}
+
+// Filas de ingredientes (para quitar) o adiciones (con precio). Si el plato
+// tiene varias presentaciones, cada uno dice en cuáles aplica.
+function ListaIngredientes({ tipo, ingredientes, presentaciones, cambiar }) {
+  const pres = presentaciones.map((p, i) => ({ ...p, i })).filter(p => p.nombre.trim())
+  const poner = (k, c) => cambiar(l => l.map((g, j) => (j === k ? { ...g, ...c } : g)))
+  return ingredientes.map((g, k) => g.tipo !== tipo ? null : (
+    <div key={k} className="ingrediente-fila">
+      <div className="fila opcion-fila">
+        <input className="campo crece" value={g.nombre} placeholder={tipo === 'extra' ? 'Huevo adicional' : 'Cebolla'}
+          onChange={e => poner(k, { nombre: e.target.value })} />
+        {tipo === 'extra' && (
+          <input className="campo precio-corto" inputMode="numeric" placeholder="$ precio" value={g.precio ? '$ ' + conPuntos(g.precio) : ''}
+            onChange={e => poner(k, { precio: aNumero(e.target.value) })} />
+        )}
+        <button className="icono" aria-label="Quitar" onClick={() => cambiar(l => l.filter((_, j) => j !== k))}><X size={16} /></button>
+      </div>
+      {pres.length > 1 && (
+        <div className="chips ingrediente-en">
+          <small className="tenue">Va en:</small>
+          {pres.map(p => {
+            const activa = !g.en || g.en.includes(p.i)
+            return (
+              <button key={p.i} className={`chip mini ${activa ? 'activo' : ''}`} onClick={() => {
+                const actual = g.en || pres.map(x => x.i)
+                const en = activa ? actual.filter(i => i !== p.i) : [...actual, p.i]
+                poner(k, { en: en.length === pres.length || en.length === 0 ? null : en })
+              }}>{p.nombre}</button>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  ))
 }
 
 function EditorMesas({ negocioId }) {
