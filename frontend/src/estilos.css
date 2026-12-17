@@ -1165,8 +1165,6 @@ textarea.campo { resize: vertical; }
 }
 .plano.editando {
   border: 2px dashed var(--primario-oscuro);
-  background-image: linear-gradient(var(--borde) 1px, transparent 1px), linear-gradient(90deg, var(--borde) 1px, transparent 1px);
-  background-size: 10% 7.5%;
 }
 .mesa-plano {
   position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 2px;
@@ -1380,3 +1378,20 @@ textarea.campo { resize: vertical; }
 .ciclo-plato .campo { margin: 0; }
 .ciclo-platos > .fila { flex-wrap: wrap; }
 .barra-guardar { position: sticky; bottom: calc(var(--nav) + 8px); margin-top: 12px; z-index: 5; }
+
+/* ---------- cuadrícula del plano ---------- */
+.cuadricula-control { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; margin: 8px 0 2px; font-size: 14px; }
+.cuadricula-control > span { font-weight: 600; margin-right: 2px; }
+.cuadricula-control small { color: var(--tenue); }
+.contador { display: inline-flex; align-items: center; gap: 2px; border: 1px solid var(--borde); border-radius: 99px; background: var(--superficie); padding: 2px; }
+.contador b { min-width: 22px; text-align: center; font-size: 16px; }
+.contador .icono { width: 32px; height: 32px; }
+.celda { position: absolute; z-index: 0; display: grid; place-items: center; padding: 0; border: 1.5px dashed #c3d6e8; border-radius: 10px; background: rgba(255,255,255,.35); color: #9db4c9; font: inherit; }
+.celda:not(.libre) { border-color: transparent; background: none; pointer-events: none; }
+.celda.libre { cursor: pointer; }
+.celda.destino { border: 2px solid var(--primario-oscuro); background: color-mix(in srgb, var(--primario) 35%, transparent); }
+.mesa-plano.flotando { z-index: 5; opacity: .9; box-shadow: 0 8px 20px rgba(23,50,74,.25); transform: scale(1.04); transition: none; }
+.plano.editando .mesa-plano { transition: left .15s, top .15s; }
+.plano.editando .mesa-plano.flotando { transition: none; }
+.plano.editando .celda.libre { z-index: 1; }
+.plano.editando .elemento.elegida { z-index: 3; }

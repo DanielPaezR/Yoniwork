@@ -169,6 +169,10 @@ Todo, menos la recepción de Yoni y la configuración del menú, funciona sin se
 
 - **Plano aéreo con estados.** Cada mesa tiene un color: verde = hay comida lista para llevar; naranja = piden la cuenta, llaman al mesero o pidieron por QR (titila); azul = esperando la comida (con minutos); amarillo = sentados sin pedir; rayado gris = ya pagaron, falta limpiar; blanco = libre. Arriba hay un resumen con cuántas mesas hay en cada estado.
 - **Mesas con nombre.** En El Mirador las mesas no tienen número: se llaman por lo que tienen cerca (Loro, Colores, Poste 1, Poste 2, Ventana 1–3, Ventilador, Centro). En "Acomodar" se crean, renombran, mueven y quitan mesas, y se dibujan ventanas, postes, cuadros, ventilador, barra, puerta, cocina, plantas y paredes como referencia. El encargado también puede hacerlo.
+- **Cuadrícula.** En "Acomodar" se elige de cuántas mesas es el salón (El Mirador: 3 de ancho × 4 de fondo; sirve igual para cada zona de la discoteca). No todas las celdas tienen mesa.
+  - Las mesas se arrastran de celda en celda. Si se sueltan sobre otra mesa, se cambian de puesto.
+  - También se puede tocar una mesa y luego la celda vacía a donde va. Tocar una celda vacía (+) sin nada elegido pone una mesa nueva ahí.
+  - Una mesa "Larga" ocupa 2 celdas. Las ventanas, cuadros y demás elementos se mueven libres alrededor.
 - **Juntar mesas.** Para grupos grandes, desde la cuenta (botón de juntar) se escogen las mesas libres que se unen; quedan con una sola cuenta y en el plano dicen "+ Centro". Ahí mismo se puede pasar la cuenta a otra mesa.
 - **Por limpiar.** Al cobrar, la mesa queda "por limpiar" hasta que alguien toque "Ya está limpia" (o lleguen clientes nuevos).
 - **Domicilios por WhatsApp.** Dos caminos: (1) "+ Domicilio" con celular, nombre, dirección y forma de pago, y se anotan los platos como en una mesa; (2) el cliente pide solo por el enlace `/d/…`, que muestra el menú de hoy y toda la carta, y llega a Pedidos para confirmar. La lista de domicilios muestra en qué va cada uno hasta tocar "Salió el domicilio".
