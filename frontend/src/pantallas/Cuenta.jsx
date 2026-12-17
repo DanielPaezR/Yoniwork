@@ -4,7 +4,7 @@ import { useNavigate, useParams, useSearchParams, Link } from 'react-router-dom'
 import { Minus, Plus, Search, Clock, Trash2, Wallet, CalendarHeart, QrCode, ChefHat, Send, Check, Maximize2, X, Pencil, Combine, Bike, Bell, Receipt } from 'lucide-react'
 import { escribir, uuid, pedir } from '../servicios/api'
 import { useCaja, refCuenta, refItem, totalDe } from '../servicios/caja'
-import { tieneOpciones, textoOpciones, claveLinea } from '../servicios/platos'
+import { tieneOpciones, textoOpciones, claveLinea, generalesDe, sinPrecio } from '../servicios/platos'
 import { pesos, pesosCorto } from '../utils/formato'
 import Cobrar from '../componentes/Cobrar'
 import ElegirPlato from '../componentes/ElegirPlato'
@@ -102,7 +102,7 @@ export default function Cuenta() {
   async function anotar(plato, linea) {
     const l = {
       menu_item_id: plato.id, nombre: plato.nombre, precio: linea?.precio ?? plato.precio,
-      presentacion_id: linea?.presentacion_id || null, sin: linea?.sin || [], extras: linea?.extras || [],
+      presentacion_id: linea?.presentacion_id || null, sin: linea?.sin || [], extras: linea?.extras || [], adiciones: linea?.adiciones || [],
       opciones: linea?.opciones || null, notas: linea?.notas || null, cantidad: linea?.cantidad || 1,
       puesto, destino: destinoDe(plato),
     }
@@ -129,7 +129,8 @@ export default function Cuenta() {
 
   function tocarPlato(p) {
     if (!p.disponible) return
-    if (tieneOpciones(p)) setEligiendo({ plato: p })
+    if (sinPrecio(p)) return alert(`A ${p.nombre} aún no le han puesto precio. Yoni lo pone en Más → Menú y mesas.`)
+    if (tieneOpciones(p, generalesDe(p, caja.menu))) setEligiendo({ plato: p })
     else anotar(p)
   }
 
@@ -141,7 +142,7 @@ export default function Cuenta() {
     const cuerpo = {
       client_uuid: uuid(),
       items: borrador.map(l => ({
-        client_uuid: l.clave, menu_item_id: l.menu_item_id, presentacion_id: l.presentacion_id, sin: l.sin, extras: l.extras,
+        client_uuid: l.clave, menu_item_id: l.menu_item_id, presentacion_id: l.presentacion_id, sin: l.sin, extras: l.extras, adiciones: l.adiciones,
         cantidad: l.cantidad, notas: l.notas, puesto: l.puesto,
         // Para verlo al instante aunque no haya señal:
         nombre: l.nombre, precio: l.precio, opciones: l.opciones, destino: l.destino,
@@ -316,11 +317,12 @@ export default function Cuenta() {
       <div className={`platos ${borrador.length ? 'con-envio' : ''}`}>
         {platos.map(p => {
           const n = (usados[p.id] || 0) + borrador.filter(l => l.menu_item_id === p.id).reduce((a, l) => a + l.cantidad, 0)
-          const precios = p.presentaciones?.length > 1 ? `desde ${pesosCorto(Math.min(...p.presentaciones.map(x => x.precio)))}` : pesos(p.precio)
+          const conPrecio = (p.presentaciones || []).filter(x => x.precio > 0)
+          const precios = sinPrecio(p) ? 'Falta precio' : p.presentaciones?.length > 1 ? `desde ${pesosCorto(Math.min(...conPrecio.map(x => x.precio)))}` : pesos(p.precio)
           return (
-            <button key={p.id} className={`plato ${p.disponible ? "" : "agotado"} dest-${destinoDe(p)}`} onClick={() => tocarPlato(p)}>
+            <button key={p.id} className={`plato ${p.disponible && !sinPrecio(p) ? "" : "agotado"} dest-${destinoDe(p)}`} onClick={() => tocarPlato(p)}>
               <span>{p.nombre}</span>
-              <small>{p.disponible ? precios : 'Agotado'}{p.disponible && tieneOpciones(p) ? ' · opciones' : ''}</small>
+              <small>{p.disponible ? precios : 'Agotado'}{p.disponible && !sinPrecio(p) && tieneOpciones(p) ? ' · opciones' : ''}</small>
               {n > 0 && <b className="insignia">{n}</b>}
             </button>
           )
@@ -342,7 +344,7 @@ export default function Cuenta() {
       )}
 
       {eligiendo && (
-        <ElegirPlato plato={eligiendo.plato} inicial={eligiendo.linea}
+        <ElegirPlato plato={eligiendo.plato} inicial={eligiendo.linea} generales={generalesDe(eligiendo.plato, caja.menu)}
           textoBoton={eligiendo.linea ? 'Guardar' : 'Agregar'}
           alQuitar={eligiendo.linea ? () => { cambiarLinea(eligiendo.linea.clave, { cantidad: 0 }); setEligiendo(null) } : null}
           alCerrar={() => setEligiendo(null)}

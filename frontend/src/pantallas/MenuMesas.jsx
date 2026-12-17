@@ -54,6 +54,13 @@ function EditorMenu({ negocioId }) {
     recargar()
   }
 
+  async function cambiarAdiciones(c) {
+    const si = !c.adiciones
+    if (si && !confirm(`¿Los productos de "${c.nombre}" se pueden sumar a cualquier plato de la cocina como adición (con su precio)?`)) return
+    await pedir('PUT', `/menu/categorias/${c.id}`, { adiciones: si }).catch(avisar)
+    recargar()
+  }
+
   async function quitarCategoria(c) {
     if (!confirm(`¿Quitar la categoría "${c.nombre}"? Sus platos quedan sin categoría.`)) return
     await pedir('PUT', `/menu/categorias/${c.id}`, { activo: false }).catch(avisar)
@@ -72,6 +79,11 @@ function EditorMenu({ negocioId }) {
         <section key={g.cat?.id || 'sin'} className="tarjeta">
           <div className="fila-titulo">
             <h3>{g.cat ? g.cat.nombre : 'Sin categoría'}{g.cat ? <span className="tenue"> · {g.cat.destino}</span> : null}</h3>
+            {g.cat && g.cat.destino === 'cocina' && (
+              <button className={`chip mini ${g.cat.adiciones ? 'activo' : ''}`} onClick={() => cambiarAdiciones(g.cat)}>
+                {g.cat.adiciones ? '✓ Adiciones de los platos' : 'Usar como adiciones'}
+              </button>
+            )}
             {g.cat && <button className="icono" onClick={() => quitarCategoria(g.cat)} aria-label="Quitar categoría"><X size={16} /></button>}
           </div>
           {g.items.map(i => (
@@ -81,7 +93,7 @@ function EditorMenu({ negocioId }) {
                 <small>{[!i.disponible && 'Agotado',
                   i.presentaciones?.length > 1 && i.presentaciones.map(p => p.nombre).join(' / '),
                   i.ingredientes?.length > 0 && `${i.ingredientes.length} ingrediente${i.ingredientes.length === 1 ? '' : 's'}`].filter(Boolean).join(' · ')}</small></div>
-              <span>{pesos(i.precio)}</span>
+              <span className={i.precio > 0 ? '' : 'falta-precio'}>{i.precio > 0 ? pesos(i.precio) : 'Falta precio'}</span>
             </button>
           ))}
           <button className="boton chico" onClick={() => setEditando({ nuevo: true, categoria_id: g.cat?.id || null })}>
@@ -134,7 +146,6 @@ function EditarPlato({ plato, categorias, negocioId, alCerrar, alGuardar }) {
   async function guardar() {
     if (!nombre.trim()) return alert('Escribe el nombre')
     const conPres = presentaciones.filter(p => p.nombre.trim())
-    if (conPres.some(p => !(p.precio > 0))) return alert('Ponle precio a cada presentación')
     const cuerpo = { nombre, precio: conPres[0]?.precio ?? precio, categoria_id: categoria, disponible, descripcion, costo_afuera: costoAfuera || null }
     setGuardando(true)
     try {

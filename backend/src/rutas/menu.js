@@ -67,7 +67,7 @@ r.post('/menu/categorias', requiereRol('admin'), async (req, res) => {
 });
 
 r.put('/menu/categorias/:id', requiereRol('admin'), async (req, res) => {
-  const fila = await actualizar('menu_categorias', req.params.id, req.body || {}, ['nombre', 'destino', 'orden', 'activo']);
+  const fila = await actualizar('menu_categorias', req.params.id, req.body || {}, ['nombre', 'destino', 'orden', 'activo', 'adiciones']);
   fila ? res.json(fila) : res.status(404).json({ error: 'No existe' });
 });
 

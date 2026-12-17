@@ -1424,3 +1424,4 @@ textarea.campo { resize: vertical; }
 .juntas-control { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0; font-size: 13px; }
 .juntas-control > span { width: 100%; font-weight: 600; }
 .plano { -webkit-user-select: none; user-select: none; }
+.falta-precio { color: var(--amarillo-texto); font-size: 13px; font-weight: 600; }

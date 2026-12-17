@@ -224,3 +224,10 @@ Todo, menos la recepción de Yoni y la configuración del menú, funciona sin se
 - Cuentas: el efectivo va directo a Yoni. **Nequi** es del restaurante y **Bancolombia** de la discoteca. La transferencia de un cliente se marca a cuál de las dos llegó, y la tarjeta entra por **Bold**.
 - Sin propina.
 - La Estación tiene zonas con consumo mínimo, las reservas guardan su consumo mínimo y algunos eventos cobran cover.
+
+## Carta de El Mirador (17 dic 2026)
+
+- **Carta cargada** desde la impresa: Desayunos (con precio), Almuerzos (Bandejas con sus 6 opciones, Bandeja paisa, Menú del día, Secos, Cazuela, Picada personal), Menú infantil, Bebidas y Adiciones. Solo se agrega lo que no exista con el mismo nombre. Las fotos quedan pendientes.
+- **Precio en blanco (0) = falta ponerlo.** En la caja sale gris con "Falta precio" y no se deja vender; en la carta del QR y en el enlace de domicilios no aparece. Yoni lo llena en Más → Menú y mesas.
+- **Quitar ingredientes:** cada plato trae su lista de lo que lleva (Bandeja paisa: arroz, frijoles, chicharrón…) y el mesero toca lo que el cliente NO quiere. No cambia el precio.
+- **Adiciones:** los productos de la categoría Adiciones (porción de arroz, huevo, maduro…) se pueden sumar a cualquier plato de la cocina con su precio de la carta; un solo precio para todos los platos. Además, cada plato puede tener sus adiciones propias con otro precio (en el plato → Adiciones). La cocina ve "+ porción de arroz" en el pedido. Cualquier categoría de cocina se puede marcar "Usar como adiciones".

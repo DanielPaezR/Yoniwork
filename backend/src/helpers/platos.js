@@ -21,13 +21,26 @@ async function conOpciones(db, items) {
   }));
 }
 
+// Precio 0 = a ese plato (o presentación, o adición) aún no le ponen precio:
+// no se vende ni sale en la carta pública.
+function soloConPrecio(items) {
+  return items.map(i => ({
+    ...i,
+    presentaciones: (i.presentaciones || []).filter(p => p.precio > 0),
+    ingredientes: (i.ingredientes || []).filter(g => g.tipo !== 'extra' || g.precio > 0),
+  })).filter(i => (i.presentaciones.length ? true : i.precio > 0));
+}
+
 class ErrorLinea extends Error {}
 
-// linea = { menu_item_id, presentacion_id?, sin?: [ids], extras?: [ids], cantidad?, notas?, puesto? }
+// linea = { menu_item_id, presentacion_id?, sin?: [ids], extras?: [ids], adiciones?: [ids de productos], cantidad?, notas?, puesto? }
+// adiciones = productos de una categoría de adiciones (porción de arroz,
+// huevo…) que se suman al plato con su precio de la carta.
 async function armarLinea(db, negocioId, linea, { publico = false } = {}) {
   const { rows: [plato] } = await db.query(
-    `SELECT id, nombre, precio::float AS precio, disponible FROM menu_items
-     WHERE id = $1 AND negocio_id = $2 AND activo ${publico ? 'AND visible_publico' : ''}`,
+    `SELECT mi.id, mi.nombre, mi.precio::float AS precio, mi.disponible, COALESCE(mc.adiciones, false) AS es_adicion, mc.destino
+     FROM menu_items mi LEFT JOIN menu_categorias mc ON mc.id = mi.categoria_id
+     WHERE mi.id = $1 AND mi.negocio_id = $2 AND mi.activo ${publico ? 'AND mi.visible_publico' : ''}`,
     [Number(linea.menu_item_id) || 0, negocioId]);
   if (!plato) throw new ErrorLinea('Ese plato no existe en el menú');
   if (publico && !plato.disponible) throw new ErrorLinea(`${plato.nombre} se agotó`);
@@ -38,11 +51,20 @@ async function armarLinea(db, negocioId, linea, { publico = false } = {}) {
     presentacion = completo.presentaciones.find(p => p.id === Number(linea.presentacion_id)) || completo.presentaciones[0];
     precio = presentacion.precio;
   }
+  if (!(precio > 0)) throw new ErrorLinea(`A ${plato.nombre}${presentacion && completo.presentaciones.length > 1 ? ` (${presentacion.nombre})` : ''} aún no le han puesto precio`);
   const aplica = g => !g.presentaciones?.length || (presentacion && g.presentaciones.includes(presentacion.id));
   const ids = v => new Set((Array.isArray(v) ? v : []).map(Number));
   const sinIds = ids(linea.sin), extraIds = ids(linea.extras);
   const sin = completo.ingredientes.filter(g => g.tipo === 'quitar' && aplica(g) && sinIds.has(g.id));
-  const extras = completo.ingredientes.filter(g => g.tipo === 'extra' && aplica(g) && extraIds.has(g.id));
+  const extras = completo.ingredientes.filter(g => g.tipo === 'extra' && g.precio > 0 && aplica(g) && extraIds.has(g.id));
+  const adIds = [...ids(linea.adiciones)].filter(id => id !== plato.id).slice(0, 20);
+  if (adIds.length && !plato.es_adicion && plato.destino !== 'barra') {
+    const { rows } = await db.query(
+      `SELECT mi.id, mi.nombre, mi.precio::float AS precio FROM menu_items mi JOIN menu_categorias mc ON mc.id = mi.categoria_id AND mc.adiciones AND mc.activo
+       WHERE mi.id = ANY($1::int[]) AND mi.negocio_id = $2 AND mi.activo AND mi.disponible AND mi.precio > 0 ORDER BY mi.orden, mi.nombre`,
+      [adIds, negocioId]);
+    extras.push(...rows);
+  }
   precio += extras.reduce((a, g) => a + g.precio, 0);
 
   const opciones = presentacion || sin.length || extras.length ? {
@@ -73,4 +95,4 @@ async function nuevaComanda(db, { cuentaId, turnoId, usuarioId = null, origen = 
   return c;
 }
 
-module.exports = { conOpciones, armarLinea, ErrorLinea, nuevaComanda };
+module.exports = { conOpciones, soloConPrecio, armarLinea, ErrorLinea, nuevaComanda };

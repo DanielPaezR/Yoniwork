@@ -8,17 +8,20 @@ import { pesos } from '../utils/formato'
 
 const NOTAS_RAPIDAS = ['Para llevar', 'Sin sal', 'Poco picante', 'Bien asado', 'Término medio', 'Aparte la salsa']
 
-// inicial = { presentacion_id, sin, extras, notas, cantidad } (al editar)
-export default function ElegirPlato({ plato, inicial = {}, publico = false, textoBoton = 'Agregar', alAgregar, alQuitar, alCerrar }) {
+// inicial = { presentacion_id, sin, extras, adiciones, notas, cantidad } (al editar)
+// generales = adiciones de la carta (porción de arroz, huevo…) que se pueden sumar.
+export default function ElegirPlato({ plato, inicial = {}, generales = [], publico = false, textoBoton = 'Agregar', alAgregar, alQuitar, alCerrar }) {
   const [presId, setPresId] = useState(inicial.presentacion_id || presentacionDe(plato)?.id || null)
   const [sin, setSin] = useState(inicial.sin || [])
   const [extras, setExtras] = useState(inicial.extras || [])
+  const [adics, setAdics] = useState(inicial.adiciones || [])
   const [notas, setNotas] = useState(inicial.notas || '')
   const [cantidad, setCantidad] = useState(inicial.cantidad || 1)
-  const linea = useMemo(() => armar(plato, { presentacion_id: presId, sin, extras }), [plato, presId, sin, extras])
+  const linea = useMemo(() => armar(plato, { presentacion_id: presId, sin, extras, adiciones: adics }, generales), [plato, presId, sin, extras, adics, generales])
   const aplican = ingredientesDe(plato, presId)
   const quitables = aplican.filter(g => g.tipo === 'quitar')
-  const adiciones = aplican.filter(g => g.tipo === 'extra')
+  const adiciones = aplican.filter(g => g.tipo === 'extra' && g.precio > 0)
+  const presentaciones = (plato.presentaciones || []).filter(p => p.precio > 0 || !publico)
   const alterna = (lista, set, id) => set(lista.includes(id) ? lista.filter(x => x !== id) : [...lista, id])
   const notaRapida = n => setNotas(t => (t.toLowerCase().includes(n.toLowerCase()) ? t : t ? `${t}, ${n.toLowerCase()}` : n))
 
@@ -35,11 +38,11 @@ export default function ElegirPlato({ plato, inicial = {}, publico = false, text
         </div>
         {publico && plato.descripcion && <p className="tenue">{plato.descripcion}</p>}
 
-        {plato.presentaciones?.length > 1 && (
+        {presentaciones.length > 1 && (
           <div className="ep-presentaciones">
-            {plato.presentaciones.map(p => (
+            {presentaciones.map(p => (
               <button key={p.id} className={`ep-pres ${p.id === presId ? 'activo' : ''}`} onClick={() => setPresId(p.id)}>
-                <strong>{p.nombre}</strong><small>{pesos(p.precio)}</small>
+                <strong>{p.nombre}</strong><small>{p.precio > 0 ? pesos(p.precio) : 'Falta precio'}</small>
               </button>
             ))}
           </div>
@@ -58,13 +61,18 @@ export default function ElegirPlato({ plato, inicial = {}, publico = false, text
           </>
         )}
 
-        {adiciones.length > 0 && (
+        {(adiciones.length > 0 || generales.length > 0) && (
           <>
             <h3>Adiciones</h3>
             <div className="ep-ingredientes">
               {adiciones.map(g => (
                 <button key={g.id} className={`ep-ing extra ${extras.includes(g.id) ? 'activo' : ''}`} onClick={() => alterna(extras, setExtras, g.id)}>
                   {extras.includes(g.id) ? '✓' : '+'} {g.nombre} <small>{pesos(g.precio)}</small>
+                </button>
+              ))}
+              {generales.filter(g => !adiciones.some(a => a.nombre.toLowerCase() === g.nombre.toLowerCase())).map(g => (
+                <button key={'g' + g.id} className={`ep-ing extra ${adics.includes(g.id) ? 'activo' : ''}`} onClick={() => alterna(adics, setAdics, g.id)}>
+                  {adics.includes(g.id) ? '✓' : '+'} {g.nombre} <small>{pesos(g.precio)}</small>
                 </button>
               ))}
             </div>
@@ -86,7 +94,9 @@ export default function ElegirPlato({ plato, inicial = {}, publico = false, text
             <span>{cantidad}</span>
             <button onClick={() => setCantidad(c => Math.min(50, c + 1))} aria-label="Más"><Plus size={20} /></button>
           </div>
-          <button className="boton primario grande crece" onClick={agregar}>{textoBoton} · {pesos(linea.precio * cantidad)}</button>
+          <button className="boton primario grande crece" disabled={!(linea.precio > 0)} onClick={agregar}>
+            {linea.precio > 0 ? `${textoBoton} · ${pesos(linea.precio * cantidad)}` : 'Falta ponerle precio'}
+          </button>
         </div>
         {alQuitar && <button className="boton peligro grande" onClick={alQuitar}>Quitar del pedido</button>}
       </div>

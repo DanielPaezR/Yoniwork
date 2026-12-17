@@ -1,7 +1,20 @@
 // Presentaciones e ingredientes de un plato: lo mismo que calcula el
 // servidor (helpers/platos.js), para mostrar el precio al instante y sin señal.
 
-export const tieneOpciones = p => (p.presentaciones?.length || 0) > 1 || (p.ingredientes?.length || 0) > 0
+export const tieneOpciones = (p, generales = []) => (p.presentaciones?.length || 0) > 1 || (p.ingredientes?.length || 0) > 0 || generales.length > 0
+
+// Precio 0 = aún no le ponen precio (no se vende).
+export const sinPrecio = p => (p.presentaciones?.length ? !p.presentaciones.some(x => x.precio > 0) : !(p.precio > 0))
+
+// Adiciones de la carta (porción de arroz, huevo…) que se le pueden sumar a
+// este plato: las de las categorías de adiciones, si el plato es de cocina.
+export function generalesDe(p, menu) {
+  const cats = menu?.categorias || []
+  const cat = cats.find(c => c.id === p.categoria_id)
+  if (!cat || cat.adiciones || cat.destino === 'barra') return []
+  const deAdiciones = new Set(cats.filter(c => c.adiciones).map(c => c.id))
+  return (menu.items || []).filter(i => deAdiciones.has(i.categoria_id) && i.id !== p.id && i.disponible && i.precio > 0)
+}
 
 export const presentacionDe = (p, id) => (p.presentaciones?.length ? p.presentaciones.find(x => x.id === id) || p.presentaciones[0] : null)
 
@@ -11,23 +24,26 @@ export function ingredientesDe(p, presId) {
   return (p.ingredientes || []).filter(g => !g.presentaciones?.length || (pres && g.presentaciones.includes(pres.id)))
 }
 
-// sel = { presentacion_id, sin: [ids], extras: [ids] }
-export function armar(p, sel = {}) {
+// sel = { presentacion_id, sin: [ids], extras: [ids], adiciones: [ids de productos] }
+export function armar(p, sel = {}, generales = []) {
   const pres = presentacionDe(p, sel.presentacion_id)
   const aplican = ingredientesDe(p, pres?.id)
   const sin = aplican.filter(g => g.tipo === 'quitar' && (sel.sin || []).includes(g.id))
-  const extras = aplican.filter(g => g.tipo === 'extra' && (sel.extras || []).includes(g.id))
-  const precio = (pres ? pres.precio : p.precio) + extras.reduce((a, g) => a + g.precio, 0)
+  const extras = aplican.filter(g => g.tipo === 'extra' && g.precio > 0 && (sel.extras || []).includes(g.id))
+  const adiciones = generales.filter(g => (sel.adiciones || []).includes(g.id))
+  const todas = [...extras, ...adiciones]
+  const precio = (pres ? pres.precio : p.precio) + todas.reduce((a, g) => a + g.precio, 0)
   const op = {
     ...(pres && p.presentaciones.length > 1 ? { presentacion: pres.nombre } : {}),
     ...(sin.length ? { sin: sin.map(g => g.nombre) } : {}),
-    ...(extras.length ? { extras: extras.map(g => ({ nombre: g.nombre, precio: g.precio })) } : {}),
+    ...(todas.length ? { extras: todas.map(g => ({ nombre: g.nombre, precio: g.precio })) } : {}),
   }
   return {
     precio,
     presentacion_id: pres?.id || null,
     sin: sin.map(g => g.id),
     extras: extras.map(g => g.id),
+    adiciones: adiciones.map(g => g.id),
     opciones: Object.keys(op).length ? op : null,
   }
 }
@@ -43,7 +59,7 @@ export function textoOpciones(op) {
 }
 
 // Dos líneas iguales (mismo plato, misma forma, mismas notas y puesto) se suman.
-export const claveLinea = l => JSON.stringify([l.menu_item_id, l.presentacion_id || null, [...(l.sin || [])].sort(), [...(l.extras || [])].sort(), l.notas || '', l.puesto || null])
+export const claveLinea = l => JSON.stringify([l.menu_item_id, l.presentacion_id || null, [...(l.sin || [])].sort(), [...(l.extras || [])].sort(), [...(l.adiciones || [])].sort(), l.notas || '', l.puesto || null])
 
 // De la descripción de la carta salen los ingredientes que se pueden quitar.
 export function ingredientesDeTexto(t) {

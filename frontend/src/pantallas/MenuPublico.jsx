@@ -6,7 +6,7 @@ import { useParams } from 'react-router-dom'
 import { Plus, Minus, ShoppingBag, Bell, Receipt, X, Send, PartyPopper } from 'lucide-react'
 import { uuid } from '../servicios/api'
 import { pesos } from '../utils/formato'
-import { tieneOpciones, textoOpciones, claveLinea } from '../servicios/platos'
+import { tieneOpciones, textoOpciones, claveLinea, generalesDe } from '../servicios/platos'
 import ElegirPlato from '../componentes/ElegirPlato'
 
 const ESTADO = { por_confirmar: 'Por confirmar', pendiente: 'Preparando', listo: 'Listo', entregado: 'Entregado' }
@@ -71,7 +71,7 @@ export default function MenuPublico() {
   const simple = i => claveLinea({ menu_item_id: i.id })
   // Sin opciones se suma directo; con opciones se abre para elegir.
   function agregar(i) {
-    if (tieneOpciones(i)) return setEligiendo(i)
+    if (tieneOpciones(i, generalesDe(i, datos))) return setEligiendo(i)
     const k = simple(i)
     setCarrito(c => ({ ...c, [k]: { menu_item_id: i.id, ...c[k], cantidad: (c[k]?.cantidad || 0) + 1 } }))
   }
@@ -96,7 +96,7 @@ export default function MenuPublico() {
       }
       const r = await api('POST', `${ruta}/pedido`, {
         client_uuid: uuid(),
-        items: lineas.map(x => ({ menu_item_id: x.item.id, cantidad: x.cantidad, notas: x.notas, presentacion_id: x.presentacion_id, sin: x.sin, extras: x.extras })),
+        items: lineas.map(x => ({ menu_item_id: x.item.id, cantidad: x.cantidad, notas: x.notas, presentacion_id: x.presentacion_id, sin: x.sin, extras: x.extras, adiciones: x.adiciones })),
         ...(dom ? { ...misDatos, pago: misDatos.pago || 'efectivo' } : {}),
       })
       setCarrito({})
@@ -129,7 +129,7 @@ export default function MenuPublico() {
         <span className="carta-precio">{i.disponible ? precioDe(i) : 'Agotado'}</span>
         {i.disponible && i.presentaciones?.length > 1 && <small className="carta-presentaciones">{i.presentaciones.map(p => p.nombre).join(' · ')}</small>}
       </div>
-      {puedePedir && i.disponible && (!tieneOpciones(i) && carrito[simple(i)]?.cantidad
+      {puedePedir && i.disponible && (!tieneOpciones(i, generalesDe(i, datos)) && carrito[simple(i)]?.cantidad
         ? <div className="contador">
             <button onClick={() => sumar(simple(i), -1)} aria-label="Menos"><Minus size={16} /></button>
             <span>{carrito[simple(i)].cantidad}</span>
@@ -271,7 +271,7 @@ export default function MenuPublico() {
       )}
 
       {eligiendo && (
-        <ElegirPlato plato={eligiendo} publico textoBoton="Agregar al pedido" alCerrar={() => setEligiendo(null)} alAgregar={agregarElegido} />
+        <ElegirPlato plato={eligiendo} generales={generalesDe(eligiendo, datos)} publico textoBoton="Agregar al pedido" alCerrar={() => setEligiendo(null)} alAgregar={agregarElegido} />
       )}
 
       {fotoGrande && (

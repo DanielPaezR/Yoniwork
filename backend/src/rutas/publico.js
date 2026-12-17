@@ -7,7 +7,13 @@ const crypto = require('crypto');
 const { pool, transaccion } = require('../db');
 
 const { avisar } = require('../helpers/notificaciones');
-const { conOpciones, armarLinea, ErrorLinea } = require('../helpers/platos');
+const { conOpciones, soloConPrecio, armarLinea, ErrorLinea } = require('../helpers/platos');
+
+// Carta pública: solo lo que ya tiene precio, y las categorías que quedan con algo.
+async function cartaConPrecio(cats, items) {
+  const conPrecio = soloConPrecio(await conOpciones(pool, items));
+  return { categorias: cats.filter(c => conPrecio.some(i => i.categoria_id === c.id)), items: conPrecio };
+}
 const { menuDeHoy } = require('./dia');
 
 const r = express.Router();
@@ -70,7 +76,7 @@ r.get('/mesa/:token', async (req, res) => {
   const mesa = await mesaPorToken(pool, req.params.token);
   if (!mesa) return res.status(404).json({ error: 'Este código no corresponde a ninguna mesa' });
   const [cats, items, evento, turno] = await Promise.all([
-    pool.query('SELECT id, nombre, destino FROM menu_categorias WHERE negocio_id = $1 AND activo ORDER BY orden, nombre', [mesa.negocio_id]),
+    pool.query('SELECT id, nombre, destino, adiciones FROM menu_categorias WHERE negocio_id = $1 AND activo ORDER BY orden, nombre', [mesa.negocio_id]),
     pool.query(
       `SELECT id, categoria_id, nombre, descripcion, precio::float AS precio, foto_url, disponible
        FROM menu_items WHERE negocio_id = $1 AND activo AND visible_publico ORDER BY orden, nombre`, [mesa.negocio_id]),
@@ -86,8 +92,7 @@ r.get('/mesa/:token', async (req, res) => {
     pedidos_qr: mesa.pedidos_qr,
     recibe_pedidos: recibe,
     evento: evento.rows[0] || null,
-    categorias: cats.rows.filter(c => items.rows.some(i => i.categoria_id === c.id)),
-    items: await conOpciones(pool, items.rows),
+    ...(await cartaConPrecio(cats.rows, items.rows)),
     cuenta: recibe ? await cuentaDeMesa(pool, mesa.id) : null,
   });
 });
@@ -178,7 +183,7 @@ r.get('/domicilio/:token', async (req, res) => {
   const n = await negocioDomicilio(pool, req.params.token);
   if (!n) return res.status(404).json({ error: 'Este enlace ya no sirve. Pídenos el nuevo por WhatsApp.' });
   const [cats, items, dia, turno] = await Promise.all([
-    pool.query('SELECT id, nombre, destino FROM menu_categorias WHERE negocio_id = $1 AND activo ORDER BY orden, nombre', [n.id]),
+    pool.query('SELECT id, nombre, destino, adiciones FROM menu_categorias WHERE negocio_id = $1 AND activo ORDER BY orden, nombre', [n.id]),
     pool.query(
       `SELECT id, categoria_id, nombre, descripcion, precio::float AS precio, foto_url, disponible
        FROM menu_items WHERE negocio_id = $1 AND activo AND visible_publico ORDER BY orden, nombre`, [n.id]),
@@ -191,8 +196,7 @@ r.get('/domicilio/:token', async (req, res) => {
     pedidos_qr: true,
     recibe_pedidos: !!turno,
     menu_dia: dia || '',
-    categorias: cats.rows.filter(c => items.rows.some(i => i.categoria_id === c.id)),
-    items: await conOpciones(pool, items.rows),
+    ...(await cartaConPrecio(cats.rows, items.rows)),
     cuenta: null,
   });
 });
