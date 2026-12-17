@@ -23,8 +23,12 @@
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; background: var(--fondo); color: var(--texto); }
+/* App fija: sin zoom con dos dedos ni doble toque. En iPhone, un campo con letra
+   de menos de 16px hace zoom al tocarlo, por eso los campos van a 16px. */
+html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; font-size: 15px; line-height: 1.4; }
 button, input, select, textarea { font: inherit; color: inherit; }
+input, select, textarea { font-size: 16px; }
 button { cursor: pointer; }
 h1, h2, h3 { margin: 0; }
 a { color: inherit; text-decoration: none; }
@@ -679,7 +683,7 @@ textarea.campo { resize: vertical; }
   padding: 14px 16px; border-radius: 14px; background: var(--positivo); color: #fff; font-weight: 600; box-shadow: 0 10px 24px rgba(0,0,0,.15);
 }
 .carrito-linea { padding: 10px 0; border-bottom: 1px solid var(--borde); }
-.carrito-linea .campo { margin: 8px 0 0; padding: 8px 12px; font-size: 14px; }
+.carrito-linea .campo { margin: 8px 0 0; padding: 8px 12px; font-size: 16px; }
 
 /* ---------- fase 6: inicio con indicadores y avisos ---------- */
 .cabecera .icono.con-insignia { position: relative; color: var(--texto); }
