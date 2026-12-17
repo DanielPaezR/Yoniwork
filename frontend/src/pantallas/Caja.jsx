@@ -120,7 +120,7 @@ export default function Caja({ usuario }) {
           )}
           {e.evento && <p className="evento-hoy">🎉 Hoy: <b>{e.evento.nombre}</b>{e.evento.cobra_cover ? ` · cover ${pesosCorto(e.evento.cover)}` : ''}</p>}
 
-          <PlanoMesas key={id} negocioId={id} mesas={caja.mesas} cuentas={e.cuentas} llamados={e.llamados} alTocar={abrirCuenta} alGuardar={caja.recargar} />
+          <PlanoMesas key={id} negocioId={id} mesas={caja.mesas} cuentas={e.cuentas} llamados={e.llamados} alTocar={abrirCuenta} alGuardar={caja.recargar} esDisco={negocio?.tipo === 'discoteca'} />
 
           {negocio?.tipo !== 'discoteca' && <Domicilios negocioId={id} negocio={negocio} cuentas={e.cuentas} recargar={caja.recargar} />}
 
@@ -182,9 +182,9 @@ export default function Caja({ usuario }) {
           <button className="boton grande" onClick={() => { const m = porLimpiar; setPorLimpiar(null); abrirCuenta(m) }}>Llegaron clientes: tomar pedido</button>
         </Hoja>
       )}
-      {hojaAbierta === 'gasto' && <GastoCaja negocioId={id} alCerrar={() => setHoja(null)} alGuardar={caja.recargar} />}
+      {hojaAbierta === 'gasto' && <GastoCaja negocioId={id} alCerrar={() => setHoja(null)} alGuardar={caja.recargar} esDisco={negocio?.tipo === 'discoteca'} />}
       {hojaAbierta === 'cerrar' && e?.turno && (
-        <CerrarCaja negocioId={id} estado={e} alCerrar={() => setHoja(null)} alGuardar={caja.recargar} />
+        <CerrarCaja negocioId={id} estado={e} alCerrar={() => setHoja(null)} alGuardar={caja.recargar} esDisco={negocio?.tipo === 'discoteca'} />
       )}
     </>
   )

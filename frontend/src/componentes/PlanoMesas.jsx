@@ -1,7 +1,12 @@
 // Plano del salón visto desde arriba: cada mesa es un cuadro con el color de
 // su estado, y alrededor lo que sirve para ubicarse (ventanas, postes,
-// cuadros, ventilador, barra…), porque en El Mirador las mesas se llaman por
+// cuadros, barra, entrada…), porque en El Mirador las mesas se llaman por
 // lo que tienen cerca: "Loro", "Ventana 2", "Poste 1".
+//
+// Todo el negocio es un solo plano ("General"). Cada celda es una mesa de
+// 80×80; una mesa de verdad puede ser de 1, 2 o 3 de esas juntas (ancho ×
+// fondo). En la discoteca, además, las celdas se pintan por zona (VIP,
+// Pista, Barra…) y cada mesa queda en la zona donde está.
 //
 // Las mesas van en una cuadrícula de columnas (ancho) × filas (fondo) que se
 // elige al acomodar (El Mirador: 3 × 4). No toda celda tiene mesa. Al
@@ -15,14 +20,15 @@ import { pedir, uuid } from '../servicios/api'
 import { totalDe } from '../servicios/caja'
 import { pesosCorto } from '../utils/formato'
 
-const FORMAS = [['cuadrada', 'Cuadrada'], ['redonda', 'Redonda'], ['larga', 'Larga ↔'], ['alta', 'Larga ↕']]
+const FORMAS = [['cuadrada', 'Cuadrada'], ['redonda', 'Redonda']]
+const FORMAS_DISCO = [['sofa', 'Sofá'], ['periquera', 'Periquera']]
+const COLORES_ZONA = ['#f0b429', '#5aa9e6', '#a35cff', '#4caf7d', '#ef6f6c', '#ff9f43']
 
 // Lo que no es mesa: tamaño inicial en % (ancho, alto) y cómo se ve.
 export const ELEMENTOS = {
   ventana: { nombre: 'Ventana', icono: '🪟', ancho: 30, alto: 2.5 },
   poste: { nombre: 'Poste', icono: '', ancho: 5, alto: 3.75 },
   cuadro: { nombre: 'Cuadro', icono: '🖼️', ancho: 12, alto: 2.5 },
-  ventilador: { nombre: 'Ventilador', icono: '✣', ancho: 10, alto: 7.5 },
   barra: { nombre: 'Barra', icono: '', ancho: 40, alto: 6 },
   puerta: { nombre: 'Entrada', icono: '🚪', ancho: 16, alto: 2.5 },
   planta: { nombre: 'Planta', icono: '🪴', ancho: 7, alto: 5 },
@@ -49,18 +55,24 @@ const MARGEN = 6
 const RELLENO = 0.09
 export const CUADRICULA = { columnas: 3, filas: 4 }
 const MAX_LADO = 12
-const spanDe = forma => [forma === 'larga' ? 2 : 1, forma === 'alta' ? 2 : 1]
+const MAX_JUNTAS = 4
+// Cuántas mesas de 80×80 van juntas: [de ancho, de fondo].
+const spanDe = m => [m.celdas_ancho || 1, m.celdas_alto || 1]
+// Planos viejos: "larga" / "alta" eran dos mesas juntas.
+const normal = m => (m.forma === 'larga' ? { ...m, forma: 'cuadrada', celdas_ancho: Math.max(2, m.celdas_ancho || 1) }
+  : m.forma === 'alta' ? { ...m, forma: 'cuadrada', celdas_alto: Math.max(2, m.celdas_alto || 1) }
+  : { ...m, forma: m.forma || 'cuadrada' })
 const celdaAncho = g => (100 - 2 * MARGEN) / g.columnas
 const celdaAlto = g => (100 - 2 * MARGEN) / g.filas
 const redondo = v => Math.round(v * 2) / 2
 
-function rectCelda(c, r, forma, g) {
-  const [sc, sr] = spanDe(forma)
+function rectCelda(c, r, span, g) {
+  const [sc, sr] = span
   const w = celdaAncho(g), h = celdaAlto(g)
   return { pos_x: MARGEN + c * w + w * RELLENO, pos_y: MARGEN + r * h + h * RELLENO, ancho: w * sc - 2 * w * RELLENO, alto: h * sr - 2 * h * RELLENO }
 }
 const marcar = (ocup, m) => {
-  const [sc, sr] = spanDe(m.forma)
+  const [sc, sr] = spanDe(m)
   for (let i = 0; i < sc; i++) for (let j = 0; j < sr; j++) ocup.set(`${m.celda_col + i},${m.celda_fila + j}`, m.id)
 }
 // Celdas ocupadas: "col,fila" → id de la mesa (sin contar las de "excepto").
@@ -69,17 +81,17 @@ function ocupacion(mesas, excepto = []) {
   for (const m of mesas) if (!m.quitar && m.celda_col != null && !excepto.includes(m.id)) marcar(o, m)
   return o
 }
-function cabe(c, r, forma, g, ocup) {
-  const [sc, sr] = spanDe(forma)
+function cabe(c, r, span, g, ocup) {
+  const [sc, sr] = span
   if (c < 0 || r < 0 || c + sc > g.columnas || r + sr > g.filas) return false
   for (let i = 0; i < sc; i++) for (let j = 0; j < sr; j++) if (ocup.has(`${c + i},${r + j}`)) return false
   return true
 }
 // La celda libre más cerca de (cx, cy), en % del plano.
-function libreCerca(forma, g, ocup, cx = 50, cy = 50) {
+function libreCerca(span, g, ocup, cx = 50, cy = 50) {
   let mejor = null
   for (let r = 0; r < g.filas; r++) for (let c = 0; c < g.columnas; c++) {
-    if (!cabe(c, r, forma, g, ocup)) continue
+    if (!cabe(c, r, span, g, ocup)) continue
     const d = (MARGEN + (c + 0.5) * celdaAncho(g) - cx) ** 2 + (MARGEN + (r + 0.5) * celdaAlto(g) - cy) ** 2
     if (!mejor || d < mejor.d) mejor = { c, r, d }
   }
@@ -90,20 +102,20 @@ function libreCerca(forma, g, ocup, cx = 50, cy = 50) {
 function enCuadricula(mesas, g0) {
   let g = { ...g0 }
   for (;;) {
-    const lista = mesas.map(m => ({ ...m, forma: m.forma || 'cuadrada' }))
+    const lista = mesas.map(normal)
     const ocup = new Map()
     const resto = []
     for (const m of lista) {
       if (m.quitar) continue
-      if (m.celda_col != null && m.celda_fila != null && cabe(m.celda_col, m.celda_fila, m.forma, g, ocup)) marcar(ocup, m)
+      if (m.celda_col != null && m.celda_fila != null && cabe(m.celda_col, m.celda_fila, spanDe(m), g, ocup)) marcar(ocup, m)
       else resto.push(m)
     }
     let falta = false
     for (const m of resto) {
       const cx = m.pos_x != null ? Number(m.pos_x) + (Number(m.ancho) || 15) / 2 : 50
       const cy = m.pos_y != null ? Number(m.pos_y) + (Number(m.alto) || 11) / 2 : 50
-      let l = libreCerca(m.forma, g, ocup, cx, cy)
-      if (!l && (m.forma === 'larga' || m.forma === 'alta')) { m.forma = 'cuadrada'; l = libreCerca(m.forma, g, ocup, cx, cy) }
+      let l = libreCerca(spanDe(m), g, ocup, cx, cy)
+      if (!l && spanDe(m).join() !== '1,1') { m.celdas_ancho = 1; m.celdas_alto = 1; l = libreCerca([1, 1], g, ocup, cx, cy) }
       if (!l) { falta = true; break }
       m.celda_col = l.c; m.celda_fila = l.r
       marcar(ocup, m)
@@ -112,7 +124,19 @@ function enCuadricula(mesas, g0) {
     g = { ...g, filas: g.filas + 1 }
   }
 }
-const conRect = (m, g) => (m.celda_col == null ? m : { ...m, ...rectCelda(m.celda_col, m.celda_fila, m.forma, g) })
+const conRect = (m, g) => (m.celda_col == null ? m : { ...m, ...rectCelda(m.celda_col, m.celda_fila, spanDe(m), g) })
+// Zonas pintadas: "col,fila" → zona_id. Si nunca se han pintado, salen de
+// las mesas que ya tienen zona.
+function zonasIniciales(datos, mesasEnGrilla) {
+  const z = new Map()
+  if (datos.zona_celdas?.length) { for (const c of datos.zona_celdas) z.set(`${c.col},${c.fila}`, c.zona_id); return z }
+  for (const m of mesasEnGrilla) {
+    if (!m.zona_id || m.celda_col == null) continue
+    const [sc, sr] = spanDe(m)
+    for (let i = 0; i < sc; i++) for (let j = 0; j < sr; j++) z.set(`${m.celda_col + i},${m.celda_fila + j}`, m.zona_id)
+  }
+  return z
+}
 
 const minutos = f => Math.max(0, Math.floor((Date.now() - new Date(f)) / 60000))
 const tiempo = m => (m == null ? '' : m < 60 ? `${m}′` : m < 24 * 60 ? `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}` : `${Math.floor(m / 1440)}d`)
@@ -152,33 +176,32 @@ function textoEstado(e) {
   return pesosCorto(e.total)
 }
 
-export default function PlanoMesas({ negocioId, mesas, cuentas, llamados, alTocar, alGuardar }) {
+export default function PlanoMesas({ negocioId, mesas, cuentas, llamados, alTocar, alGuardar, esDisco = false }) {
   const [vista, setVista] = useState(() => { try { return localStorage.getItem('caja_vista') || 'plano' } catch { return 'plano' } })
-  const [zonaId, setZonaId] = useState(null)
-  const [editando, setEditando] = useState(null) // { mesas, elementos, g } mientras se acomoda
+  const [editando, setEditando] = useState(null) // { mesas, elementos, g, zonas, modo, pincel, zonasNuevas } mientras se acomoda
   const [elegida, setElegida] = useState(null) // 'm<id>' o 'e<clave>'
   const [flotante, setFlotante] = useState(null) // mesa que se está arrastrando: { id, x, y }
   const [guardando, setGuardando] = useState(false)
   const plano = useRef(null)
   const arrastre = useRef(null)
 
-  const zonas = useMemo(() => {
-    if (!mesas) return []
-    const z = mesas.zonas.map(z => ({ id: z.id, nombre: z.nombre, minimo: z.consumo_minimo, columnas: z.columnas, filas: z.filas, mesas: mesas.mesas.filter(m => m.zona_id === z.id) }))
-    const otras = mesas.mesas.filter(m => !m.zona_id || !mesas.zonas.some(x => x.id === m.zona_id))
-    if (otras.length || !z.length) z.push({ id: 0, nombre: z.length ? 'Otras' : 'Salón', columnas: mesas.cuadricula?.columnas, filas: mesas.cuadricula?.filas, mesas: otras })
-    return z.filter(g => g.mesas.length || g.id === 0)
-  }, [mesas])
-
-  const zona = zonas.find(z => z.id === zonaId) || zonas[0]
-  const enVista = useMemo(() => zona && enCuadricula(zona.mesas, { columnas: zona.columnas || CUADRICULA.columnas, filas: zona.filas || CUADRICULA.filas }), [zona])
-  if (!mesas || !zona) return null
+  // Un solo plano para todo el negocio.
+  const enVista = useMemo(() => {
+    if (!mesas) return null
+    const r = enCuadricula(mesas.mesas, { columnas: mesas.cuadricula?.columnas || CUADRICULA.columnas, filas: mesas.cuadricula?.filas || CUADRICULA.filas })
+    return { ...r, zonas: esDisco ? zonasIniciales(mesas, r.mesas) : new Map() }
+  }, [mesas, esDisco])
+  if (!mesas || !enVista) return null
 
   const g = editando?.g || enVista.g
   const asp = g.columnas / g.filas // ancho/alto del plano: un cuadrado de A% de ancho mide A·asp % de alto
-  const elementosZona = (mesas.elementos || []).filter(e => (e.zona_id || 0) === (zona.id || 0)).map(e => ({ ...e, clave: String(e.id) }))
+  const elementosTodos = (mesas.elementos || []).map(e => ({ ...e, clave: String(e.id) }))
   const lista = (editando?.mesas || enVista.mesas).map(m => conRect(m, g))
-  const elementos = editando?.elementos || elementosZona
+  const elementos = editando?.elementos || elementosTodos
+  const zonasDef = [...mesas.zonas, ...(editando?.zonasNuevas || [])]
+  const pintadas = editando?.zonas || enVista.zonas
+  const zonaDe = id => zonasDef.find(z => z.id === id)
+  const modoZonas = editando?.modo === 'zonas'
   const estados = Object.fromEntries(lista.map(m => [m.id, editando ? { estado: 'libre' } : estadoMesa(m, cuentas, llamados)]))
   const nombreDe = id => mesas.mesas.find(x => x.id === id)?.nombre
   const cambiarVista = v => { setVista(v); try { localStorage.setItem('caja_vista', v) } catch {} }
@@ -189,7 +212,7 @@ export default function PlanoMesas({ negocioId, mesas, cuentas, llamados, alToca
 
   // ---- acomodar ----
   function empezar() {
-    setEditando({ mesas: enVista.mesas, elementos: elementosZona, g: enVista.g })
+    setEditando({ mesas: enVista.mesas, elementos: elementosTodos, g: enVista.g, zonas: new Map(enVista.zonas), modo: 'mesas', pincel: mesas.zonas[0]?.id || null, zonasNuevas: [] })
     setElegida(null)
     setTimeout(() => plano.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50)
   }
@@ -201,8 +224,8 @@ export default function PlanoMesas({ negocioId, mesas, cuentas, llamados, alToca
     return { x: (ev.clientX - r.left) / r.width * 100, y: (ev.clientY - r.top) / r.height * 100 }
   }
   // Celda en la que cae una mesa cuya esquina está en (x, y).
-  const celdaEn = (x, y, forma) => {
-    const [sc, sr] = spanDe(forma)
+  const celdaEn = (x, y, span) => {
+    const [sc, sr] = span
     const c = Math.round((x - MARGEN) / celdaAncho(g) - RELLENO)
     const r = Math.round((y - MARGEN) / celdaAlto(g) - RELLENO)
     return { c: Math.min(Math.max(0, c), g.columnas - sc), r: Math.min(Math.max(0, r), g.filas - sr) }
@@ -211,13 +234,13 @@ export default function PlanoMesas({ negocioId, mesas, cuentas, llamados, alToca
   // Lleva la mesa a la celda (c, r). Si ahí hay otra mesa y caben cambiadas, se cambian de puesto.
   function llevar(m, c, r) {
     const resto = ocupacion(editando.mesas, [m.id])
-    if (cabe(c, r, m.forma, g, resto)) return cambiarMesa(m.id, { celda_col: c, celda_fila: r })
+    if (cabe(c, r, spanDe(m), g, resto)) return cambiarMesa(m.id, { celda_col: c, celda_fila: r })
     const otra = editando.mesas.find(x => x.id === resto.get(`${c},${r}`))
     if (!otra || otra.celda_col !== c || otra.celda_fila !== r) return
     const sinAmbas = ocupacion(editando.mesas, [m.id, otra.id])
-    if (!cabe(c, r, m.forma, g, sinAmbas)) return
+    if (!cabe(c, r, spanDe(m), g, sinAmbas)) return
     marcar(sinAmbas, { ...m, celda_col: c, celda_fila: r })
-    if (!cabe(m.celda_col, m.celda_fila, otra.forma, g, sinAmbas)) return
+    if (!cabe(m.celda_col, m.celda_fila, spanDe(otra), g, sinAmbas)) return
     setEditando(ed => ({
       ...ed, mesas: ed.mesas.map(x => (x.id === m.id ? { ...x, celda_col: c, celda_fila: r }
         : x.id === otra.id ? { ...x, celda_col: m.celda_col, celda_fila: m.celda_fila } : x)),
@@ -259,7 +282,7 @@ export default function PlanoMesas({ negocioId, mesas, cuentas, llamados, alToca
     if (!m) return
     if (!a.movido) { setElegida(elegida === a.clave ? null : a.clave); return }
     if (flotante) {
-      const { c, r } = celdaEn(flotante.x, flotante.y, m.forma)
+      const { c, r } = celdaEn(flotante.x, flotante.y, spanDe(m))
       llevar(m, c, r)
     }
     setFlotante(null)
@@ -277,17 +300,42 @@ export default function PlanoMesas({ negocioId, mesas, cuentas, llamados, alToca
     if (nueva.columnas < 1 || nueva.filas < 1 || nueva.columnas > MAX_LADO || nueva.filas > MAX_LADO) return
     const r = enCuadricula(editando.mesas, nueva)
     if (r.g.filas !== nueva.filas) return alert('No caben todas las mesas en una cuadrícula más pequeña. Quita alguna primero.')
-    setEditando(ed => ({ ...ed, mesas: r.mesas, g: nueva }))
+    const zonas = new Map([...editando.zonas].filter(([k]) => { const [c, f] = k.split(',').map(Number); return c < nueva.columnas && f < nueva.filas }))
+    setEditando(ed => ({ ...ed, mesas: r.mesas, g: nueva, zonas }))
   }
-  function forma(m, f) {
+  // Cuántas mesas de 80×80 se juntan para armar esta (de ancho × de fondo).
+  function juntar(m, sc, sr) {
+    if (sc < 1 || sr < 1 || sc > MAX_JUNTAS || sr > MAX_JUNTAS) return
+    const span = [sc, sr]
     const ocup = ocupacion(editando.mesas, [m.id])
-    if (cabe(m.celda_col, m.celda_fila, f, g, ocup)) return cambiarMesa(m.id, { forma: f })
-    const l = libreCerca(f, g, ocup, m.pos_x + m.ancho / 2, m.pos_y + m.alto / 2)
-    if (!l) return alert('No hay espacio libre para una mesa de ese tamaño.')
-    cambiarMesa(m.id, { forma: f, celda_col: l.c, celda_fila: l.r })
+    if (cabe(m.celda_col, m.celda_fila, span, g, ocup)) return cambiarMesa(m.id, { celdas_ancho: sc, celdas_alto: sr })
+    const l = libreCerca(span, g, ocup, m.pos_x + m.ancho / 2, m.pos_y + m.alto / 2)
+    if (!l) return alert('No hay espacio libre para una mesa de ese tamaño. Agranda la cuadrícula o mueve otras mesas.')
+    cambiarMesa(m.id, { celdas_ancho: sc, celdas_alto: sr, celda_col: l.c, celda_fila: l.r })
+  }
+  // Zonas (discoteca): tocar una celda la pinta con la zona elegida.
+  function pintar(c, r) {
+    setEditando(ed => {
+      const zonas = new Map(ed.zonas)
+      if (ed.pincel) zonas.set(`${c},${r}`, ed.pincel); else zonas.delete(`${c},${r}`)
+      return { ...ed, zonas }
+    })
+  }
+  async function nuevaZona() {
+    const nombre = prompt('¿Cómo se llama la zona? (ej: VIP, Pista, Barra, Terraza)')
+    if (!nombre?.trim()) return
+    const minimo = prompt('¿Consumo mínimo por mesa en esa zona? (0 si no tiene)', '0')
+    const usados = zonasDef.map(z => z.color)
+    const color = COLORES_ZONA.find(c => !usados.includes(c)) || COLORES_ZONA[zonasDef.length % COLORES_ZONA.length]
+    try {
+      const z = await pedir('POST', '/zonas', { negocio_id: negocioId, nombre: nombre.trim(), consumo_minimo: Number(String(minimo || '0').replace(/\D/g, '')) || 0, color })
+      setEditando(ed => ({ ...ed, zonasNuevas: [...ed.zonasNuevas, z], pincel: z.id }))
+    } catch (e) {
+      alert(e.message === 'Sin conexión' ? 'Necesitas señal para crear la zona.' : e.message)
+    }
   }
   function nuevaMesa(c, r) {
-    let celda = c != null ? { c, r } : libreCerca('cuadrada', g, ocupacion(editando.mesas))
+    let celda = c != null ? { c, r } : libreCerca([1, 1], g, ocupacion(editando.mesas))
     let gNueva = g
     if (!celda) {
       if (g.filas >= MAX_LADO) return alert('No hay celdas libres.')
@@ -297,7 +345,7 @@ export default function PlanoMesas({ negocioId, mesas, cuentas, llamados, alToca
     const nombre = prompt('¿Cómo le dicen a esta mesa? (ej: Loro, Ventana 2, Centro)')
     if (!nombre?.trim()) return
     const id = 'n' + uuid()
-    setEditando(ed => ({ ...ed, g: gNueva, mesas: [...ed.mesas, { id, nuevo: true, nombre: nombre.trim().slice(0, 30), forma: 'cuadrada', celda_col: celda.c, celda_fila: celda.r }] }))
+    setEditando(ed => ({ ...ed, g: gNueva, mesas: [...ed.mesas, { id, nuevo: true, nombre: nombre.trim().slice(0, 30), forma: 'cuadrada', celdas_ancho: 1, celdas_alto: 1, celda_col: celda.c, celda_fila: celda.r }] }))
     setElegida('m' + id)
   }
   function nuevoElemento(tipo) {
@@ -328,14 +376,17 @@ export default function PlanoMesas({ negocioId, mesas, cuentas, llamados, alToca
     try {
       await pedir('POST', '/mesas/plano', {
         negocio_id: negocioId,
-        zona_id: zona.id || null,
+        general: true,
         columnas: editando.g.columnas,
         filas: editando.g.filas,
+        // La zona de cada mesa es la de la celda donde empieza.
         mesas: editando.mesas.map(m => conRect(m, editando.g)).map(m => ({
           id: m.nuevo ? undefined : m.id, nuevo: !!m.nuevo, quitar: !!m.quitar, nombre: m.nombre,
           pos_x: m.pos_x, pos_y: m.pos_y, ancho: m.ancho, alto: m.alto, forma: m.forma,
-          celda_col: m.celda_col, celda_fila: m.celda_fila,
+          celda_col: m.celda_col, celda_fila: m.celda_fila, celdas_ancho: spanDe(m)[0], celdas_alto: spanDe(m)[1],
+          zona_id: esDisco ? editando.zonas.get(`${m.celda_col},${m.celda_fila}`) || null : null,
         })),
+        ...(esDisco ? { zona_celdas: [...editando.zonas].map(([k, zona_id]) => { const [col, fila] = k.split(',').map(Number); return { col, fila, zona_id } }) } : {}),
         elementos: editando.elementos.map(({ tipo, etiqueta, pos_x, pos_y, ancho, alto }) => ({ tipo, etiqueta, pos_x, pos_y, ancho, alto })),
       })
       setEditando(null)
@@ -352,20 +403,24 @@ export default function PlanoMesas({ negocioId, mesas, cuentas, llamados, alToca
   const visibles = lista.filter(m => !m.quitar)
   const ocupadas = editando ? ocupacion(editando.mesas) : null
   const flot = flotante && lista.find(x => x.id === flotante.id)
-  const destino = flot ? { ...celdaEn(flotante.x, flotante.y, flot.forma), forma: flot.forma } : null
-  const enDestino = (c, r) => destino && c >= destino.c && c < destino.c + spanDe(destino.forma)[0] && r >= destino.r && r < destino.r + spanDe(destino.forma)[1]
+  const destino = flot ? { ...celdaEn(flotante.x, flotante.y, spanDe(flot)), span: spanDe(flot) } : null
+  const enDestino = (c, r) => destino && c >= destino.c && c < destino.c + destino.span[0] && r >= destino.r && r < destino.r + destino.span[1]
+  // Zonas que se ven en el plano (con su celda de arriba a la izquierda para el letrero).
+  const zonasVistas = []
+  for (const [k, id] of pintadas) {
+    const [c, r] = k.split(',').map(Number)
+    if (c >= g.columnas || r >= g.filas || !zonaDe(id)) continue
+    const z = zonasVistas.find(x => x.id === id)
+    if (!z) zonasVistas.push({ id, c, r })
+    else if (r < z.r || (r === z.r && c < z.c)) Object.assign(z, { c, r })
+  }
+  // Celda de zona: el cuadro completo de la celda (sin el espacio entre mesas).
+  const rectZona = (c, r) => ({ left: `${MARGEN + c * celdaAncho(g)}%`, top: `${MARGEN + r * celdaAlto(g)}%`, width: `${celdaAncho(g)}%`, height: `${celdaAlto(g)}%` })
 
   return (
     <section className="tarjeta plano-tarjeta">
       <div className="fila-titulo">
-        {zonas.length > 1 ? (
-          <div className="chips desplazable sin-margen">
-            {zonas.map(z => (
-              <button key={z.id} className={`chip ${z.id === zona.id ? 'activo' : ''}`} disabled={!!editando}
-                onClick={() => setZonaId(z.id)}>{z.nombre}</button>
-            ))}
-          </div>
-        ) : <h3>{zona.nombre}</h3>}
+        <h3>General</h3>
         {!editando && (
           <div className="segmentos mini">
             <button className={`segmento ${vista === 'plano' ? 'activo' : ''}`} onClick={() => cambiarVista('plano')} aria-label="Ver plano"><LayoutGrid size={15} /></button>
@@ -373,7 +428,13 @@ export default function PlanoMesas({ negocioId, mesas, cuentas, llamados, alToca
           </div>
         )}
       </div>
-      {zona.minimo > 0 && <small className="tenue">Consumo mínimo {pesosCorto(zona.minimo)}</small>}
+      {esDisco && !editando && zonasVistas.length > 0 && (
+        <div className="zonas-leyenda">
+          {zonasVistas.map(({ id }) => { const z = zonaDe(id); return (
+            <span key={id}><i style={{ background: z.color }} />{z.nombre}{z.consumo_minimo > 0 && <em> · mín {pesosCorto(z.consumo_minimo)}</em>}</span>
+          ) })}
+        </div>
+      )}
 
       {!editando && visibles.length > 0 && (
         <div className="estados-resumen">
@@ -387,7 +448,24 @@ export default function PlanoMesas({ negocioId, mesas, cuentas, llamados, alToca
         <p className="tenue">Aún no hay mesas. Toca <b>Acomodar</b> para dibujar el salón: elige de cuántas mesas es la cuadrícula, toca cada celda para poner una mesa con el nombre que le dicen (Loro, Ventana 1, Centro…) y agrega las ventanas, postes y cuadros para ubicarse.</p>
       )}
 
-      {editando && (
+      {editando && esDisco && (
+        <div className="segmentos dos">
+          <button className={`segmento ${!modoZonas ? 'activo' : ''}`} onClick={() => { setEditando(ed => ({ ...ed, modo: 'mesas' })); setElegida(null) }}>Mesas</button>
+          <button className={`segmento ${modoZonas ? 'activo' : ''}`} onClick={() => { setEditando(ed => ({ ...ed, modo: 'zonas' })); setElegida(null) }}>Zonas</button>
+        </div>
+      )}
+      {modoZonas && (
+        <div className="chips desplazable">
+          {zonasDef.map(z => (
+            <button key={z.id} className={`chip mini zona-pincel ${editando.pincel === z.id ? 'activo' : ''}`} onClick={() => setEditando(ed => ({ ...ed, pincel: z.id }))}>
+              <i style={{ background: z.color }} />{z.nombre}
+            </button>
+          ))}
+          <button className={`chip mini ${editando.pincel == null ? 'activo' : ''}`} onClick={() => setEditando(ed => ({ ...ed, pincel: null }))}>Sin zona</button>
+          <button className="chip mini" onClick={nuevaZona}><Plus size={12} /> Zona</button>
+        </div>
+      )}
+      {editando && !modoZonas && (
         <div className="cuadricula-control">
           <span>Cuadrícula</span>
           <div className="contador">
@@ -421,9 +499,21 @@ export default function PlanoMesas({ negocioId, mesas, cuentas, llamados, alToca
         <div ref={plano} className={`plano ${editando ? 'editando' : ''}`} style={{ aspectRatio: `${g.columnas} / ${g.filas}` }}
           onPointerMove={mover} onPointerUp={soltar} onPointerCancel={soltar}
           onClick={ev => { if (editando && ev.target === plano.current) setElegida(null) }}>
-          {editando && Array.from({ length: g.filas }, (_, r) => Array.from({ length: g.columnas }, (_, c) => {
+          {[...pintadas].map(([k, id]) => {
+            const [c, r] = k.split(',').map(Number)
+            const z = zonaDe(id)
+            if (!z || c >= g.columnas || r >= g.filas) return null
+            return <div key={'z' + k} className="zona-celda" style={{ ...rectZona(c, r), '--zona': z.color }} />
+          })}
+          {zonasVistas.map(({ id, c, r }) => (
+            <span key={'zl' + id} className="zona-letrero" style={{ left: `${MARGEN + c * celdaAncho(g)}%`, top: `${MARGEN + r * celdaAlto(g)}%`, '--zona': zonaDe(id).color }}>{zonaDe(id).nombre}</span>
+          ))}
+          {modoZonas && Array.from({ length: g.filas }, (_, r) => Array.from({ length: g.columnas }, (_, c) => (
+            <button key={'p' + c + ',' + r} className="pintar-celda" style={rectZona(c, r)} aria-label={`Pintar celda ${c + 1},${r + 1}`} onClick={() => pintar(c, r)} />
+          )))}
+          {editando && !modoZonas && Array.from({ length: g.filas }, (_, r) => Array.from({ length: g.columnas }, (_, c) => {
             const libre = !ocupadas.has(`${c},${r}`)
-            const rc = rectCelda(c, r, 'cuadrada', g)
+            const rc = rectCelda(c, r, [1, 1], g)
             return (
               <button key={`${c},${r}`} className={`celda ${libre ? 'libre' : ''} ${enDestino(c, r) ? 'destino' : ''}`}
                 style={{ left: `${rc.pos_x}%`, top: `${rc.pos_y}%`, width: `${rc.ancho}%`, height: `${rc.alto}%` }}
@@ -446,10 +536,11 @@ export default function PlanoMesas({ negocioId, mesas, cuentas, llamados, alToca
           {visibles.map(m => {
             const e = estados[m.id]
             const f = flotante?.id === m.id ? flotante : null
-            const estilo = { left: `${f ? f.x : m.pos_x}%`, top: `${f ? f.y : m.pos_y}%`, width: `${m.ancho}%`, height: `${m.alto}%`, '--letras': Math.max(5, ...m.nombre.split(/\s+/).map(w => w.length)) }
+            const [sc, sr] = spanDe(m)
+            const estilo = { left: `${f ? f.x : m.pos_x}%`, top: `${f ? f.y : m.pos_y}%`, width: `${m.ancho}%`, height: `${m.alto}%`, '--letras': Math.max(5, ...m.nombre.split(/\s+/).map(w => w.length)), '--sc': sc, '--sr': sr }
             return (
               <button key={m.id} style={estilo}
-                className={`mesa-plano ${m.forma} e-${e.estado} ${e.principal ? 'unida' : ''} ${elegida === 'm' + m.id ? 'elegida' : ''} ${f ? 'flotando' : ''}`}
+                className={`mesa-plano ${m.forma} ${sc * sr > 1 ? 'juntas' : ''} e-${e.estado} ${e.principal ? 'unida' : ''} ${elegida === 'm' + m.id ? 'elegida' : ''} ${f ? 'flotando' : ''}`}
                 onPointerDown={ev => abajo(ev, 'm' + m.id, m)}
                 onClick={() => { if (!editando) alTocar(m, e) }}>
                 <strong>{m.nombre}</strong>
@@ -462,6 +553,9 @@ export default function PlanoMesas({ negocioId, mesas, cuentas, llamados, alToca
 
       {editando ? (
         <div className="plano-editor">
+          {modoZonas ? (
+            <p className="tenue pequeño">Elige una zona y toca las celdas que le tocan, como pintando. Cada mesa queda en la zona de la celda donde empieza.</p>
+          ) : <>
           <p className="tenue pequeño">
             {selMesa ? <>Arrastra <b>{selMesa.nombre}</b> o toca una celda vacía para pasarla ahí. Si la sueltas sobre otra mesa, se cambian de puesto.</>
               : 'Arrastra las mesas de celda en celda. Toca una celda vacía (+) para poner una mesa nueva.'}
@@ -473,8 +567,25 @@ export default function PlanoMesas({ negocioId, mesas, cuentas, llamados, alToca
                   onChange={ev => cambiarMesa(selMesa.id, { nombre: ev.target.value })} />
                 <button className="boton peligro" onClick={() => quitarMesa(selMesa)} aria-label="Quitar mesa"><Trash2 size={16} /></button>
               </div>
+              <div className="juntas-control">
+                <span>Mesas de 80×80 juntas</span>
+                <div className="contador">
+                  <button className="icono" aria-label="Menos de ancho" onClick={() => juntar(selMesa, spanDe(selMesa)[0] - 1, spanDe(selMesa)[1])}><Minus size={16} /></button>
+                  <b>{spanDe(selMesa)[0]}</b>
+                  <button className="icono" aria-label="Más de ancho" onClick={() => juntar(selMesa, spanDe(selMesa)[0] + 1, spanDe(selMesa)[1])}><Plus size={16} /></button>
+                </div>
+                <small>de ancho ×</small>
+                <div className="contador">
+                  <button className="icono" aria-label="Menos de fondo" onClick={() => juntar(selMesa, spanDe(selMesa)[0], spanDe(selMesa)[1] - 1)}><Minus size={16} /></button>
+                  <b>{spanDe(selMesa)[1]}</b>
+                  <button className="icono" aria-label="Más de fondo" onClick={() => juntar(selMesa, spanDe(selMesa)[0], spanDe(selMesa)[1] + 1)}><Plus size={16} /></button>
+                </div>
+                <small>de fondo = <b>{spanDe(selMesa)[0] * spanDe(selMesa)[1]}</b> {spanDe(selMesa)[0] * spanDe(selMesa)[1] === 1 ? 'mesa' : 'mesas'}</small>
+              </div>
               <div className="chips">
-                {FORMAS.map(([k, t]) => <button key={k} className={`chip mini ${selMesa.forma === k ? 'activo' : ''}`} onClick={() => forma(selMesa, k)}>{t}</button>)}
+                {(esDisco ? [...FORMAS, ...FORMAS_DISCO] : FORMAS).map(([k, t]) => (
+                  <button key={k} className={`chip mini ${selMesa.forma === k ? 'activo' : ''}`} onClick={() => cambiarMesa(selMesa.id, { forma: k })}>{t}</button>
+                ))}
               </div>
             </div>
           )}
@@ -501,6 +612,7 @@ export default function PlanoMesas({ negocioId, mesas, cuentas, llamados, alToca
               ))}
             </div>
           </div>
+          </>}
           <div className="fila">
             <button className="boton" onClick={cancelar}><X size={16} /> Cancelar</button>
             <button className="boton primario crece" disabled={guardando} onClick={guardar}><Check size={16} /> Guardar plano</button>

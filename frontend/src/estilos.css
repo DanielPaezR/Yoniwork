@@ -1395,3 +1395,28 @@ textarea.campo { resize: vertical; }
 .plano.editando .mesa-plano.flotando { transition: none; }
 .plano.editando .celda.libre { z-index: 1; }
 .plano.editando .elemento.elegida { z-index: 3; }
+
+/* ---------- plano general: mesas juntas y zonas pintadas ---------- */
+/* Al acomodar, lo que no es mesa (entrada, ventanas, cuadros…) queda encima de las celdas para poder arrastrarlo. */
+.plano.editando .elemento { z-index: 2; }
+.plano.editando .mesa-plano { z-index: 3; }
+.plano.editando .mesa-plano.flotando, .plano.editando .elemento.elegida { z-index: 5; }
+/* Mesa armada con varias de 80×80: se ven las uniones. */
+.mesa-plano.juntas::before { content: ''; position: absolute; inset: 0; pointer-events: none; border-radius: inherit;
+  background-image: linear-gradient(to right, rgba(23,50,74,.22) 1.5px, transparent 1.5px), linear-gradient(to bottom, rgba(23,50,74,.22) 1.5px, transparent 1.5px);
+  background-size: calc(100% / var(--sc, 1)) 100%, 100% calc(100% / var(--sr, 1));
+  background-position: calc(-1.5px / 2) 0, 0 calc(-1.5px / 2); }
+.mesa-plano.redonda.juntas::before { display: none; }
+.mesa-plano > * { position: relative; }
+.mesa-plano.sofa { border-radius: 14px 14px 6px 6px; border-top-width: 7px; }
+.mesa-plano.periquera { border-radius: 50%; box-shadow: 0 0 0 3px #fff, 0 0 0 5px currentColor; }
+.zona-celda { position: absolute; z-index: 0; background: color-mix(in srgb, var(--zona) 22%, transparent); pointer-events: none; }
+.zona-letrero { position: absolute; z-index: 4; transform: translateY(-50%); margin-left: 4px; padding: 0 5px; border-radius: 6px; font-size: 10px; font-weight: 700; color: #17324a; background: color-mix(in srgb, var(--zona) 55%, white); pointer-events: none; white-space: nowrap; }
+.pintar-celda { position: absolute; z-index: 6; padding: 0; border: 1px dashed rgba(23,50,74,.25); background: transparent; cursor: pointer; }
+.zonas-leyenda { display: flex; flex-wrap: wrap; gap: 6px 12px; margin: 4px 0 6px; font-size: 12px; }
+.zonas-leyenda span, .zona-pincel { display: inline-flex; align-items: center; gap: 5px; }
+.zonas-leyenda i, .zona-pincel i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+.zonas-leyenda em { font-style: normal; color: var(--tenue); }
+.juntas-control { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0; font-size: 13px; }
+.juntas-control > span { width: 100%; font-weight: 600; }
+.plano { -webkit-user-select: none; user-select: none; }

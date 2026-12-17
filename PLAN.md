@@ -168,11 +168,13 @@ Todo, menos la recepción de Yoni y la configuración del menú, funciona sin se
 ## El salón del encargado y los domicilios (17 dic 2026)
 
 - **Plano aéreo con estados.** Cada mesa tiene un color: verde = hay comida lista para llevar; naranja = piden la cuenta, llaman al mesero o pidieron por QR (titila); azul = esperando la comida (con minutos); amarillo = sentados sin pedir; rayado gris = ya pagaron, falta limpiar; blanco = libre. Arriba hay un resumen con cuántas mesas hay en cada estado.
-- **Mesas con nombre.** En El Mirador las mesas no tienen número: se llaman por lo que tienen cerca (Loro, Colores, Poste 1, Poste 2, Ventana 1–3, Ventilador, Centro). En "Acomodar" se crean, renombran, mueven y quitan mesas, y se dibujan ventanas, postes, cuadros, ventilador, barra, puerta, cocina, plantas y paredes como referencia. El encargado también puede hacerlo.
-- **Cuadrícula.** En "Acomodar" se elige de cuántas mesas es el salón (El Mirador: 3 de ancho × 4 de fondo; sirve igual para cada zona de la discoteca). No todas las celdas tienen mesa.
+- **Mesas con nombre.** En El Mirador las mesas no tienen número: se llaman por lo que tienen cerca (Loro, Colores, Poste 1, Poste 2, Ventana 1–3, Ventilador, Centro). En "Acomodar" se crean, renombran, mueven y quitan mesas, y se dibujan ventanas, postes, cuadros, barra, entrada, cocina, plantas y paredes como referencia. El encargado también puede hacerlo.
+- **Cuadrícula.** En "Acomodar" se elige de cuántas mesas es el salón (El Mirador: 3 de ancho × 4 de fondo). Todo el negocio es un solo plano, "General". No todas las celdas tienen mesa.
   - Las mesas se arrastran de celda en celda. Si se sueltan sobre otra mesa, se cambian de puesto.
   - También se puede tocar una mesa y luego la celda vacía a donde va. Tocar una celda vacía (+) sin nada elegido pone una mesa nueva ahí.
-  - Una mesa "Larga" ocupa 2 celdas. Las ventanas, cuadros y demás elementos se mueven libres alrededor.
+  - Cada celda es una mesa de 80×80. Una mesa con nombre se arma juntando varias: se elige cuántas de ancho × de fondo (El Mirador: de a 2 o de a 3) y en el plano se ven las uniones. Formas: cuadrada o redonda; en la discoteca también sofá y periquera.
+  - La entrada, las ventanas, los cuadros y demás elementos se arrastran libres (al acomodar quedan encima de las celdas). El ventilador se quitó: está en el techo.
+  - **Zonas de la discoteca.** En "Acomodar → Zonas" se elige una zona (VIP, Pista, Barra… o "+ Zona" con su consumo mínimo) y se tocan las celdas que le tocan, como pintando. Cada mesa queda en la zona de la celda donde empieza. En el restaurante no hay zonas.
 - **Juntar mesas.** Para grupos grandes, desde la cuenta (botón de juntar) se escogen las mesas libres que se unen; quedan con una sola cuenta y en el plano dicen "+ Centro". Ahí mismo se puede pasar la cuenta a otra mesa.
 - **Por limpiar.** Al cobrar, la mesa queda "por limpiar" hasta que alguien toque "Ya está limpia" (o lleguen clientes nuevos).
 - **Domicilios por WhatsApp.** Dos caminos: (1) "+ Domicilio" con celular, nombre, dirección y forma de pago, y se anotan los platos como en una mesa; (2) el cliente pide solo por el enlace `/d/…`, que muestra el menú de hoy y toda la carta, y llega a Pedidos para confirmar. La lista de domicilios muestra en qué va cada uno hasta tocar "Salió el domicilio".
