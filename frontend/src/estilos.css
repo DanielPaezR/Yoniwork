@@ -1425,3 +1425,5 @@ textarea.campo { resize: vertical; }
 .juntas-control > span { width: 100%; font-weight: 600; }
 .plano { -webkit-user-select: none; user-select: none; }
 .falta-precio { color: var(--amarillo-texto); font-size: 13px; font-weight: 600; }
+.ep-aviso { margin: 0 0 8px; padding: 8px 10px; border-radius: 10px; background: var(--amarillo-suave); color: var(--amarillo-texto); font-size: 13px; }
+.ci-cambio { margin-left: 8px; padding: 1px 6px; border-radius: 6px; background: #ef6f6c; color: #fff; font-style: normal; font-size: .7em; font-weight: 800; vertical-align: middle; }

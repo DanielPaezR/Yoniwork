@@ -4,7 +4,7 @@ import { useNavigate, useParams, useSearchParams, Link } from 'react-router-dom'
 import { Minus, Plus, Search, Clock, Trash2, Wallet, CalendarHeart, QrCode, ChefHat, Send, Check, Maximize2, X, Pencil, Combine, Bike, Bell, Receipt } from 'lucide-react'
 import { escribir, uuid, pedir } from '../servicios/api'
 import { useCaja, refCuenta, refItem, totalDe } from '../servicios/caja'
-import { tieneOpciones, textoOpciones, claveLinea, generalesDe, sinPrecio } from '../servicios/platos'
+import { tieneOpciones, textoOpciones, claveLinea, generalesDe, sinPrecio, eleccionDe } from '../servicios/platos'
 import { pesos, pesosCorto } from '../utils/formato'
 import Cobrar from '../componentes/Cobrar'
 import ElegirPlato from '../componentes/ElegirPlato'
@@ -129,7 +129,7 @@ export default function Cuenta() {
 
   function tocarPlato(p) {
     if (!p.disponible) return
-    if (sinPrecio(p)) return alert(`A ${p.nombre} aún no le han puesto precio. Yoni lo pone en Más → Menú y mesas.`)
+    if (sinPrecio(p)) return alert(`A ${p.nombre} aún no le han puesto precio. Se pone en Más → Menú y mesas.`)
     if (tieneOpciones(p, generalesDe(p, caja.menu))) setEligiendo({ plato: p })
     else anotar(p)
   }
@@ -165,6 +165,23 @@ export default function Cuenta() {
       await escribir(`/caja/items/${refItem(item)}`, { cantidad },
         { metodo: 'PATCH', descripcion: `${titulo}: ${item.nombre} ×${cantidad}` })
     } catch (e) { alert(e.message) }
+    caja.recargar()
+  }
+
+  // Cambiar un plato que ya se pidió (se acabó algo, cambió de opinión…).
+  function editarEnviado(i) {
+    const plato = caja.menu?.items.find(p => p.id === i.menu_item_id)
+    if (!plato) return
+    const generales = generalesDe(plato, caja.menu)
+    setEligiendo({ plato, enviado: i, linea: eleccionDe(i, plato, generales) })
+  }
+  async function guardarEnviado(i, l) {
+    const linea = { presentacion_id: l.presentacion_id, sin: l.sin, extras: l.extras, adiciones: l.adiciones, notas: l.notas }
+    try {
+      await escribir(`/caja/items/${refItem(i)}`, { linea, cantidad: l.cantidad },
+        { metodo: 'PATCH', descripcion: `${titulo}: cambio en ${i.nombre}` })
+    } catch (e) { alert(e.message) }
+    setEligiendo(null)
     caja.recargar()
   }
 
@@ -259,7 +276,11 @@ export default function Cuenta() {
             {g.enviados.map(i => (
               <div key={refItem(i)} className={`item-cuenta ${i.pendiente ? 'pendiente-envio' : ''}`}>
                 <div className="crece">
-                  <strong>{i.cantidad > 1 && <b>{i.cantidad}× </b>}{i.nombre}</strong>
+                  {i.menu_item_id && i.estado !== 'entregado' && caja.menu?.items.some(p => p.id === i.menu_item_id) ? (
+                    <button className="texto-boton" onClick={() => editarEnviado(i)} aria-label={`Cambiar ${i.nombre}`}>
+                      <strong>{i.cantidad > 1 && <b>{i.cantidad}× </b>}{i.nombre} <Pencil size={11} className="tenue" /></strong>
+                    </button>
+                  ) : <strong>{i.cantidad > 1 && <b>{i.cantidad}× </b>}{i.nombre}</strong>}
                   {(i.opciones || i.notas) && <small className="opciones-item">{[textoOpciones(i.opciones), i.notas].filter(Boolean).join(' · ')}</small>}
                   <Estado item={i} alEntregar={() => i.id && entregar([i.id])} />
                 </div>
@@ -313,7 +334,7 @@ export default function Cuenta() {
           <button key={c.id} className={`chip ${categoria === c.id ? 'activo' : ''}`} onClick={() => setCategoria(c.id)}>{c.nombre}</button>
         ))}
       </div>
-      {caja.menu && caja.menu.items.length === 0 && <p className="tenue">El menú está vacío. Yoni lo arma en Más → Menú y mesas.</p>}
+      {caja.menu && caja.menu.items.length === 0 && <p className="tenue">El menú está vacío. Se arma en Más → Menú y mesas.</p>}
       <div className={`platos ${borrador.length ? 'con-envio' : ''}`}>
         {platos.map(p => {
           const n = (usados[p.id] || 0) + borrador.filter(l => l.menu_item_id === p.id).reduce((a, l) => a + l.cantidad, 0)
@@ -345,10 +366,13 @@ export default function Cuenta() {
 
       {eligiendo && (
         <ElegirPlato plato={eligiendo.plato} inicial={eligiendo.linea} generales={generalesDe(eligiendo.plato, caja.menu)}
-          textoBoton={eligiendo.linea ? 'Guardar' : 'Agregar'}
-          alQuitar={eligiendo.linea ? () => { cambiarLinea(eligiendo.linea.clave, { cantidad: 0 }); setEligiendo(null) } : null}
+          textoBoton={eligiendo.enviado ? 'Guardar cambio' : eligiendo.linea ? 'Guardar' : 'Agregar'}
+          aviso={eligiendo.enviado && eligiendo.enviado.estado !== 'entregado' && eligiendo.enviado.destino === 'cocina' ? 'Ya está en la cocina: le saldrá marcado CAMBIÓ.' : null}
+          alQuitar={eligiendo.enviado ? () => { setEligiendo(null); cambiar(eligiendo.enviado, 0) }
+            : eligiendo.linea ? () => { cambiarLinea(eligiendo.linea.clave, { cantidad: 0 }); setEligiendo(null) } : null}
           alCerrar={() => setEligiendo(null)}
           alAgregar={l => {
+            if (eligiendo.enviado) return guardarEnviado(eligiendo.enviado, l)
             if (eligiendo.linea) {
               setBorrador(bs => bs.map(b => (b.clave === eligiendo.linea.clave ? { ...b, ...l, clave: b.clave, puesto: b.puesto } : b)))
             } else anotar(eligiendo.plato, l)

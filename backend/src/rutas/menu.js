@@ -29,6 +29,27 @@ async function negocioDeFila(tabla, id) {
   return f?.negocio_id;
 }
 
+// Menú (platos, precios, categorías, fotos): Yoni en cualquier negocio; el
+// encargado solo en el suyo.
+const puedeMenu = (u, negocioId) => u.rol === 'admin' || (u.rol === 'encargado' && u.negocio_id && Number(u.negocio_id) === Number(negocioId));
+function negocioMenu(req, res) {
+  const id = Number(req.query.negocio_id || req.body?.negocio_id || req.usuario.negocio_id);
+  if (!id) { res.status(400).json({ error: 'Elige el negocio' }); return null; }
+  if (!puedeMenu(req.usuario, id)) { res.status(403).json({ error: 'Solo puedes cambiar el menú de tu negocio' }); return null; }
+  return id;
+}
+// Para rutas /:id de una tabla del menú: deja seguir solo si es de su negocio.
+// soloAgotado: los demás del negocio (mesero, barra) pueden marcar agotado.
+const delMenu = (tabla, soloAgotado = false) => async (req, res, next) => {
+  const negocioId = await negocioDeFila(tabla, req.params.id);
+  if (!negocioId) return res.status(404).json({ error: 'No existe' });
+  const delNegocio = req.usuario.negocio_id && Number(req.usuario.negocio_id) === Number(negocioId);
+  if (!puedeMenu(req.usuario, negocioId) && !(soloAgotado && delNegocio)) return res.status(403).json({ error: 'Solo puedes cambiar el menú de tu negocio' });
+  req.negocioFila = negocioId;
+  if (req.body?.categoria_id && await negocioDeFila('menu_categorias', req.body.categoria_id) !== negocioId) return res.status(400).json({ error: 'Categoría inválida' });
+  next();
+};
+
 // Actualiza solo los campos permitidos que vengan en el cuerpo.
 async function actualizar(tabla, id, cuerpo, permitidos, extraWhere = '', extraParams = []) {
   const campos = permitidos.filter(c => cuerpo[c] !== undefined);
@@ -54,8 +75,8 @@ r.get('/menu', async (req, res) => {
   res.json({ categorias: cats.rows, items: await conOpciones(pool, items.rows) });
 });
 
-r.post('/menu/categorias', requiereRol('admin'), async (req, res) => {
-  const negocioId = negocioDe(req, res); if (!negocioId) return;
+r.post('/menu/categorias', async (req, res) => {
+  const negocioId = negocioMenu(req, res); if (!negocioId) return;
   const { nombre, destino } = req.body || {};
   if (!nombre?.trim()) return res.status(400).json({ error: 'Escribe el nombre' });
   const { rows } = await pool.query(
@@ -66,14 +87,15 @@ r.post('/menu/categorias', requiereRol('admin'), async (req, res) => {
   res.status(201).json(rows[0]);
 });
 
-r.put('/menu/categorias/:id', requiereRol('admin'), async (req, res) => {
+r.put('/menu/categorias/:id', delMenu('menu_categorias'), async (req, res) => {
   const fila = await actualizar('menu_categorias', req.params.id, req.body || {}, ['nombre', 'destino', 'orden', 'activo', 'adiciones']);
   fila ? res.json(fila) : res.status(404).json({ error: 'No existe' });
 });
 
-r.post('/menu/items', requiereRol('admin'), async (req, res) => {
-  const negocioId = negocioDe(req, res); if (!negocioId) return;
+r.post('/menu/items', async (req, res) => {
+  const negocioId = negocioMenu(req, res); if (!negocioId) return;
   const { nombre, precio, categoria_id, descripcion, costo_afuera } = req.body || {};
+  if (categoria_id && await negocioDeFila('menu_categorias', categoria_id) !== negocioId) return res.status(400).json({ error: 'Categoría inválida' });
   if (!nombre?.trim()) return res.status(400).json({ error: 'Escribe el nombre' });
   if (!(Number(precio) >= 0)) return res.status(400).json({ error: 'Precio inválido' });
   const { rows } = await pool.query(
@@ -85,15 +107,12 @@ r.post('/menu/items', requiereRol('admin'), async (req, res) => {
   res.status(201).json(rows[0]);
 });
 
-r.put('/menu/items/:id', async (req, res) => {
-  // El encargado solo puede marcar agotado / disponible en su negocio.
-  const esAdmin = req.usuario.rol === 'admin';
-  const permitidos = esAdmin
+r.put('/menu/items/:id', delMenu('menu_items', true), async (req, res) => {
+  // Yoni y el encargado (en su negocio) cambian todo; otros roles del negocio, solo agotado / disponible.
+  const permitidos = ['admin', 'encargado'].includes(req.usuario.rol)
     ? ['nombre', 'precio', 'categoria_id', 'descripcion', 'disponible', 'visible_publico', 'orden', 'activo', 'costo_afuera']
     : ['disponible'];
-  const fila = esAdmin
-    ? await actualizar('menu_items', req.params.id, req.body || {}, permitidos)
-    : await actualizar('menu_items', req.params.id, req.body || {}, permitidos, 'AND negocio_id = $3', [req.usuario.negocio_id]);
+  const fila = await actualizar('menu_items', req.params.id, req.body || {}, permitidos);
   fila ? res.json({ ...fila, precio: Number(fila.precio), costo_afuera: fila.costo_afuera == null ? null : Number(fila.costo_afuera) }) : res.status(404).json({ error: 'No existe' });
 });
 
@@ -102,7 +121,7 @@ r.put('/menu/items/:id', async (req, res) => {
 const TIPOS_FOTO = ['image/jpeg', 'image/webp', 'image/png'];
 const SELECT_ITEM = 'id, categoria_id, nombre, descripcion, precio::float AS precio, foto_url, disponible, visible_publico, orden, costo_afuera::float AS costo_afuera';
 
-r.put('/menu/items/:id/foto', requiereRol('admin'), async (req, res) => {
+r.put('/menu/items/:id/foto', delMenu('menu_items'), async (req, res) => {
   const m = /^data:(image\/[a-z]+);base64,([A-Za-z0-9+/=]+)$/.exec(req.body?.imagen || '');
   if (!m || !TIPOS_FOTO.includes(m[1])) return res.status(400).json({ error: 'La foto debe ser JPG, PNG o WebP' });
   const imagen = Buffer.from(m[2], 'base64');
@@ -121,7 +140,7 @@ r.put('/menu/items/:id/foto', requiereRol('admin'), async (req, res) => {
   rows[0] ? res.json(rows[0]) : res.status(404).json({ error: 'No existe' });
 });
 
-r.delete('/menu/items/:id/foto', requiereRol('admin'), async (req, res) => {
+r.delete('/menu/items/:id/foto', delMenu('menu_items'), async (req, res) => {
   await pool.query('DELETE FROM menu_fotos WHERE item_id = $1', [req.params.id]);
   const { rows } = await pool.query(`UPDATE menu_items SET foto_url = NULL WHERE id = $1 RETURNING ${SELECT_ITEM}`, [req.params.id]);
   rows[0] ? res.json(rows[0]) : res.status(404).json({ error: 'No existe' });
@@ -132,7 +151,7 @@ r.delete('/menu/items/:id/foto', requiereRol('admin'), async (req, res) => {
 // { presentaciones: [{ id?, nombre, precio }], ingredientes: [{ id?, nombre, tipo, precio, presentaciones: [indices o ids] }] }
 // En ingredientes.presentaciones se usan las POSICIONES (0, 1…) de la lista
 // de presentaciones enviada, porque las nuevas aún no tienen id.
-r.put('/menu/items/:id/opciones', requiereRol('admin'), async (req, res) => {
+r.put('/menu/items/:id/opciones', delMenu('menu_items'), async (req, res) => {
   const itemId = Number(req.params.id);
   const pres = Array.isArray(req.body.presentaciones) ? req.body.presentaciones.slice(0, 12) : [];
   const ings = Array.isArray(req.body.ingredientes) ? req.body.ingredientes.slice(0, 60) : [];

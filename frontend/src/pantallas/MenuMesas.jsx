@@ -8,34 +8,38 @@ import { achicarFoto } from '../servicios/fotos'
 import { useDatos, pedir } from '../servicios/api'
 import { pesos, aNumero, conPuntos } from '../utils/formato'
 
-// Configuración (Yoni): menú y mesas de cada negocio. Requiere señal.
-export default function MenuMesas() {
+// Configuración: menú y mesas. Yoni ve todos los negocios; el encargado,
+// solo el suyo (sin códigos QR ni enlace de cocina). Requiere señal.
+export default function MenuMesas({ usuario }) {
   const navegar = useNavigate()
-  const { datos: negocios } = useDatos('/negocios')
+  const esAdmin = usuario?.rol === 'admin'
+  const { datos: todos } = useDatos('/negocios')
+  const negocios = esAdmin ? todos : (todos || []).filter(n => n.id === usuario?.negocio_id)
   const [negocioId, setNegocioId] = useState(null)
   const [pestana, setPestana] = useState('menu')
   const [cocina, setCocina] = useState(false)
-  const id = negocioId || negocios?.[0]?.id
+  const id = esAdmin ? negocioId || negocios?.[0]?.id : usuario?.negocio_id
+  const esDisco = (todos || []).find(n => n.id === id)?.tipo === 'discoteca'
 
   return (
     <>
       <Cabecera titulo="Menú y mesas" ayuda="menu" alVolver={() => navegar('/mas')} />
-      <div className="chips desplazable">
+      {esAdmin && <div className="chips desplazable">
         {(negocios || []).map(n => (
           <button key={n.id} className={`chip cuenta ${id === n.id ? 'activo' : ''}`} style={{ '--color': n.color }}
             onClick={() => setNegocioId(n.id)}>{n.nombre}</button>
         ))}
-      </div>
+      </div>}
       <div className="segmentos dos">
         <button className={`segmento ${pestana === 'menu' ? 'activo' : ''}`} onClick={() => setPestana('menu')}>Menú</button>
-        <button className={`segmento ${pestana === 'mesas' ? 'activo' : ''}`} onClick={() => setPestana('mesas')}>Mesas y zonas</button>
+        <button className={`segmento ${pestana === 'mesas' ? 'activo' : ''}`} onClick={() => setPestana('mesas')}>{esAdmin || esDisco ? 'Mesas y zonas' : 'Mesas'}</button>
       </div>
-      <div className="fila menu-accesos">
+      {esAdmin && <div className="fila menu-accesos">
         <button className="boton crece qr-acceso" onClick={() => navegar(`/menu/qr?negocio=${id}`)}><QrCode size={16} /> Códigos QR</button>
         <button className="boton crece qr-acceso" onClick={() => setCocina(true)}><ChefHat size={16} /> Pantalla de cocina</button>
-      </div>
+      </div>}
       {cocina && id && <EnlaceCocina negocio={(negocios || []).find(n => n.id === id)} alCerrar={() => setCocina(false)} />}
-      {id && (pestana === 'menu' ? <EditorMenu negocioId={id} key={'m' + id} /> : <EditorMesas negocioId={id} key={'t' + id} />)}
+      {id && (pestana === 'menu' ? <EditorMenu negocioId={id} key={'m' + id} /> : <EditorMesas negocioId={id} key={'t' + id} conZonas={esAdmin || esDisco} />)}
     </>
   )
 }
@@ -312,20 +316,6 @@ function ListaIngredientes({ tipo, ingredientes, presentaciones, cambiar }) {
       )}
     </div>
   ))
-}
-
-// El encargado: las mesas y zonas de su propio negocio (el plano se acomoda en Caja).
-export function MesasDelNegocio({ usuario }) {
-  const navegar = useNavigate()
-  const { datos: negocios } = useDatos('/negocios')
-  const esDisco = negocios?.find(n => n.id === usuario.negocio_id)?.tipo === 'discoteca'
-  return (
-    <>
-      <Cabecera titulo={esDisco ? 'Mesas y zonas' : 'Mesas'} alVolver={() => navegar('/mas')} />
-      <p className="tenue pequeño">Para moverlas, juntarlas o pintar las zonas en el plano, ve a Caja y toca <b>Acomodar</b>.</p>
-      {usuario.negocio_id ? <EditorMesas negocioId={usuario.negocio_id} conZonas={esDisco} /> : <p className="tenue">No tienes un negocio asignado.</p>}
-    </>
-  )
 }
 
 function EditorMesas({ negocioId, conZonas = true }) {

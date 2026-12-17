@@ -20,7 +20,7 @@ r.get('/cocina/:token', async (req, res) => {
   if (!n) return res.status(404).json({ error: 'Este enlace de cocina ya no sirve. Pide el nuevo.' });
   // Lo pendiente, y lo que se marcó listo hace poco (por si fue sin querer).
   const { rows } = await pool.query(
-    `SELECT i.id, i.nombre, i.cantidad, i.notas, i.opciones, i.puesto, i.estado, i.listo_en, i.creado_en, i.origen,
+    `SELECT i.id, i.nombre, i.cantidad, i.notas, i.opciones, i.puesto, i.estado, i.listo_en, i.creado_en, i.origen, i.cambiado_en,
             i.cuenta_id, k.id AS comanda_id, k.numero, k.creado_en AS comanda_en,
             m.nombre AS mesa, z.nombre AS zona, c.nombre AS cuenta_nombre, c.tipo AS cuenta_tipo
      FROM cuenta_items i

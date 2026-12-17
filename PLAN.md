@@ -231,3 +231,8 @@ Todo, menos la recepción de Yoni y la configuración del menú, funciona sin se
 - **Precio en blanco (0) = falta ponerlo.** En la caja sale gris con "Falta precio" y no se deja vender; en la carta del QR y en el enlace de domicilios no aparece. Yoni lo llena en Más → Menú y mesas.
 - **Quitar ingredientes:** cada plato trae su lista de lo que lleva (Bandeja paisa: arroz, frijoles, chicharrón…) y el mesero toca lo que el cliente NO quiere. No cambia el precio.
 - **Adiciones:** los productos de la categoría Adiciones (porción de arroz, huevo, maduro…) se pueden sumar a cualquier plato de la cocina con su precio de la carta; un solo precio para todos los platos. Además, cada plato puede tener sus adiciones propias con otro precio (en el plato → Adiciones). La cocina ve "+ porción de arroz" en el pedido. Cualquier categoría de cocina se puede marcar "Usar como adiciones".
+
+## Menú en manos de los encargados y cambios en pedidos (17 dic 2026)
+
+- **Menú y precios.** Sebas, David y Laura entran a Más → Menú y mesas y pueden crear, cambiar y quitar platos, precios, presentaciones, ingredientes, adiciones, categorías y fotos, solo de su propio negocio (el servidor rechaza cualquier cambio en otro). Los códigos QR y el enlace de la pantalla de cocina siguen siendo de Yoni.
+- **Cambiar un plato ya pedido.** En la cuenta, tocar el nombre de un plato ya enviado (✎) abre el mismo cuadro de cuando se pidió: se cambia la presentación, lo que se le quita, las adiciones, las notas o la cantidad, y el precio se recalcula. En la pantalla de cocina sale marcado **CAMBIÓ**; si ya estaba listo, vuelve a pendiente. Un plato ya entregado no se cambia: se quita y se pide el nuevo.

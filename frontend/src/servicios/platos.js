@@ -48,6 +48,22 @@ export function armar(p, sel = {}, generales = []) {
   }
 }
 
+// Lo que se eligió en un plato ya pedido (la cuenta guarda los nombres), para
+// poder cambiarlo: { presentacion_id, sin, extras, adiciones, notas, cantidad }.
+export function eleccionDe(item, p, generales = []) {
+  const igual = (a, b) => a.toLowerCase() === b.toLowerCase()
+  const presentacion_id = item.presentacion_id || null
+  const aplican = ingredientesDe(p, presentacion_id)
+  const sin = (item.opciones?.sin || []).map(n => aplican.find(g => g.tipo === 'quitar' && igual(g.nombre, n))?.id).filter(Boolean)
+  const extras = [], adiciones = []
+  for (const e of item.opciones?.extras || []) {
+    const propia = aplican.find(g => g.tipo === 'extra' && igual(g.nombre, e.nombre))
+    if (propia) extras.push(propia.id)
+    else { const g = generales.find(x => igual(x.nombre, e.nombre)); if (g) adiciones.push(g.id) }
+  }
+  return { presentacion_id, sin, extras, adiciones, notas: item.notas || '', cantidad: item.cantidad }
+}
+
 // "Media · sin chicharrón · + huevo"
 export function textoOpciones(op) {
   if (!op) return ''

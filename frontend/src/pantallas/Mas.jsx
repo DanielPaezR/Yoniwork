@@ -14,8 +14,7 @@ export default function Mas({ usuario }) {
   const opciones = [
     esAdmin && { a: '/dia', icono: ListChecks, titulo: 'Día de los encargados', sub: 'Tareas hechas y lo que se trajo (legumbres, tienda…)' },
     !esDisco && { a: '/menu-ciclo', icono: CalendarRange, titulo: 'Ciclo del menú del día', sub: 'Qué trae cada día y hasta cuándo alcanza' },
-    esAdmin && { a: '/menu', icono: UtensilsCrossed, titulo: 'Menú y mesas', sub: 'Platos, precios, zonas y mesas' },
-    !esAdmin && { a: '/mesas-zonas', icono: UtensilsCrossed, titulo: esDisco ? 'Mesas y zonas' : 'Mesas', sub: esDisco ? 'Crear, renombrar o quitar mesas y zonas de tu negocio' : 'Crear, renombrar o quitar mesas' },
+    { a: '/menu', icono: UtensilsCrossed, titulo: 'Menú y mesas', sub: esAdmin ? 'Platos, precios, zonas y mesas' : esDisco ? 'Platos, precios, mesas y zonas de tu negocio' : 'Platos, precios y mesas de tu negocio' },
     { a: '/proveedores', icono: Truck, titulo: 'Proveedores e inventario', sub: 'Conteos, pedidos y sugerencias' },
     (esAdmin || esDisco) && { a: '/personal', icono: Users, titulo: 'Personal', sub: esAdmin ? 'Equipo, cronograma de turnos y nómina' : 'Turnos de la semana y pagos por turno' },
     { a: '/reservas', icono: CalendarHeart, titulo: 'Eventos y reservas', sub: 'Eventos, cover y reservas de mesas' },

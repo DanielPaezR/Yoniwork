@@ -10,7 +10,7 @@ const NOTAS_RAPIDAS = ['Para llevar', 'Sin sal', 'Poco picante', 'Bien asado', '
 
 // inicial = { presentacion_id, sin, extras, adiciones, notas, cantidad } (al editar)
 // generales = adiciones de la carta (porción de arroz, huevo…) que se pueden sumar.
-export default function ElegirPlato({ plato, inicial = {}, generales = [], publico = false, textoBoton = 'Agregar', alAgregar, alQuitar, alCerrar }) {
+export default function ElegirPlato({ plato, inicial = {}, generales = [], publico = false, aviso = null, textoBoton = 'Agregar', alAgregar, alQuitar, alCerrar }) {
   const [presId, setPresId] = useState(inicial.presentacion_id || presentacionDe(plato)?.id || null)
   const [sin, setSin] = useState(inicial.sin || [])
   const [extras, setExtras] = useState(inicial.extras || [])
@@ -37,6 +37,7 @@ export default function ElegirPlato({ plato, inicial = {}, generales = [], publi
           <button className="icono" onClick={alCerrar} aria-label="Cerrar"><X size={20} /></button>
         </div>
         {publico && plato.descripcion && <p className="tenue">{plato.descripcion}</p>}
+        {aviso && <p className="ep-aviso">{aviso}</p>}
 
         {presentaciones.length > 1 && (
           <div className="ep-presentaciones">

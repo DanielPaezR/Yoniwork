@@ -291,15 +291,37 @@ r.post('/cuentas/:ref/items', h(async (req, res) => {
   res.status(rows[0] ? 201 : 200).json(rows[0] || { duplicado: true });
 }));
 
-// Cambiar la cantidad de un plato (0 = quitarlo). :ref = id o client_uuid del plato.
+// Cambiar la cantidad de un plato (0 = quitarlo), o cómo va el plato aunque
+// ya esté en la cocina (linea = { presentacion_id, sin, extras, adiciones, notas }):
+// se recalcula el precio y la cocina lo ve marcado "CAMBIÓ".
+// :ref = id o client_uuid del plato.
 r.patch('/items/:ref', h(async (req, res) => {
   const porUuid = UUID_RE.test(req.params.ref);
   const { rows: [item] } = await pool.query(
-    `SELECT i.id, c.negocio_id, c.estado FROM cuenta_items i JOIN cuentas_mesa c ON c.id = i.cuenta_id
+    `SELECT i.id, i.menu_item_id, i.estado AS estado_item, i.puesto, i.comanda_id, c.negocio_id, c.estado
+     FROM cuenta_items i JOIN cuentas_mesa c ON c.id = i.cuenta_id
      WHERE i.${porUuid ? 'client_uuid' : 'id'} = $1`, [req.params.ref]);
   if (!item) throw new ErrorNegocio('Ese plato ya no está en la cuenta', 404);
   if (!puedeVerNegocio(req.usuario, item.negocio_id)) throw new ErrorNegocio('Sin acceso', 403);
   if (item.estado !== 'abierta') throw new ErrorNegocio('La cuenta ya está cerrada');
+  if (req.body.linea && typeof req.body.linea === 'object') {
+    if (!item.menu_item_id) throw new ErrorNegocio('Ese cobro no se puede cambiar');
+    if (item.estado_item === 'anulado') throw new ErrorNegocio('Ese plato ya se quitó');
+    if (item.estado_item === 'entregado') throw new ErrorNegocio('Ese plato ya se entregó: quítalo y pide el nuevo');
+    const l = await armarLinea(pool, item.negocio_id, { ...req.body.linea, menu_item_id: item.menu_item_id, puesto: item.puesto });
+    const cantidad = Math.floor(Number(req.body.cantidad));
+    // Si ya estaba listo y cambió, vuelve a la cocina.
+    await pool.query(
+      `UPDATE cuenta_items SET precio = $2, presentacion_id = $3, opciones = $4, notas = $5,
+         cantidad = CASE WHEN $6 > 0 THEN $6 ELSE cantidad END,
+         estado = CASE WHEN estado = 'listo' THEN 'pendiente' ELSE estado END,
+         listo_en = CASE WHEN estado = 'listo' THEN NULL ELSE listo_en END,
+         cambiado_en = CASE WHEN comanda_id IS NOT NULL OR estado IN ('pendiente', 'listo') THEN now() ELSE cambiado_en END
+       WHERE id = $1`,
+      [item.id, l.precio, l.presentacion_id, l.opciones ? JSON.stringify(l.opciones) : null, l.notas,
+       Math.min(50, cantidad > 0 ? cantidad : 0)]);
+    return res.json({ ok: true, precio: l.precio });
+  }
   const cantidad = Math.floor(Number(req.body.cantidad));
   if (!(cantidad >= 0)) throw new ErrorNegocio('Cantidad inválida');
   await pool.query(
