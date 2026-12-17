@@ -8,7 +8,7 @@ import Inicio from './pantallas/Inicio'
 import Finanzas from './pantallas/Finanzas'
 import Caja from './pantallas/Caja'
 import Cuenta from './pantallas/Cuenta'
-import MenuMesas from './pantallas/MenuMesas'
+import MenuMesas, { MesasDelNegocio } from './pantallas/MenuMesas'
 import Usuarios from './pantallas/Usuarios'
 import Mas from './pantallas/Mas'
 import Inventario from './pantallas/Inventario'
@@ -85,6 +85,7 @@ export default function App() {
           <Route path="/caja/cuenta/:ref" element={<Cuenta />} />
           {esAdmin && <Route path="/finanzas" element={<Finanzas />} />}
           {esAdmin && <Route path="/menu" element={<MenuMesas />} />}
+          {!esAdmin && <Route path="/mesas-zonas" element={<MesasDelNegocio usuario={usuario} />} />}
           {esAdmin && <Route path="/usuarios" element={<Usuarios />} />}
           {esAdmin && <Route path="/agenda" element={<Agenda />} />}
           <Route path="/dia" element={<MiDia />} />

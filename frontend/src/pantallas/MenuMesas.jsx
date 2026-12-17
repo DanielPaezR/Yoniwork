@@ -303,7 +303,21 @@ function ListaIngredientes({ tipo, ingredientes, presentaciones, cambiar }) {
   ))
 }
 
-function EditorMesas({ negocioId }) {
+// El encargado: las mesas y zonas de su propio negocio (el plano se acomoda en Caja).
+export function MesasDelNegocio({ usuario }) {
+  const navegar = useNavigate()
+  const { datos: negocios } = useDatos('/negocios')
+  const esDisco = negocios?.find(n => n.id === usuario.negocio_id)?.tipo === 'discoteca'
+  return (
+    <>
+      <Cabecera titulo={esDisco ? 'Mesas y zonas' : 'Mesas'} alVolver={() => navegar('/mas')} />
+      <p className="tenue pequeño">Para moverlas, juntarlas o pintar las zonas en el plano, ve a Caja y toca <b>Acomodar</b>.</p>
+      {usuario.negocio_id ? <EditorMesas negocioId={usuario.negocio_id} conZonas={esDisco} /> : <p className="tenue">No tienes un negocio asignado.</p>}
+    </>
+  )
+}
+
+function EditorMesas({ negocioId, conZonas = true }) {
   const { datos, recargar } = useDatos(`/mesas?negocio_id=${negocioId}`)
   const [desde, setDesde] = useState('')
   const [hasta, setHasta] = useState('')
@@ -345,7 +359,7 @@ function EditorMesas({ negocioId }) {
 
   return (
     <>
-      <section className="tarjeta">
+      {conZonas && <section className="tarjeta">
         <div className="fila-titulo"><h3>Zonas</h3><button className="boton chico" onClick={nuevaZona}><Plus size={14} /> Zona</button></div>
         {datos.zonas.length === 0 && <p className="tenue">Sin zonas. En La Estación sirven para VIP, general, etc., con su consumo mínimo.</p>}
         {datos.zonas.map(z => (
@@ -354,7 +368,7 @@ function EditorMesas({ negocioId }) {
             <span className="tenue">mínimo {pesos(z.consumo_minimo)}</span>
           </button>
         ))}
-      </section>
+      </section>}
 
       <section className="tarjeta">
         <h3>Agregar mesas</h3>
@@ -362,7 +376,7 @@ function EditorMesas({ negocioId }) {
           <input className="campo" placeholder="Desde (1) o nombre" value={desde} onChange={e => setDesde(e.target.value)} />
           <input className="campo" inputMode="numeric" placeholder="Hasta (12)" value={hasta} onChange={e => setHasta(e.target.value)} />
         </div>
-        {datos.zonas.length > 0 && (
+        {conZonas && datos.zonas.length > 0 && (
           <div className="chips">
             <button className={`chip ${zona === null ? 'activo' : ''}`} onClick={() => setZona(null)}>Sin zona</button>
             {datos.zonas.map(z => <button key={z.id} className={`chip ${zona === z.id ? 'activo' : ''}`} onClick={() => setZona(z.id)}>{z.nombre}</button>)}

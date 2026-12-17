@@ -16,6 +16,19 @@ function negocioDe(req, res) {
   return id;
 }
 
+// Mesas y zonas: Yoni en cualquier negocio; el encargado solo en el suyo.
+function negocioAcomodar(req, res) {
+  const id = Number(req.query.negocio_id || req.body?.negocio_id || req.usuario.negocio_id);
+  if (!id) { res.status(400).json({ error: 'Elige el negocio' }); return null; }
+  const u = req.usuario;
+  if (u.rol !== 'admin' && !(u.negocio_id && Number(u.negocio_id) === id)) { res.status(403).json({ error: 'Solo puedes organizar las mesas de tu negocio' }); return null; }
+  return id;
+}
+async function negocioDeFila(tabla, id) {
+  const { rows: [f] } = await pool.query(`SELECT negocio_id FROM ${tabla} WHERE id = $1`, [Number(id) || 0]);
+  return f?.negocio_id;
+}
+
 // Actualiza solo los campos permitidos que vengan en el cuerpo.
 async function actualizar(tabla, id, cuerpo, permitidos, extraWhere = '', extraParams = []) {
   const campos = permitidos.filter(c => cuerpo[c] !== undefined);
@@ -194,7 +207,7 @@ r.get('/mesas', async (req, res) => {
 
 // Yoni o el encargado del negocio (al dibujar el plano) pueden crear zonas.
 r.post('/zonas', async (req, res) => {
-  const negocioId = negocioDe(req, res); if (!negocioId) return;
+  const negocioId = negocioAcomodar(req, res); if (!negocioId) return;
   const { nombre, consumo_minimo, color } = req.body || {};
   if (!nombre?.trim()) return res.status(400).json({ error: 'Escribe el nombre' });
   try {
@@ -211,14 +224,19 @@ r.post('/zonas', async (req, res) => {
   }
 });
 
-r.put('/zonas/:id', requiereRol('admin'), async (req, res) => {
+r.put('/zonas/:id', async (req, res) => {
+  req.body = { ...(req.body || {}), negocio_id: await negocioDeFila('zonas', req.params.id) };
+  if (!req.body.negocio_id) return res.status(404).json({ error: 'No existe' });
+  if (!negocioAcomodar(req, res)) return;
+  delete req.body.negocio_id;
   const fila = await actualizar('zonas', req.params.id, req.body || {}, ['nombre', 'consumo_minimo', 'color', 'orden', 'activo']);
   fila ? res.json(fila) : res.status(404).json({ error: 'No existe' });
 });
 
 // Crea una mesa o varias seguidas ("1" a "12") de una vez.
-r.post('/mesas', requiereRol('admin'), async (req, res) => {
-  const negocioId = negocioDe(req, res); if (!negocioId) return;
+r.post('/mesas', async (req, res) => {
+  const negocioId = negocioAcomodar(req, res); if (!negocioId) return;
+  if (req.body?.zona_id && await negocioDeFila('zonas', req.body.zona_id) !== negocioId) return res.status(400).json({ error: 'Zona inválida' });
   const { nombre, zona_id, capacidad, desde, hasta, prefijo } = req.body || {};
   const nombres = [];
   if (desde !== undefined && hasta !== undefined) {
@@ -246,7 +264,7 @@ r.post('/mesas', requiereRol('admin'), async (req, res) => {
 const FORMAS = ['cuadrada', 'redonda', 'sofa', 'periquera', 'larga', 'alta'];
 const TIPOS_ELEMENTO = ['ventana', 'poste', 'cuadro', 'barra', 'puerta', 'planta', 'cocina', 'pared', 'texto'];
 r.post('/mesas/plano', async (req, res) => {
-  const negocioId = negocioDe(req, res); if (!negocioId) return;
+  const negocioId = negocioAcomodar(req, res); if (!negocioId) return;
   const mesas = Array.isArray(req.body.mesas) ? req.body.mesas.slice(0, 200) : [];
   // general = un solo plano para todo el negocio (las zonas se pintan encima).
   const general = req.body.general === true;
@@ -330,7 +348,18 @@ r.post('/mesas/:id/limpia', async (req, res) => {
   res.json({ ok: true });
 });
 
-r.put('/mesas/:id', requiereRol('admin'), async (req, res) => {
+r.put('/mesas/:id', async (req, res) => {
+  const negocioId = await negocioDeFila('mesas', req.params.id);
+  if (!negocioId) return res.status(404).json({ error: 'No existe' });
+  req.body = { ...(req.body || {}), negocio_id: negocioId };
+  if (!negocioAcomodar(req, res)) return;
+  delete req.body.negocio_id;
+  if (req.body.zona_id && await negocioDeFila('zonas', req.body.zona_id) !== negocioId) return res.status(400).json({ error: 'Zona inválida' });
+  if (req.body.activo === false) {
+    const { rows: [ocupada] } = await pool.query(
+      `SELECT 1 FROM cuentas_mesa WHERE estado = 'abierta' AND (mesa_id = $1 OR $1 = ANY(mesas_unidas))`, [Number(req.params.id)]);
+    if (ocupada) return res.status(409).json({ error: 'No se puede quitar una mesa con cuenta abierta' });
+  }
   const fila = await actualizar('mesas', req.params.id, req.body || {}, ['nombre', 'zona_id', 'capacidad', 'activo']);
   fila ? res.json(fila) : res.status(404).json({ error: 'No existe' });
 });
