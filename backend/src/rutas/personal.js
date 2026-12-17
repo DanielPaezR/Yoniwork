@@ -13,6 +13,15 @@ const { hoyColombia, masDias, lunesDe, finDeMes, diasEntre, esFecha } = require(
 const r = express.Router();
 r.use(autenticar);
 
+// Personal (equipo, turnos y nómina) es de Yoni. En el restaurante el
+// encargado no lo ve; en la discoteca la encargada sí anota turnos y pagos.
+r.use(['/empleados', '/turnos', '/nomina'], async (req, res, next) => {
+  if (req.usuario.rol === 'admin') return next();
+  const { rows: [n] } = await pool.query('SELECT tipo FROM negocios WHERE id = $1', [req.usuario.negocio_id || 0]);
+  if (n?.tipo === 'discoteca') return next();
+  res.status(403).json({ error: 'Esta sección es solo de Yoni' });
+});
+
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const HORA_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const FORMAS = ['por_turno', 'semanal', 'quincenal', 'mensual'];

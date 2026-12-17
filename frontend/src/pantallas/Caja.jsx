@@ -138,7 +138,7 @@ export default function Caja({ usuario }) {
           )}
 
           <div className="acciones-rapidas">
-            <button className="accion" onClick={() => abrirCuenta(null)}><ShoppingBag /> Venta en barra</button>
+            {negocio?.tipo === 'discoteca' && <button className="accion" onClick={() => abrirCuenta(null)}><ShoppingBag /> Venta en barra</button>}
             {e.evento?.cobra_cover && <button className="accion cover" onClick={venderCover}><Ticket /> Cover</button>}
             <button className="accion egreso" onClick={() => setHoja('gasto')}><Receipt /> Gasto de caja</button>
           </div>

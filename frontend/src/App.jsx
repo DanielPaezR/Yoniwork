@@ -42,6 +42,7 @@ function esenciales(usuario) {
     return [...base, '/caja/turnos?estado=cerrado', '/pedidos/por-pagar', '/nomina', '/inicio', '/avisos', `/agenda?desde=${d}&hasta=${h}`, '/listas']
   }
   const n = usuario.negocio_id
+  // Personal solo para la encargada de la discoteca (si no es, el servidor dice que no y no pasa nada).
   return [...base, ...rutasEsenciales(n), `/proveedores?negocio_id=${n}`, `/insumos?negocio_id=${n}`, `/pedidos?negocio_id=${n}`,
     `/empleados?negocio_id=${n}`, semana(n), `/nomina?negocio_id=${n}`, `/tareas?negocio_id=${n}&fecha=${hoy()}`, `/compras?negocio_id=${n}&fecha=${hoy()}`]
 }

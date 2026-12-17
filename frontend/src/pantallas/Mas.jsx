@@ -4,17 +4,19 @@ import CambiarClave from '../componentes/CambiarClave'
 import { Truck, UtensilsCrossed, CalendarHeart, LogOut, ChevronRight, UserCog, Users, BellRing, Bell, GraduationCap, KeyRound, ListChecks, CalendarRange } from 'lucide-react'
 import { desactivar } from '../servicios/notificaciones'
 import Cabecera from '../componentes/Cabecera'
-import { sesion } from '../servicios/api'
+import { sesion, useDatos } from '../servicios/api'
 
 export default function Mas({ usuario }) {
   const esAdmin = usuario.rol === 'admin'
+  const { datos: negocios } = useDatos('/negocios')
+  const esDisco = negocios?.find(n => n.id === usuario.negocio_id)?.tipo === 'discoteca'
   const [clave, setClave] = useState(false)
   const opciones = [
     esAdmin && { a: '/dia', icono: ListChecks, titulo: 'Día de los encargados', sub: 'Tareas hechas y lo que se trajo (legumbres, tienda…)' },
-    { a: '/menu-ciclo', icono: CalendarRange, titulo: 'Ciclo del menú del día', sub: 'Qué trae cada día y hasta cuándo alcanza' },
+    !esDisco && { a: '/menu-ciclo', icono: CalendarRange, titulo: 'Ciclo del menú del día', sub: 'Qué trae cada día y hasta cuándo alcanza' },
     esAdmin && { a: '/menu', icono: UtensilsCrossed, titulo: 'Menú y mesas', sub: 'Platos, precios, zonas y mesas' },
     { a: '/proveedores', icono: Truck, titulo: 'Proveedores e inventario', sub: 'Conteos, pedidos y sugerencias' },
-    { a: '/personal', icono: Users, titulo: 'Personal', sub: esAdmin ? 'Equipo, cronograma de turnos y nómina' : 'Turnos de la semana y pagos por turno' },
+    (esAdmin || esDisco) && { a: '/personal', icono: Users, titulo: 'Personal', sub: esAdmin ? 'Equipo, cronograma de turnos y nómina' : 'Turnos de la semana y pagos por turno' },
     { a: '/reservas', icono: CalendarHeart, titulo: 'Eventos y reservas', sub: 'Eventos, cover y reservas de mesas' },
     esAdmin && { a: '/barra', icono: BellRing, titulo: 'Pedidos', sub: 'Pedidos por QR, barra y cocina, llamados de mesas' },
     { a: '/avisos', icono: Bell, titulo: 'Avisos y notificaciones', sub: 'Lo pendiente y las notificaciones de este celular' },

@@ -19,6 +19,7 @@ export default function Barra() {
   const { datos: negocios } = useDatos('/negocios')
   const [negocioId, setNegocioId] = useState(negocioCaja())
   const id = negocioId || negocios?.[0]?.id || null
+  const esDisco = negocios?.find(n => n.id === id)?.tipo === 'discoteca'
   const { datos, recargar } = useSondeo(id ? `/barra?negocio_id=${id}` : null, 6000)
   const [destino, setDestino] = useState(() => { try { return localStorage.getItem('barra_destino') || 'todo' } catch { return 'todo' } })
   const [ocupado, setOcupado] = useState(false)
@@ -49,7 +50,7 @@ export default function Barra() {
     }
     return [...m.values()]
   }, [datos])
-  const preparar = (datos?.items || []).filter(i => ['pendiente', 'listo'].includes(i.estado) && (destino === 'todo' || i.destino === destino))
+  const preparar = (datos?.items || []).filter(i => ['pendiente', 'listo'].includes(i.estado) && (!esDisco || destino === 'todo' || i.destino === destino))
 
   return (
     <>
@@ -107,23 +108,26 @@ export default function Barra() {
         <h3>Por preparar y entregar</h3>
         {preparar.length > 0 && (
           <button className="boton chico" disabled={ocupado}
-            onClick={() => confirm('¿Marcar todo como entregado?') && accion(() => pedir('POST', '/barra/entregar-todo', { negocio_id: id, destino: destino === 'todo' ? null : destino }))}>
+            onClick={() => confirm('¿Marcar todo como entregado?') && accion(() => pedir('POST', '/barra/entregar-todo', { negocio_id: id, destino: !esDisco || destino === 'todo' ? null : destino }))}>
             <CheckCheck size={14} /> Todo entregado
           </button>
         )}
       </div>
-      <div className="segmentos">
-        {[['todo', 'Todo', null], ['barra', 'Barra', Wine], ['cocina', 'Cocina', ChefHat]].map(([k, t, I]) => (
-          <button key={k} className={`segmento ${destino === k ? 'activo' : ''}`} onClick={() => elegirDestino(k)}>{I && <I size={15} />} {t}</button>
-        ))}
-      </div>
+      {/* Barra / cocina solo se separa en la discoteca; en el restaurante va todo junto. */}
+      {esDisco && (
+        <div className="segmentos">
+          {[['todo', 'Todo', null], ['barra', 'Barra', Wine], ['cocina', 'Cocina', ChefHat]].map(([k, t, I]) => (
+            <button key={k} className={`segmento ${destino === k ? 'activo' : ''}`} onClick={() => elegirDestino(k)}>{I && <I size={15} />} {t}</button>
+          ))}
+        </div>
+      )}
       {datos && preparar.length === 0 && <p className="tenue centrado">Nada pendiente por aquí 🙌</p>}
       {preparar.map(i => (
         <div key={i.id} className={`preparar ${i.estado}`}>
-          <div className="preparar-mesa">{i.cuenta_tipo === 'domicilio' ? '🛵' : i.mesa || i.cuenta_nombre || 'Barra'}</div>
+          <div className="preparar-mesa">{i.cuenta_tipo === 'domicilio' ? '🛵' : i.mesa || i.cuenta_nombre || (esDisco ? 'Barra' : '—')}</div>
           <div className="crece">
             <strong>{i.cantidad}× {i.nombre}</strong>
-            <small className="tenue">{i.destino === 'cocina' ? 'Cocina' : 'Barra'} · {haceMin(i.creado_en)}{i.origen === 'qr' ? ' · QR' : ''}</small>
+            <small className="tenue">{i.destino === 'cocina' ? 'Cocina' : esDisco ? 'Barra' : 'Bebida'} · {haceMin(i.creado_en)}{i.origen === 'qr' ? ' · QR' : ''}</small>
             {i.notas && <small className="nota-pedido">{i.notas}</small>}
           </div>
           {i.estado === 'pendiente'
