@@ -5,11 +5,11 @@
 //     pedido en la carta y le llega "por confirmar" a Pedidos.
 // Todos quedan en esta lista hasta que se cobran, para que no se pase ninguno.
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { Plus, Bike, ClipboardList, Copy, Send, RefreshCw, Phone } from 'lucide-react'
+import { useNavigate, Link } from 'react-router-dom'
+import { Plus, Bike, ClipboardList, Copy, Send, RefreshCw, Phone, CalendarRange, ChevronRight } from 'lucide-react'
 import { escribir, uuid, useDatos, pedir } from '../servicios/api'
 import { refCuenta, totalDe } from '../servicios/caja'
-import { pesosCorto } from '../utils/formato'
+import { pesosCorto, fechaLarga } from '../utils/formato'
 import { Hoja } from './InventarioHojas'
 
 const minutos = f => Math.max(0, Math.floor((Date.now() - new Date(f)) / 60000))
@@ -103,7 +103,7 @@ function MenuDelDia({ negocioId, negocio, alCerrar }) {
   const { datos, recargar } = useDatos(`/caja/menu-dia?negocio_id=${negocioId}`)
   const [texto, setTexto] = useState(null)
   const [aviso, setAviso] = useState('')
-  const valor = texto ?? datos?.texto ?? ''
+  const valor = texto ?? (datos?.texto || datos?.del_ciclo?.texto || '')
   const enlace = datos?.domicilio_token ? `${location.origin}/d/${datos.domicilio_token}` : null
   const dia = new Date().toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long' })
 
@@ -146,9 +146,16 @@ function MenuDelDia({ negocioId, negocio, alCerrar }) {
       {datos && (
         <>
           <p className="tenue pequeño">Escríbelo en la mañana. Se manda por WhatsApp con el enlace para que pidan solos o te respondan.</p>
+          <Link to="/menu-ciclo" className="ciclo-resumen">
+            <CalendarRange size={18} />
+            <span className="crece">{datos.del_ciclo
+              ? <>Hoy es el <b>día {datos.del_ciclo.dia} de {datos.del_ciclo.total}</b> del ciclo{datos.ciclo_fin && <> · cubre hasta el {fechaLarga(datos.ciclo_fin)}</>}</>
+              : datos.ciclo_fin ? <>El ciclo no cubre hoy (llegó hasta el {fechaLarga(datos.ciclo_fin)})</> : <>Arma el ciclo del menú y sale solo cada día</>}</span>
+            <ChevronRight size={16} />
+          </Link>
           <textarea className="campo menu-dia-texto" rows={8} value={valor} placeholder={'Sopa de …\nArroz, frijoles, ensalada\nPollo o cerdo\nJugo de …\n$17.000'}
             onChange={e => setTexto(e.target.value)} />
-          {!valor && datos.anterior && (
+          {!valor && !datos.del_ciclo && datos.anterior && (
             <button className="boton chico" onClick={() => setTexto(datos.anterior.texto)}>Usar el último ({new Date(datos.anterior.fecha).toLocaleDateString('es-CO', { weekday: 'long', timeZone: 'UTC' })})</button>
           )}
           {texto !== null && <button className="boton" onClick={() => guardar()}>Guardar</button>}

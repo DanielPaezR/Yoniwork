@@ -10,6 +10,7 @@ const { pool, transaccion } = require('../db');
 const { autenticar, requiereRol, puedeVerNegocio } = require('../middleware/auth');
 const { avisar } = require('../helpers/notificaciones');
 const { armarLinea, ErrorLinea, nuevaComanda } = require('../helpers/platos');
+const { cicloDe, textoDia } = require('./dia');
 
 const r = express.Router();
 r.use(autenticar);
@@ -455,7 +456,14 @@ r.get('/menu-dia', h(async (req, res) => {
   const { rows: [antes] } = hoy ? { rows: [] } : await pool.query(
     `SELECT texto, fecha FROM menu_dia WHERE negocio_id = $1 AND fecha < ${hoyBogota} AND texto <> '' ORDER BY fecha DESC LIMIT 1`, [negocioId]);
   const { rows: [n] } = await pool.query('SELECT domicilio_token FROM negocios WHERE id = $1', [negocioId]);
-  res.set('Cache-Control', 'no-store').json({ texto: hoy?.texto || '', anterior: antes || null, domicilio_token: n?.domicilio_token || null });
+  // El del ciclo para hoy (si hay ciclo y hoy le toca un día).
+  const ciclo = await cicloDe(pool, negocioId);
+  const delCiclo = ciclo?.dias.find(d => d.fecha === ciclo.hoy);
+  res.set('Cache-Control', 'no-store').json({
+    texto: hoy?.texto || '', anterior: antes || null, domicilio_token: n?.domicilio_token || null,
+    del_ciclo: delCiclo && delCiclo.platos.length ? { dia: delCiclo.dia, total: ciclo.dias.length, texto: textoDia(delCiclo.platos) } : null,
+    ciclo_fin: ciclo?.fin || null,
+  });
 }));
 
 r.put('/menu-dia', h(async (req, res) => {

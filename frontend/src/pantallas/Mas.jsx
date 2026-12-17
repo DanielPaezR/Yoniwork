@@ -1,12 +1,17 @@
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Truck, UtensilsCrossed, CalendarHeart, LogOut, ChevronRight, UserCog, Users, BellRing, Bell, GraduationCap } from 'lucide-react'
+import CambiarClave from '../componentes/CambiarClave'
+import { Truck, UtensilsCrossed, CalendarHeart, LogOut, ChevronRight, UserCog, Users, BellRing, Bell, GraduationCap, KeyRound, ListChecks, CalendarRange } from 'lucide-react'
 import { desactivar } from '../servicios/notificaciones'
 import Cabecera from '../componentes/Cabecera'
 import { sesion } from '../servicios/api'
 
 export default function Mas({ usuario }) {
   const esAdmin = usuario.rol === 'admin'
+  const [clave, setClave] = useState(false)
   const opciones = [
+    esAdmin && { a: '/dia', icono: ListChecks, titulo: 'Día de los encargados', sub: 'Tareas hechas y lo que se trajo (legumbres, tienda…)' },
+    { a: '/menu-ciclo', icono: CalendarRange, titulo: 'Ciclo del menú del día', sub: 'Qué trae cada día y hasta cuándo alcanza' },
     esAdmin && { a: '/menu', icono: UtensilsCrossed, titulo: 'Menú y mesas', sub: 'Platos, precios, zonas y mesas' },
     { a: '/proveedores', icono: Truck, titulo: 'Proveedores e inventario', sub: 'Conteos, pedidos y sugerencias' },
     { a: '/personal', icono: Users, titulo: 'Personal', sub: esAdmin ? 'Equipo, cronograma de turnos y nómina' : 'Turnos de la semana y pagos por turno' },
@@ -14,7 +19,7 @@ export default function Mas({ usuario }) {
     esAdmin && { a: '/barra', icono: BellRing, titulo: 'Pedidos', sub: 'Pedidos por QR, barra y cocina, llamados de mesas' },
     { a: '/avisos', icono: Bell, titulo: 'Avisos y notificaciones', sub: 'Lo pendiente y las notificaciones de este celular' },
     { a: '/ayuda', icono: GraduationCap, titulo: 'Cómo se usa', sub: esAdmin ? 'El tutorial con todas las pantallas (el tuyo y el de los encargados)' : 'El tutorial con todas las pantallas' },
-    esAdmin && { a: '/usuarios', icono: UserCog, titulo: 'Usuarios', sub: 'Accesos de Sebastián y Laura' },
+    esAdmin && { a: '/usuarios', icono: UserCog, titulo: 'Usuarios', sub: 'Accesos de los encargados y contraseñas' },
   ].filter(Boolean)
   return (
     <>
@@ -27,6 +32,11 @@ export default function Mas({ usuario }) {
             <ChevronRight size={18} className="tenue" />
           </Link>
         ))}
+        <button className="opcion" onClick={() => setClave(true)}>
+          <KeyRound size={22} />
+          <div><strong>Cambiar mi contraseña</strong><small>Entras como {usuario.usuario || usuario.nombre}</small></div>
+          <ChevronRight size={18} className="tenue" />
+        </button>
         <button className="opcion peligro" onClick={async () => {
           // Este celular deja de recibir los avisos de esta persona.
           await Promise.race([desactivar(), new Promise(r => setTimeout(r, 2500))])
@@ -36,6 +46,7 @@ export default function Mas({ usuario }) {
           <div><strong>Cerrar sesión</strong><small>{usuario.nombre}</small></div>
         </button>
       </div>
+      {clave && <CambiarClave alCerrar={() => setClave(false)} />}
     </>
   )
 }

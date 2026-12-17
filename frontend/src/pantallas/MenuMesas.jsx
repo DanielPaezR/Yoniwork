@@ -104,6 +104,7 @@ function EditarPlato({ plato, categorias, negocioId, alCerrar, alGuardar }) {
   const [categoria, setCategoria] = useState(plato.categoria_id || null)
   const [disponible, setDisponible] = useState(plato.disponible ?? true)
   const [descripcion, setDescripcion] = useState(plato.descripcion || '')
+  const [costoAfuera, setCostoAfuera] = useState(plato.costo_afuera || 0)
   // Presentaciones (Normal, Media…) e ingredientes: "en" = posiciones de las
   // presentaciones donde aplica (null = en todas).
   const [presentaciones, setPresentaciones] = useState(() => (plato.presentaciones || []).map(p => ({ ...p })))
@@ -134,7 +135,7 @@ function EditarPlato({ plato, categorias, negocioId, alCerrar, alGuardar }) {
     if (!nombre.trim()) return alert('Escribe el nombre')
     const conPres = presentaciones.filter(p => p.nombre.trim())
     if (conPres.some(p => !(p.precio > 0))) return alert('Ponle precio a cada presentación')
-    const cuerpo = { nombre, precio: conPres[0]?.precio ?? precio, categoria_id: categoria, disponible, descripcion }
+    const cuerpo = { nombre, precio: conPres[0]?.precio ?? precio, categoria_id: categoria, disponible, descripcion, costo_afuera: costoAfuera || null }
     setGuardando(true)
     try {
       const item = plato.nuevo
@@ -201,6 +202,12 @@ function EditarPlato({ plato, categorias, negocioId, alCerrar, alGuardar }) {
             onChange={e => setPrecio(aNumero(e.target.value))} />
         )}
         <input className="campo" placeholder="Descripción (opcional, para el menú QR)" value={descripcion} onChange={e => setDescripcion(e.target.value)} />
+        <label className="campo-etiquetado">
+          <span>Se compra afuera a (opcional)</span>
+          <input className="campo" inputMode="numeric" placeholder="Ej. el café: $ lo que cuesta allá" value={costoAfuera ? '$ ' + conPuntos(costoAfuera) : ''}
+            onChange={e => setCostoAfuera(aNumero(e.target.value))} />
+          <small className="tenue">Si se trae de otro negocio para revender, en "Mi día" sale cuánto hay que pagar allá por lo vendido.</small>
+        </label>
 
         <h3>Presentaciones</h3>
         <small className="tenue">Ej: Normal y Media porción, Personal y Familiar. Si se vende de una sola forma, no agregues ninguna.</small>

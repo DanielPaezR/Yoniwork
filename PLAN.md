@@ -174,6 +174,23 @@ Todo, menos la recepción de Yoni y la configuración del menú, funciona sin se
 - **Domicilios por WhatsApp.** Dos caminos: (1) "+ Domicilio" con celular, nombre, dirección y forma de pago, y se anotan los platos como en una mesa; (2) el cliente pide solo por el enlace `/d/…`, que muestra el menú de hoy y toda la carta, y llega a Pedidos para confirmar. La lista de domicilios muestra en qué va cada uno hasta tocar "Salió el domicilio".
 - **Menú del día.** Se escribe en la mañana ("Usar el último" lo copia del día anterior) y se manda con Copiar o WhatsApp junto con el enlace.
 
+## Mi día, ciclo del menú y accesos (17 dic 2026)
+
+- **Accesos.** La migración 014 crea `sebas@elmirador.com`, `david@elmirador.com` y `laura@laestacion.com` con una contraseña inicial sencilla (se les entrega en persona). No importan las mayúsculas. Mientras sigan con esa contraseña, la app les muestra un aviso para ponerse una propia (Más → Cambiar mi contraseña). En Usuarios, Yoni toca a una persona para ponerle una contraseña nueva o quitarle el acceso.
+- **Mi día (pestaña del encargado).**
+  - Tareas de todos los días, agrupadas en Al abrir / Durante el día / Al cerrar, para marcar (queda quién y a qué hora).
+  - "Lo que surgió", para lo que aparece en el día. Lo que no se hace sigue saliendo los días siguientes.
+  - La lista de todos los días la cambian el encargado o Yoni. Yoni la ve en Más → Día de los encargados, por negocio y por día.
+- **Lo que se trajo (lo paga Yoni).**
+  - Se anotan legumbres, tienda de al lado, mercancía u otro, con valor y detalle.
+  - Abajo sale cuánto debe Yoni por cada cosa y desde qué día. Cuando Yoni toca "Pagué", esa cuenta queda en cero.
+- **Lo que se compra afuera (café).** En el plato se pone "Se compra afuera a $…". En Mi día sale cuántos se vendieron hoy y cuánto hay que pagar allá.
+- **Ciclo del menú del día.**
+  - Se arman los días del ciclo con sus platos y lo que incluye cada uno, desde qué fecha empieza y si los domingos cuentan.
+  - Muestra qué día toca hoy y hasta qué fecha alcanza: amarillo cuando falta poco, rojo si ya terminó. Tiene el botón "Repetir el ciclo".
+  - El menú del día se llena solo con el del ciclo (se puede cambiar antes de mandarlo) y el enlace de domicilios lo muestra.
+- Los domicilios los lleva el encargado de turno y no tienen cobro aparte.
+
 ## Tutorial dentro de la app
 
 1. **Más → "Cómo se usa"** abre el tutorial con capturas de cada pantalla. Yoni ve el suyo y puede cambiar al de los encargados; los encargados solo ven el suyo (el servidor no les entrega el de Yoni).

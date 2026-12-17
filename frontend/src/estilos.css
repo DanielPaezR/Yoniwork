@@ -1322,3 +1322,61 @@ textarea.campo { resize: vertical; }
 .publico-listo { border: 2px solid var(--positivo); }
 .datos-cliente h3 { margin-top: 8px; }
 .datos-cliente .campo { margin: 6px 0; }
+
+/* ==================== día del encargado ==================== */
+.aviso-clave { display: flex; align-items: center; gap: 10px; width: 100%; margin: 0 0 12px; padding: 12px 14px; border: 1px solid #f0d27a; border-radius: var(--radio); background: var(--amarillo-suave); color: var(--amarillo-texto); font: inherit; text-align: left; cursor: pointer; }
+.fila-boton { width: 100%; background: none; border: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.fila-negocio.inactivo { opacity: .5; }
+
+.dia-navegar { display: flex; align-items: center; gap: 6px; margin: 0 0 10px; text-align: center; font-size: 16px; }
+.dia-navegar strong::first-letter { text-transform: uppercase; }
+.avance { height: 6px; border-radius: 99px; background: var(--superficie-2); overflow: hidden; margin: 4px 0 6px; }
+.avance i { display: block; height: 100%; background: var(--positivo); border-radius: 99px; transition: width .25s; }
+.tareas-grupo { margin-top: 12px; }
+.tareas-grupo h4 { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; font-size: 13px; color: var(--tenue); text-transform: uppercase; letter-spacing: .03em; }
+.tarea { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 8px 4px; border: 0; border-bottom: 1px solid var(--borde); background: none; font: inherit; color: var(--texto); text-align: left; cursor: pointer; }
+.tarea:last-of-type { border-bottom: 0; }
+.tarea-toque { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; padding: 0; cursor: pointer; }
+.tarea small { color: var(--tenue); font-size: 12px; white-space: nowrap; }
+.tarea-check { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border: 2px solid var(--borde); border-radius: 8px; background: #fff; color: #fff; }
+.tarea.hecha .tarea-check { background: var(--positivo); border-color: var(--positivo); }
+.tarea.hecha .crece { color: var(--tenue); text-decoration: line-through; text-decoration-color: #b6c4d1; }
+.tarea-atrasada { color: var(--negativo); font-style: normal; font-size: 12px; }
+.tareas-grupo form { margin-top: 8px; }
+.momento-corto { width: 112px; flex: none; }
+
+.conceptos { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 8px 0 10px; }
+.concepto { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 4px; border: 1px solid var(--borde); border-radius: 14px; background: var(--superficie-2); color: var(--primario-texto); font: inherit; font-size: 12px; font-weight: 600; line-height: 1.15; text-align: center; cursor: pointer; }
+.compra-fila { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--borde); }
+.compra-fila .crece { display: flex; flex-direction: column; min-width: 0; }
+.compra-fila small { font-size: 12px; }
+.afuera, .por-pagar { margin-top: 12px; padding: 10px 12px; border-radius: 14px; background: var(--superficie-2); }
+.por-pagar { background: var(--amarillo-suave); }
+.afuera h4, .por-pagar h4 { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; font-size: 14px; }
+.fila-total { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
+.fila-total span { flex: 1; }
+.campo-grande { font-size: 24px; font-weight: 700; text-align: center; }
+
+.ciclo-resumen { display: flex; align-items: center; gap: 10px; margin: 10px 0; padding: 12px; border-radius: 14px; background: var(--superficie-2); color: var(--primario-texto); text-decoration: none; font-size: 14px; }
+.ciclo-estado { display: flex; flex-direction: column; gap: 4px; border-left: 5px solid var(--positivo); }
+.ciclo-estado strong::first-letter { text-transform: uppercase; }
+.ciclo-estado span { color: var(--tenue); }
+.ciclo-estado.por-acabar { border-left-color: #d9a92e; background: var(--amarillo-suave); }
+.ciclo-estado.vencido { border-left-color: var(--negativo); }
+.ciclo-estado .boton { align-self: flex-start; margin-top: 6px; }
+.interruptor-fila { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+.interruptor-fila input { width: 22px; height: 22px; }
+.ciclo-dia { padding: 0; overflow: hidden; }
+.ciclo-dia.hoy { border: 2px solid var(--primario-oscuro); }
+.ciclo-dia.pasado { opacity: .7; }
+.ciclo-dia-cabeza { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.ciclo-dia-cabeza .crece { display: flex; flex-direction: column; min-width: 0; }
+.ciclo-dia-cabeza strong::first-letter { text-transform: uppercase; }
+.ciclo-dia-cabeza small { color: var(--tenue); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ciclo-num { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--superficie-2); color: var(--primario-texto); }
+.ciclo-dia.hoy .ciclo-num { background: var(--primario); }
+.ciclo-platos { padding: 0 14px 14px; display: flex; flex-direction: column; gap: 10px; }
+.ciclo-plato { display: flex; flex-direction: column; gap: 6px; padding: 10px; border-radius: 12px; background: var(--superficie-2); }
+.ciclo-plato .campo { margin: 0; }
+.ciclo-platos > .fila { flex-wrap: wrap; }
+.barra-guardar { position: sticky; bottom: calc(var(--nav) + 8px); margin-top: 12px; z-index: 5; }

@@ -8,6 +8,7 @@ const { pool, transaccion } = require('../db');
 
 const { avisar } = require('../helpers/notificaciones');
 const { conOpciones, armarLinea, ErrorLinea } = require('../helpers/platos');
+const { menuDeHoy } = require('./dia');
 
 const r = express.Router();
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -181,7 +182,7 @@ r.get('/domicilio/:token', async (req, res) => {
     pool.query(
       `SELECT id, categoria_id, nombre, descripcion, precio::float AS precio, foto_url, disponible
        FROM menu_items WHERE negocio_id = $1 AND activo AND visible_publico ORDER BY orden, nombre`, [n.id]),
-    pool.query(`SELECT texto FROM menu_dia WHERE negocio_id = $1 AND fecha = (now() AT TIME ZONE 'America/Bogota')::date`, [n.id]),
+    menuDeHoy(n.id),
     turnoAbierto(pool, n.id),
   ]);
   res.set('Cache-Control', 'no-store').json({
@@ -189,7 +190,7 @@ r.get('/domicilio/:token', async (req, res) => {
     domicilio: true,
     pedidos_qr: true,
     recibe_pedidos: !!turno,
-    menu_dia: dia.rows[0]?.texto || '',
+    menu_dia: dia || '',
     categorias: cats.rows.filter(c => items.rows.some(i => i.categoria_id === c.id)),
     items: await conOpciones(pool, items.rows),
     cuenta: null,

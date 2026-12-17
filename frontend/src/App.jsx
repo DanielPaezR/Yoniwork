@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Routes, Route, Navigate, NavLink, useNavigate, useLocation } from 'react-router-dom'
-import { Home, Wallet, Store, CalendarDays, LayoutGrid, Truck, BellRing } from 'lucide-react'
+import { Home, Wallet, Store, CalendarDays, LayoutGrid, Truck, BellRing, ListChecks } from 'lucide-react'
 import { sesion, precargar, sincronizar } from './servicios/api'
 import { rutasEsenciales } from './servicios/caja'
 import Login from './pantallas/Login'
@@ -24,6 +24,8 @@ import Cocina from './pantallas/Cocina'
 import Avisos from './pantallas/Avisos'
 import Ayuda from './pantallas/Ayuda'
 import Agenda from './pantallas/Agenda'
+import MiDia from './pantallas/MiDia'
+import CicloMenu from './pantallas/CicloMenu'
 import { rangoDe } from './servicios/personal'
 import { refrescar as refrescarNotificaciones } from './servicios/notificaciones'
 import { useSondeo } from './servicios/barra'
@@ -41,7 +43,7 @@ function esenciales(usuario) {
   }
   const n = usuario.negocio_id
   return [...base, ...rutasEsenciales(n), `/proveedores?negocio_id=${n}`, `/insumos?negocio_id=${n}`, `/pedidos?negocio_id=${n}`,
-    `/empleados?negocio_id=${n}`, semana(n), `/nomina?negocio_id=${n}`]
+    `/empleados?negocio_id=${n}`, semana(n), `/nomina?negocio_id=${n}`, `/tareas?negocio_id=${n}&fecha=${hoy()}`, `/compras?negocio_id=${n}&fecha=${hoy()}`]
 }
 
 export default function App() {
@@ -84,6 +86,8 @@ export default function App() {
           {esAdmin && <Route path="/menu" element={<MenuMesas />} />}
           {esAdmin && <Route path="/usuarios" element={<Usuarios />} />}
           {esAdmin && <Route path="/agenda" element={<Agenda />} />}
+          <Route path="/dia" element={<MiDia />} />
+          <Route path="/menu-ciclo" element={<CicloMenu />} />
           <Route path="/personal" element={<Personal />} />
           <Route path="/mas" element={<Mas usuario={usuario} />} />
           <Route path="/proveedores" element={<Inventario />} />
@@ -106,6 +110,7 @@ export default function App() {
           <NavLink to="/barra" className="con-insignia"><BellRing size={22} /><span>Pedidos</span>
             {nAvisos > 0 && <b className="insignia-nav">{nAvisos}</b>}</NavLink>
         )}
+        {!esAdmin && <NavLink to="/dia"><ListChecks size={22} /><span>Mi día</span></NavLink>}
         {!esAdmin && <NavLink to="/proveedores"><Truck size={22} /><span>Inventario</span></NavLink>}
         <NavLink to="/mas"><LayoutGrid size={22} /><span>Más</span></NavLink>
       </nav>

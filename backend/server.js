@@ -32,6 +32,7 @@ app.use('/api', require('./src/rutas/inicio'));
 app.use('/api', require('./src/rutas/ayuda'));
 app.use('/api', require('./src/rutas/agenda'));
 app.use('/api', require('./src/rutas/listas'));
+app.use('/api', require('./src/rutas/dia'));
 
 app.use('/api', (_req, res) => res.status(404).json({ error: 'Ruta no encontrada' }));
 

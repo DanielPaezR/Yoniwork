@@ -35,7 +35,7 @@ r.get('/menu', async (req, res) => {
   const [cats, items] = await Promise.all([
     pool.query('SELECT * FROM menu_categorias WHERE negocio_id = $1 AND activo ORDER BY orden, nombre', [negocioId]),
     pool.query(
-      `SELECT id, categoria_id, nombre, descripcion, precio::float AS precio, foto_url, disponible, visible_publico, orden
+      `SELECT id, categoria_id, nombre, descripcion, precio::float AS precio, foto_url, disponible, visible_publico, orden, costo_afuera::float AS costo_afuera
        FROM menu_items WHERE negocio_id = $1 AND activo ORDER BY orden, nombre`, [negocioId]),
   ]);
   res.json({ categorias: cats.rows, items: await conOpciones(pool, items.rows) });
@@ -60,14 +60,14 @@ r.put('/menu/categorias/:id', requiereRol('admin'), async (req, res) => {
 
 r.post('/menu/items', requiereRol('admin'), async (req, res) => {
   const negocioId = negocioDe(req, res); if (!negocioId) return;
-  const { nombre, precio, categoria_id, descripcion } = req.body || {};
+  const { nombre, precio, categoria_id, descripcion, costo_afuera } = req.body || {};
   if (!nombre?.trim()) return res.status(400).json({ error: 'Escribe el nombre' });
   if (!(Number(precio) >= 0)) return res.status(400).json({ error: 'Precio inválido' });
   const { rows } = await pool.query(
-    `INSERT INTO menu_items (negocio_id, categoria_id, nombre, precio, descripcion)
-     VALUES ($1, $2, $3, $4, $5)
-     RETURNING id, categoria_id, nombre, descripcion, precio::float AS precio, foto_url, disponible, visible_publico, orden`,
-    [negocioId, categoria_id || null, nombre.trim(), Number(precio), descripcion?.trim() || null]
+    `INSERT INTO menu_items (negocio_id, categoria_id, nombre, precio, descripcion, costo_afuera)
+     VALUES ($1, $2, $3, $4, $5, $6)
+     RETURNING id, categoria_id, nombre, descripcion, precio::float AS precio, foto_url, disponible, visible_publico, orden, costo_afuera::float AS costo_afuera`,
+    [negocioId, categoria_id || null, nombre.trim(), Number(precio), descripcion?.trim() || null, Number(costo_afuera) > 0 ? Number(costo_afuera) : null]
   );
   res.status(201).json(rows[0]);
 });
@@ -76,18 +76,18 @@ r.put('/menu/items/:id', async (req, res) => {
   // El encargado solo puede marcar agotado / disponible en su negocio.
   const esAdmin = req.usuario.rol === 'admin';
   const permitidos = esAdmin
-    ? ['nombre', 'precio', 'categoria_id', 'descripcion', 'disponible', 'visible_publico', 'orden', 'activo']
+    ? ['nombre', 'precio', 'categoria_id', 'descripcion', 'disponible', 'visible_publico', 'orden', 'activo', 'costo_afuera']
     : ['disponible'];
   const fila = esAdmin
     ? await actualizar('menu_items', req.params.id, req.body || {}, permitidos)
     : await actualizar('menu_items', req.params.id, req.body || {}, permitidos, 'AND negocio_id = $3', [req.usuario.negocio_id]);
-  fila ? res.json({ ...fila, precio: Number(fila.precio) }) : res.status(404).json({ error: 'No existe' });
+  fila ? res.json({ ...fila, precio: Number(fila.precio), costo_afuera: fila.costo_afuera == null ? null : Number(fila.costo_afuera) }) : res.status(404).json({ error: 'No existe' });
 });
 
 // ---------- fotos de los platos ----------
 // La app manda la foto ya achicada (JPEG de ~800 px) como "data:image/...;base64,".
 const TIPOS_FOTO = ['image/jpeg', 'image/webp', 'image/png'];
-const SELECT_ITEM = 'id, categoria_id, nombre, descripcion, precio::float AS precio, foto_url, disponible, visible_publico, orden';
+const SELECT_ITEM = 'id, categoria_id, nombre, descripcion, precio::float AS precio, foto_url, disponible, visible_publico, orden, costo_afuera::float AS costo_afuera';
 
 r.put('/menu/items/:id/foto', requiereRol('admin'), async (req, res) => {
   const m = /^data:(image\/[a-z]+);base64,([A-Za-z0-9+/=]+)$/.exec(req.body?.imagen || '');

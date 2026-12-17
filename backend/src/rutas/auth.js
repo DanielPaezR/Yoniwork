@@ -15,7 +15,7 @@ r.post('/login', async (req, res) => {
   if (!u || !(await bcrypt.compare(password, u.password_hash))) {
     return res.status(401).json({ error: 'Usuario o contraseña incorrectos' });
   }
-  res.json({ token: firmar(u), usuario: { id: u.id, nombre: u.nombre, rol: u.rol, negocio_id: u.negocio_id } });
+  res.json({ token: firmar(u), usuario: { id: u.id, nombre: u.nombre, rol: u.rol, negocio_id: u.negocio_id, usuario: u.usuario, clave_temporal: u.clave_temporal } });
 });
 
 r.get('/yo', autenticar, (req, res) => res.json(req.usuario));
@@ -44,6 +44,35 @@ r.post('/usuarios', autenticar, requiereRol('admin'), async (req, res) => {
     if (e.code === '23505') return res.status(409).json({ error: 'Ese usuario ya existe' });
     throw e;
   }
+});
+
+// Cada quien cambia su propia contraseña (pide la actual).
+r.post('/clave', autenticar, async (req, res) => {
+  const { actual, nueva } = req.body || {};
+  if (String(nueva || '').length < 6) return res.status(400).json({ error: 'La nueva contraseña debe tener al menos 6 caracteres' });
+  const { rows: [u] } = await pool.query('SELECT password_hash FROM usuarios WHERE id = $1 AND activo', [req.usuario.id]);
+  if (!u || !(await bcrypt.compare(String(actual || ''), u.password_hash))) {
+    return res.status(400).json({ error: 'La contraseña actual no es esa' });
+  }
+  await pool.query('UPDATE usuarios SET password_hash = $2, clave_temporal = false WHERE id = $1', [req.usuario.id, await bcrypt.hash(String(nueva), 10)]);
+  res.json({ ok: true });
+});
+
+// Yoni le pone una contraseña nueva a alguien que la olvidó (queda temporal).
+r.post('/usuarios/:id/clave', autenticar, requiereRol('admin'), async (req, res) => {
+  const nueva = String(req.body?.nueva || '');
+  if (nueva.length < 6) return res.status(400).json({ error: 'La contraseña debe tener al menos 6 caracteres' });
+  const { rowCount } = await pool.query('UPDATE usuarios SET password_hash = $2, clave_temporal = true WHERE id = $1',
+    [Number(req.params.id) || 0, await bcrypt.hash(nueva, 10)]);
+  rowCount ? res.json({ ok: true }) : res.status(404).json({ error: 'No existe' });
+});
+
+// Activar o desactivar un acceso.
+r.patch('/usuarios/:id', autenticar, requiereRol('admin'), async (req, res) => {
+  if (Number(req.params.id) === req.usuario.id) return res.status(400).json({ error: 'No puedes desactivarte a ti mismo' });
+  const { rows: [u] } = await pool.query('UPDATE usuarios SET activo = $2 WHERE id = $1 RETURNING id, nombre, usuario, rol, negocio_id, activo',
+    [Number(req.params.id) || 0, Boolean(req.body?.activo)]);
+  u ? res.json(u) : res.status(404).json({ error: 'No existe' });
 });
 
 module.exports = r;

@@ -60,3 +60,9 @@ export function fechaCorta(valor) {
   const d = /^\d{4}-\d{2}-\d{2}$/.test(valor) ? new Date(valor + 'T12:00:00Z') : new Date(valor)
   return d.toLocaleDateString('es-CO', { timeZone: 'America/Bogota', day: 'numeric', month: 'short' })
 }
+
+// '2026-12-18' → 'viernes 18 de dic.' (la fecha se toma tal cual, sin zona horaria)
+export function fechaLarga(iso, { dia = true } = {}) {
+  if (!iso) return ''
+  return new Date(iso.slice(0, 10) + 'T12:00:00Z').toLocaleDateString('es-CO', { ...(dia ? { weekday: 'long' } : {}), day: 'numeric', month: 'short', timeZone: 'UTC' })
+}

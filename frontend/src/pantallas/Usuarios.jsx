@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import Cabecera from '../componentes/Cabecera'
 import { useNavigate } from 'react-router-dom'
-import { UserPlus } from 'lucide-react'
+import { UserPlus, KeyRound } from 'lucide-react'
+import { Hoja } from '../componentes/InventarioHojas'
 import { useDatos, pedir } from '../servicios/api'
 
 // Yoni crea los accesos de los encargados (Sebastián y Laura).
@@ -12,6 +13,7 @@ export default function Usuarios() {
   const [form, setForm] = useState({ nombre: '', usuario: '', password: '', rol: 'encargado', negocio_id: null })
   const [error, setError] = useState('')
   const [ok, setOk] = useState('')
+  const [elegido, setElegido] = useState(null)
   const campo = k => e => setForm(f => ({ ...f, [k]: e.target.value }))
 
   async function crear(e) {
@@ -34,16 +36,16 @@ export default function Usuarios() {
       <Cabecera titulo="Usuarios" ayuda="usuarios" alVolver={() => navegar('/mas')} />
       <section className="tarjeta">
         {(usuarios || []).map(u => (
-          <div key={u.id} className="fila-negocio">
-            <div className="crece"><strong>{u.nombre}</strong> <small className="tenue">@{u.usuario}</small></div>
-            <span className="chip">{u.rol === 'admin' ? 'Admin' : `Encargado · ${negocio(u.negocio_id)}`}</span>
-          </div>
+          <button key={u.id} className={`fila-negocio fila-boton ${u.activo ? '' : 'inactivo'}`} onClick={() => setElegido(u)}>
+            <div className="crece"><strong>{u.nombre}</strong> <small className="tenue">{u.usuario}</small></div>
+            <span className="chip">{!u.activo ? 'Sin acceso' : u.rol === 'admin' ? 'Admin' : `Encargado · ${negocio(u.negocio_id)}`}</span>
+          </button>
         ))}
       </section>
       <form className="tarjeta" onSubmit={crear}>
         <h3>Nuevo acceso</h3>
         <input className="campo" placeholder="Nombre (ej. Sebastián)" value={form.nombre} onChange={campo('nombre')} required />
-        <input className="campo" placeholder="Usuario para entrar (ej. sebastian)" value={form.usuario} onChange={campo('usuario')} autoCapitalize="none" required />
+        <input className="campo" placeholder="Usuario para entrar (ej. david@elmirador.com)" value={form.usuario} onChange={campo('usuario')} autoCapitalize="none" required />
         <input className="campo" placeholder="Contraseña (mínimo 6)" value={form.password} onChange={campo('password')} minLength={6} required />
         <div className="chips">
           <button type="button" className={`chip ${form.rol === 'encargado' ? 'activo' : ''}`} onClick={() => setForm(f => ({ ...f, rol: 'encargado' }))}>Encargado</button>
@@ -61,6 +63,35 @@ export default function Usuarios() {
         {ok && <p className="positivo">{ok}</p>}
         <button className="boton primario grande"><UserPlus size={16} /> Crear acceso</button>
       </form>
+      {elegido && <EditarAcceso u={elegido} alCerrar={() => setElegido(null)} alGuardar={() => { setElegido(null); recargar() }} />}
     </>
+  )
+}
+
+// Ponerle contraseña nueva a quien la olvidó, o quitarle / devolverle el acceso.
+function EditarAcceso({ u, alCerrar, alGuardar }) {
+  const [clave, setClave] = useState('')
+  const [aviso, setAviso] = useState('')
+  async function ponerClave(e) {
+    e.preventDefault()
+    try { await pedir('POST', `/auth/usuarios/${u.id}/clave`, { nueva: clave }); setAviso(`Listo: ${u.nombre} entra con "${clave}" y la app le pedirá cambiarla.`); setClave('') }
+    catch (err) { setAviso(err.message) }
+  }
+  async function acceso() {
+    if (u.activo && !confirm(`${u.nombre} ya no podrá entrar. ¿Seguro?`)) return
+    try { await pedir('PATCH', `/auth/usuarios/${u.id}`, { activo: !u.activo }); alGuardar() } catch (err) { alert(err.message) }
+  }
+  return (
+    <Hoja titulo={u.nombre} alCerrar={alCerrar}>
+      <p className="tenue">Entra con <b>{u.usuario}</b></p>
+      <form onSubmit={ponerClave}>
+        <input className="campo" placeholder="Contraseña nueva (mínimo 6)" value={clave} minLength={6} onChange={e => setClave(e.target.value)} required />
+        <button className="boton primario grande"><KeyRound size={16} /> Ponerle esta contraseña</button>
+      </form>
+      {aviso && <p className="positivo">{aviso}</p>}
+      {u.rol !== 'admin' && (
+        <button className={`boton grande ${u.activo ? 'peligro' : ''}`} onClick={acceso}>{u.activo ? 'Quitarle el acceso' : 'Devolverle el acceso'}</button>
+      )}
+    </Hoja>
   )
 }

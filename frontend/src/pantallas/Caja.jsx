@@ -14,6 +14,7 @@ import SugerenciaInstalar from '../componentes/SugerenciaInstalar'
 import PlanoMesas from '../componentes/PlanoMesas'
 import Domicilios from '../componentes/Domicilios'
 import { Hoja } from '../componentes/InventarioHojas'
+import { AvisoClave } from '../componentes/CambiarClave'
 
 export default function Caja({ usuario }) {
   const esAdmin = usuario.rol === 'admin'
@@ -80,6 +81,7 @@ export default function Caja({ usuario }) {
   return (
     <>
       <Cabecera titulo={negocio ? negocio.nombre : 'Caja'} ayuda="caja" />
+      <AvisoClave />
 
       {esAdmin && (
         <>
