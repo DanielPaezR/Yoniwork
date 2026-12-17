@@ -22,6 +22,11 @@ async function api(metodo, ruta, cuerpo) {
 
 export default function MenuPublico() {
   const { token } = useParams()
+  // /d/… = pedido a domicilio (sin mesa); /m/… = mesa por QR.
+  const dom = location.pathname.startsWith('/d/')
+  const ruta = dom ? `/domicilio/${token}` : `/mesa/${token}`
+  const [misDatos, setMisDatos] = useState(() => { try { return JSON.parse(localStorage.getItem('mis_datos_domicilio')) || {} } catch { return {} } })
+  const [listo, setListo] = useState(null)
   const [datos, setDatos] = useState(null)
   const [error, setError] = useState('')
   const [categoria, setCategoria] = useState(null)
@@ -32,7 +37,7 @@ export default function MenuPublico() {
   const [fotoGrande, setFotoGrande] = useState(null)
   const [eligiendo, setEligiendo] = useState(null)
 
-  const cargar = useCallback(() => api('GET', `/mesa/${token}`).then(d => { setDatos(d); setError('') }).catch(e => setError(e.message)), [token])
+  const cargar = useCallback(() => api('GET', ruta).then(d => { setDatos(d); setError('') }).catch(e => setError(e.message)), [ruta])
   useEffect(() => { cargar() }, [cargar])
   // Mientras haya cuenta abierta, se refresca el estado de lo pedido.
   useEffect(() => {
@@ -42,7 +47,7 @@ export default function MenuPublico() {
   }, [datos?.recibe_pedidos, cargar])
   useEffect(() => { try { sessionStorage.setItem('carrito2_' + token, JSON.stringify(carrito)) } catch {} }, [carrito, token])
   useEffect(() => {
-    if (datos) document.title = `${datos.negocio.nombre} · Mesa ${datos.mesa.nombre}`
+    if (datos) document.title = dom ? `${datos.negocio.nombre} · Domicilios` : `${datos.negocio.nombre} · Mesa ${datos.mesa.nombre}`
   }, [datos])
   useEffect(() => { if (!aviso) return; const t = setTimeout(() => setAviso(''), 4000); return () => clearTimeout(t) }, [aviso])
 
@@ -86,13 +91,21 @@ export default function MenuPublico() {
   async function enviar() {
     setEnviando(true)
     try {
-      await api('POST', `/mesa/${token}/pedido`, {
+      if (dom && (!misDatos.nombre?.trim() || (misDatos.telefono || '').replace(/\D/g, '').length < 7 || !misDatos.direccion?.trim())) {
+        throw new Error('Escribe tu nombre, tu celular y la dirección')
+      }
+      const r = await api('POST', `${ruta}/pedido`, {
         client_uuid: uuid(),
         items: lineas.map(x => ({ menu_item_id: x.item.id, cantidad: x.cantidad, notas: x.notas, presentacion_id: x.presentacion_id, sin: x.sin, extras: x.extras })),
+        ...(dom ? { ...misDatos, pago: misDatos.pago || 'efectivo' } : {}),
       })
       setCarrito({})
       setVerCarrito(false)
-      setAviso('¡Pedido enviado! Un mesero lo confirma en un momento.')
+      if (dom) {
+        try { localStorage.setItem('mis_datos_domicilio', JSON.stringify({ ...misDatos, notas: '' })) } catch {}
+        setListo({ total: r.total, lineas })
+        window.scrollTo(0, 0)
+      } else setAviso('¡Pedido enviado! Un mesero lo confirma en un momento.')
       cargar()
     } catch (e) { alert(e.message) } finally { setEnviando(false) }
   }
@@ -132,10 +145,26 @@ export default function MenuPublico() {
         <img src="/logo.svg" alt="" width="40" height="40" />
         <div>
           <h1>{datos.negocio.nombre}</h1>
-          <p>Mesa {datos.mesa.nombre}{datos.mesa.zona ? ` · ${datos.mesa.zona}` : ''}</p>
+          <p>{dom ? '🛵 Domicilios' : <>Mesa {datos.mesa.nombre}{datos.mesa.zona ? ` · ${datos.mesa.zona}` : ''}</>}</p>
         </div>
       </header>
 
+      {listo && (
+        <section className="tarjeta publico-listo">
+          <h2>¡Recibimos tu pedido! 🙌</h2>
+          <p>{listo.lineas.map(x => `${x.cantidad}× ${x.item.nombre}`).join(', ')}</p>
+          <p>Total {pesos(listo.total)}{misDatos.pago === 'transferencia' ? ' · pagas por transferencia' : ' · pagas en efectivo al recibir'}.</p>
+          <p className="tenue">Te escribimos por WhatsApp para confirmar y te avisamos cuando salga.</p>
+          <button className="boton" onClick={() => setListo(null)}>Pedir algo más</button>
+        </section>
+      )}
+      {dom && datos.menu_dia && (
+        <section className="tarjeta publico-menu-dia">
+          <h2>Menú de hoy</h2>
+          <p>{datos.menu_dia}</p>
+        </section>
+      )}
+      {dom && !datos.recibe_pedidos && <p className="aviso">En este momento no estamos recibiendo pedidos por aquí. Escríbenos por WhatsApp 🙂</p>}
       {datos.evento && (
         <section className="publico-evento">
           <PartyPopper size={20} />
@@ -148,7 +177,7 @@ export default function MenuPublico() {
         </section>
       )}
 
-      {datos.pedidos_qr && !puedePedir && <p className="aviso">Todavía no estamos recibiendo pedidos por aquí. Mira la carta y pídele al mesero 🙂</p>}
+      {!dom && datos.pedidos_qr && !puedePedir && <p className="aviso">Todavía no estamos recibiendo pedidos por aquí. Mira la carta y pídele al mesero 🙂</p>}
 
       {datos.cuenta?.items.length > 0 && (
         <section className="tarjeta publico-cuenta">
@@ -180,7 +209,7 @@ export default function MenuPublico() {
       {!categoria && sinCategoria.length > 0 && <section className="carta-grupo"><h2>Otros</h2>{sinCategoria.map(tarjetaItem)}</section>}
       {datos.items.length === 0 && <p className="tenue centrado">La carta se está actualizando. Pregúntale al mesero.</p>}
 
-      {datos.pedidos_qr && (
+      {datos.pedidos_qr && !dom && (
         <div className="publico-llamar">
           <button className="boton" onClick={() => llamar('mesero')}><Bell size={16} /> Llamar al mesero</button>
           <button className="boton" onClick={() => llamar('cuenta')}><Receipt size={16} /> Pedir la cuenta</button>
@@ -219,7 +248,21 @@ export default function MenuPublico() {
                   onChange={e => setCarrito(c => ({ ...c, [x.clave]: { ...c[x.clave], notas: e.target.value } }))} />
               </div>
             ))}
-            <p className="tenue">Un mesero confirma tu pedido y lo carga a la cuenta de la mesa. Pagas al final.</p>
+            {dom ? (
+              <div className="datos-cliente">
+                <h3>¿A dónde lo llevamos?</h3>
+                {[['nombre', 'Tu nombre', 'text'], ['telefono', 'Celular (WhatsApp)', 'tel'], ['direccion', 'Dirección (barrio, casa, cómo llegar)', 'text'], ['notas', 'Algo más (opcional)', 'text']].map(([k, ph, t]) => (
+                  <input key={k} className="campo" type={t} placeholder={ph} value={misDatos[k] || ''} maxLength={k === 'direccion' ? 180 : 60}
+                    onChange={e => setMisDatos(d => ({ ...d, [k]: e.target.value }))} />
+                ))}
+                <div className="segmentos dos">
+                  {[['efectivo', 'Pago en efectivo'], ['transferencia', 'Transferencia']].map(([k, t]) => (
+                    <button key={k} className={`segmento ${(misDatos.pago || 'efectivo') === k ? 'activo' : ''}`} onClick={() => setMisDatos(d => ({ ...d, pago: k }))}>{t}</button>
+                  ))}
+                </div>
+                <p className="tenue">Te escribimos por WhatsApp para confirmar el pedido{misDatos.pago === 'transferencia' ? ' y pasarte la cuenta para la transferencia' : ''}.</p>
+              </div>
+            ) : <p className="tenue">Un mesero confirma tu pedido y lo carga a la cuenta de la mesa. Pagas al final.</p>}
             <button className="boton exito grande" onClick={enviar} disabled={enviando || !lineas.length}>
               <Send size={16} /> {enviando ? 'Enviando…' : `Enviar pedido · ${pesos(totalCarrito)}`}
             </button>

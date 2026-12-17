@@ -45,7 +45,7 @@ const turnoAbierto = async (db, negocioId) =>
 async function cuentaDeMesa(db, mesaId) {
   const { rows: [c] } = await db.query(
     `SELECT id, anticipo::float AS anticipo, consumo_minimo::float AS consumo_minimo FROM cuentas_mesa
-     WHERE mesa_id = $1 AND estado = 'abierta' ORDER BY id DESC LIMIT 1`, [mesaId]);
+     WHERE (mesa_id = $1 OR $1 = ANY(mesas_unidas)) AND estado = 'abierta' ORDER BY id DESC LIMIT 1`, [mesaId]);
   if (!c) return null;
   const { rows: items } = await db.query(
     `SELECT nombre, precio::float AS precio, cantidad, estado, notas, opciones FROM cuenta_items
@@ -121,11 +121,12 @@ r.post('/mesa/:token/pedido', async (req, res) => {
     if (!validas.length) return res.status(400).json({ error: 'Lo que pediste ya no está disponible' });
 
     let { rows: [cuenta] } = await db.query(
-      `SELECT id FROM cuentas_mesa WHERE mesa_id = $1 AND estado = 'abierta' ORDER BY id DESC LIMIT 1`, [mesa.id]);
+      `SELECT id FROM cuentas_mesa WHERE (mesa_id = $1 OR $1 = ANY(mesas_unidas)) AND estado = 'abierta' ORDER BY id DESC LIMIT 1`, [mesa.id]);
     if (!cuenta) {
       ({ rows: [cuenta] } = await db.query(
-        `INSERT INTO cuentas_mesa (negocio_id, turno_caja_id, mesa_id) VALUES ($1, $2, $3) RETURNING id`,
+        `INSERT INTO cuentas_mesa (negocio_id, turno_caja_id, mesa_id, tipo) VALUES ($1, $2, $3, 'mesa') RETURNING id`,
         [mesa.negocio_id, turno.id, mesa.id]));
+      await db.query('UPDATE mesas SET por_limpiar = false WHERE id = $1', [mesa.id]);
     }
     for (const [i, l] of validas.entries()) {
       await db.query(
@@ -159,6 +160,92 @@ r.post('/mesa/:token/llamar', async (req, res) => {
     });
   }
   res.json({ ok: true });
+});
+
+// ---------- domicilios por enlace ----------
+// Sebastián le pasa el enlace por WhatsApp a quien escribe: ve el menú del
+// día y toda la carta, arma el pedido y deja sus datos. Llega "por
+// confirmar" a Pedidos, igual que un pedido por QR.
+async function negocioDomicilio(db, token) {
+  if (typeof token !== 'string' || !/^[0-9a-f]{12,40}$/i.test(token)) return null;
+  const { rows: [n] } = await db.query(
+    'SELECT id, nombre, tipo, color FROM negocios WHERE domicilio_token = $1 AND activo', [token]);
+  return n || null;
+}
+
+r.get('/domicilio/:token', async (req, res) => {
+  const n = await negocioDomicilio(pool, req.params.token);
+  if (!n) return res.status(404).json({ error: 'Este enlace ya no sirve. Pídenos el nuevo por WhatsApp.' });
+  const [cats, items, dia, turno] = await Promise.all([
+    pool.query('SELECT id, nombre, destino FROM menu_categorias WHERE negocio_id = $1 AND activo ORDER BY orden, nombre', [n.id]),
+    pool.query(
+      `SELECT id, categoria_id, nombre, descripcion, precio::float AS precio, foto_url, disponible
+       FROM menu_items WHERE negocio_id = $1 AND activo AND visible_publico ORDER BY orden, nombre`, [n.id]),
+    pool.query(`SELECT texto FROM menu_dia WHERE negocio_id = $1 AND fecha = (now() AT TIME ZONE 'America/Bogota')::date`, [n.id]),
+    turnoAbierto(pool, n.id),
+  ]);
+  res.set('Cache-Control', 'no-store').json({
+    negocio: { nombre: n.nombre, tipo: n.tipo, color: n.color },
+    domicilio: true,
+    pedidos_qr: true,
+    recibe_pedidos: !!turno,
+    menu_dia: dia.rows[0]?.texto || '',
+    categorias: cats.rows.filter(c => items.rows.some(i => i.categoria_id === c.id)),
+    items: await conOpciones(pool, items.rows),
+    cuenta: null,
+  });
+});
+
+// { client_uuid, items, nombre, telefono, direccion, pago, notas }
+r.post('/domicilio/:token/pedido', async (req, res) => {
+  const lineas = Array.isArray(req.body.items) ? req.body.items.slice(0, 30) : [];
+  const base = UUID_RE.test(req.body.client_uuid || '') ? req.body.client_uuid : null;
+  const txt = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+  const nombre = txt(req.body.nombre, 60), telefono = txt(req.body.telefono, 30), direccion = txt(req.body.direccion, 200);
+  if (!base) return res.status(400).json({ error: 'Pedido inválido' });
+  if (!lineas.length) return res.status(400).json({ error: 'El pedido está vacío' });
+  if (!nombre || telefono.replace(/\D/g, '').length < 7 || !direccion) {
+    return res.status(400).json({ error: 'Escribe tu nombre, tu celular y la dirección' });
+  }
+  if (!permitido('d:' + req.ip, 5, 10 * 60000)) return res.status(429).json({ error: 'Muchos pedidos seguidos. Escríbenos por WhatsApp.' });
+
+  await transaccion(async db => {
+    const n = await negocioDomicilio(db, req.params.token);
+    if (!n) return res.status(404).json({ error: 'Enlace inválido' });
+    const turno = await turnoAbierto(db, n.id);
+    if (!turno) return res.status(400).json({ error: 'En este momento no estamos recibiendo pedidos. Escríbenos por WhatsApp.' });
+    const { rows: [ya] } = await db.query('SELECT 1 FROM cuentas_mesa WHERE client_uuid = $1', [base]);
+    if (ya) return res.json({ ok: true, duplicado: true });
+
+    const validas = [];
+    for (const l of lineas) {
+      try { validas.push(await armarLinea(db, n.id, { ...l, cantidad: Math.min(20, Number(l.cantidad) || 1) }, { publico: true })); }
+      catch (e) { if (!(e instanceof ErrorLinea)) throw e; }
+    }
+    if (!validas.length) return res.status(400).json({ error: 'Lo que pediste ya no está disponible' });
+
+    const pago = ['efectivo', 'transferencia'].includes(req.body.pago) ? req.body.pago : null;
+    const { rows: [cuenta] } = await db.query(
+      `INSERT INTO cuentas_mesa (negocio_id, turno_caja_id, nombre, tipo, telefono, direccion, pago_previsto, origen, client_uuid)
+       VALUES ($1, $2, $3, 'domicilio', $4, $5, $6, 'enlace', $7) RETURNING id`,
+      [n.id, turno.id, nombre, telefono, direccion, pago, base]);
+    for (const [i, l] of validas.entries()) {
+      await db.query(
+        `INSERT INTO cuenta_items (cuenta_id, menu_item_id, nombre, precio, cantidad, notas, estado, origen, client_uuid, presentacion_id, opciones)
+         VALUES ($1, $2, $3, $4, $5, $6, 'por_confirmar', 'qr', $7, $8, $9)`,
+        [cuenta.id, l.menu_item_id, l.nombre, l.precio, l.cantidad, l.notas, uuidLinea(base, i),
+         l.presentacion_id, l.opciones ? JSON.stringify(l.opciones) : null]);
+    }
+    const notas = txt(req.body.notas, 200);
+    if (notas) await db.query('UPDATE cuentas_mesa SET direccion = $2 WHERE id = $1', [cuenta.id, `${direccion} (${notas})`.slice(0, 200)]);
+    avisar({ negocio: n.id }, {
+      titulo: `🛵 Domicilio nuevo: ${nombre}`,
+      cuerpo: validas.map(l => `${l.cantidad}× ${l.nombre}`).join(', ') + '. Confírmalo en Pedidos.',
+      url: '/barra', etiqueta: `dom-${cuenta.id}`, urgente: true, ttl: 3600,
+    });
+    const total = validas.reduce((a, l) => a + l.precio * l.cantidad, 0);
+    res.status(201).json({ ok: true, total, lineas: validas.length, omitidas: lineas.length - validas.length });
+  });
 });
 
 module.exports = r;

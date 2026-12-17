@@ -12,6 +12,8 @@ import PorRecibir from '../componentes/PorRecibir'
 import ActivarNotificaciones from '../componentes/ActivarNotificaciones'
 import SugerenciaInstalar from '../componentes/SugerenciaInstalar'
 import PlanoMesas from '../componentes/PlanoMesas'
+import Domicilios from '../componentes/Domicilios'
+import { Hoja } from '../componentes/InventarioHojas'
 
 export default function Caja({ usuario }) {
   const esAdmin = usuario.rol === 'admin'
@@ -21,6 +23,7 @@ export default function Caja({ usuario }) {
   const negocio = negocios?.find(n => n.id === id)
   const caja = useCaja(id)
   const [hojaAbierta, setHoja] = useState(null)
+  const [porLimpiar, setPorLimpiar] = useState(null)
   const navegar = useNavigate()
 
   // Se refresca sola para ver mesas nuevas, pedidos QR y lo que sale de cocina.
@@ -36,8 +39,9 @@ export default function Caja({ usuario }) {
 
   const e = caja.estado
 
-  async function abrirCuenta(mesa) {
-    const existente = e.cuentas.find(c => mesa ? c.mesa_id === mesa.id : false)
+  async function abrirCuenta(mesa, estado) {
+    if (estado?.estado === 'limpiar') return setPorLimpiar(mesa)
+    const existente = e.cuentas.find(c => mesa ? c.mesa_id === mesa.id || (c.mesas_unidas || []).includes(mesa.id) : false)
     if (existente) return navegar(`/caja/cuenta/${refCuenta(existente)}?negocio=${id}`)
     const cuerpo = { negocio_id: id, mesa_id: mesa?.id || null, client_uuid: uuid() }
     if (!mesa) {
@@ -114,12 +118,14 @@ export default function Caja({ usuario }) {
           )}
           {e.evento && <p className="evento-hoy">🎉 Hoy: <b>{e.evento.nombre}</b>{e.evento.cobra_cover ? ` · cover ${pesosCorto(e.evento.cover)}` : ''}</p>}
 
-          <PlanoMesas key={id} negocioId={id} mesas={caja.mesas} cuentas={e.cuentas} alTocar={abrirCuenta} alGuardar={caja.recargar} />
+          <PlanoMesas key={id} negocioId={id} mesas={caja.mesas} cuentas={e.cuentas} llamados={e.llamados} alTocar={abrirCuenta} alGuardar={caja.recargar} />
 
-          {e.cuentas.filter(c => !c.mesa_id).length > 0 && (
+          {negocio?.tipo !== 'discoteca' && <Domicilios negocioId={id} negocio={negocio} cuentas={e.cuentas} recargar={caja.recargar} />}
+
+          {e.cuentas.filter(c => !c.mesa_id && c.tipo !== 'domicilio').length > 0 && (
             <section className="tarjeta">
               <h3>Cuentas sin mesa</h3>
-              {e.cuentas.filter(c => !c.mesa_id).map(c => (
+              {e.cuentas.filter(c => !c.mesa_id && c.tipo !== 'domicilio').map(c => (
                 <button key={refCuenta(c)} className="movimiento" onClick={() => navegar(`/caja/cuenta/${refCuenta(c)}?negocio=${id}`)}>
                   <span className="icono-mov"><ShoppingBag size={16} /></span>
                   <div className="crece"><strong>{c.nombre || 'Sin nombre'}</strong><small>{c.items.length} platos · {fechaHora(c.abierta_en)}</small></div>
@@ -164,6 +170,16 @@ export default function Caja({ usuario }) {
         </>
       )}
 
+      {porLimpiar && (
+        <Hoja titulo={`${porLimpiar.nombre}: por limpiar`} alCerrar={() => setPorLimpiar(null)}>
+          <p className="tenue">Ya se cobró. Cuando la limpien y le pongan ají, sal, palillos y servilletas, márcala lista.</p>
+          <button className="boton exito grande" onClick={async () => {
+            try { await escribir(`/mesas/${porLimpiar.id}/limpia`, {}, { descripcion: `${porLimpiar.nombre} limpia` }) } catch (err) { alert(err.message) }
+            setPorLimpiar(null); caja.recargar()
+          }}>✓ Ya está limpia</button>
+          <button className="boton grande" onClick={() => { const m = porLimpiar; setPorLimpiar(null); abrirCuenta(m) }}>Llegaron clientes: tomar pedido</button>
+        </Hoja>
+      )}
       {hojaAbierta === 'gasto' && <GastoCaja negocioId={id} alCerrar={() => setHoja(null)} alGuardar={caja.recargar} />}
       {hojaAbierta === 'cerrar' && e?.turno && (
         <CerrarCaja negocioId={id} estado={e} alCerrar={() => setHoja(null)} alGuardar={caja.recargar} />

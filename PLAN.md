@@ -165,6 +165,15 @@ Todo, menos la recepción de Yoni y la configuración del menú, funciona sin se
 6. **Por QR**: el cliente también elige presentación, quita ingredientes y agrega adiciones; el mesero confirma en Pedidos y entra a la cocina como comanda "QR". Funciona igual pida o no por QR.
 7. La discoteca (sin categorías de cocina) sigue anotando directo a la cuenta, sin el paso de "Enviar".
 
+## El salón del encargado y los domicilios (17 dic 2026)
+
+- **Plano aéreo con estados.** Cada mesa tiene un color: verde = hay comida lista para llevar; naranja = piden la cuenta, llaman al mesero o pidieron por QR (titila); azul = esperando la comida (con minutos); amarillo = sentados sin pedir; rayado gris = ya pagaron, falta limpiar; blanco = libre. Arriba hay un resumen con cuántas mesas hay en cada estado.
+- **Mesas con nombre.** En El Mirador las mesas no tienen número: se llaman por lo que tienen cerca (Loro, Colores, Poste 1, Poste 2, Ventana 1–3, Ventilador, Centro). En "Acomodar" se crean, renombran, mueven y quitan mesas, y se dibujan ventanas, postes, cuadros, ventilador, barra, puerta, cocina, plantas y paredes como referencia. El encargado también puede hacerlo.
+- **Juntar mesas.** Para grupos grandes, desde la cuenta (botón de juntar) se escogen las mesas libres que se unen; quedan con una sola cuenta y en el plano dicen "+ Centro". Ahí mismo se puede pasar la cuenta a otra mesa.
+- **Por limpiar.** Al cobrar, la mesa queda "por limpiar" hasta que alguien toque "Ya está limpia" (o lleguen clientes nuevos).
+- **Domicilios por WhatsApp.** Dos caminos: (1) "+ Domicilio" con celular, nombre, dirección y forma de pago, y se anotan los platos como en una mesa; (2) el cliente pide solo por el enlace `/d/…`, que muestra el menú de hoy y toda la carta, y llega a Pedidos para confirmar. La lista de domicilios muestra en qué va cada uno hasta tocar "Salió el domicilio".
+- **Menú del día.** Se escribe en la mañana ("Usar el último" lo copia del día anterior) y se manda con Copiar o WhatsApp junto con el enlace.
+
 ## Tutorial dentro de la app
 
 1. **Más → "Cómo se usa"** abre el tutorial con capturas de cada pantalla. Yoni ve el suyo y puede cambiar al de los encargados; los encargados solo ven el suyo (el servidor no les entrega el de Yoni).

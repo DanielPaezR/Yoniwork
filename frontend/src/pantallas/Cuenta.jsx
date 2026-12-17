@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useState } from 'react'
 import Cabecera from '../componentes/Cabecera'
 import { useNavigate, useParams, useSearchParams, Link } from 'react-router-dom'
-import { Minus, Plus, Search, Clock, Trash2, Wallet, CalendarHeart, QrCode, ChefHat, Send, Check, Maximize2, X, Pencil } from 'lucide-react'
-import { escribir, uuid } from '../servicios/api'
+import { Minus, Plus, Search, Clock, Trash2, Wallet, CalendarHeart, QrCode, ChefHat, Send, Check, Maximize2, X, Pencil, Combine, Bike, Bell, Receipt } from 'lucide-react'
+import { escribir, uuid, pedir } from '../servicios/api'
 import { useCaja, refCuenta, refItem, totalDe } from '../servicios/caja'
 import { tieneOpciones, textoOpciones, claveLinea } from '../servicios/platos'
 import { pesos, pesosCorto } from '../utils/formato'
 import Cobrar from '../componentes/Cobrar'
 import ElegirPlato from '../componentes/ElegirPlato'
+import { DatosDomicilio } from '../componentes/Domicilios'
+import { Hoja } from '../componentes/InventarioHojas'
 
 const minDesde = f => Math.max(0, Math.floor((Date.now() - new Date(f)) / 60000))
 
@@ -35,6 +37,7 @@ export default function Cuenta() {
   const [borrador, setBorrador] = useBorrador(ref)
   const [enviada, setEnviada] = useState(null) // comanda recién enviada, para mostrarla en grande
   const [enviando, setEnviando] = useState(false)
+  const [hojaMesa, setHojaMesa] = useState(false)
 
   // La cuenta se refresca sola para ver lo que la cocina marca como listo.
   useEffect(() => {
@@ -44,7 +47,11 @@ export default function Cuenta() {
 
   const cuenta = caja.estado?.cuentas?.find(c => c.client_uuid === ref || String(c.id) === ref)
   const mesa = caja.mesas?.mesas.find(m => m.id === cuenta?.mesa_id)
-  const titulo = mesa ? `Mesa ${mesa.nombre}` : cuenta?.nombre || 'Cuenta'
+  const unidas = (cuenta?.mesas_unidas || []).map(id => caja.mesas?.mesas.find(m => m.id === id)?.nombre).filter(Boolean)
+  const esDomicilio = cuenta?.tipo === 'domicilio'
+  const titulo = esDomicilio ? `Domicilio ${cuenta.nombre || ''}`.trim()
+    : mesa ? `${/^\d+$/.test(mesa.nombre) ? 'Mesa ' : ''}${[mesa.nombre, ...unidas].join(' + ')}` : cuenta?.nombre || 'Cuenta'
+  const llamados = (caja.estado?.llamados || []).filter(l => cuenta && (l.mesa_id === cuenta.mesa_id || (cuenta.mesas_unidas || []).includes(l.mesa_id)))
   const categorias = caja.menu?.categorias || []
   const destinoDe = p => categorias.find(c => c.id === p.categoria_id)?.destino || 'cocina'
   // Con cocina se anota primero y se envía junto; sin cocina (la disco) va directo.
@@ -194,8 +201,28 @@ export default function Cuenta() {
   return (
     <>
       <Cabecera titulo={titulo} ayuda="cuenta" alVolver={() => navegar('/caja')}>
+        {cuenta.mesa_id && <button className="icono" onClick={() => setHojaMesa(true)} aria-label="Juntar o cambiar de mesa"><Combine size={20} /></button>}
         <button className="icono" onClick={anular} aria-label="Anular cuenta"><Trash2 size={20} /></button>
       </Cabecera>
+
+      {esDomicilio && <DatosDomicilio cuenta={cuenta} />}
+      {esDomicilio && cuenta.items.some(i => i.menu_item_id) && !cuenta.enviado_en && (
+        <button className="boton grande enviar-domicilio" onClick={async () => {
+          try { await escribir(`/caja/cuentas/${refC}/enviado`, {}, { descripcion: `${titulo}: salió` }) } catch (e) { alert(e.message) }
+          caja.recargar()
+        }}><Bike size={18} /> Salió el domicilio</button>
+      )}
+      {esDomicilio && cuenta.enviado_en && <p className="positivo centrado pequeño">🛵 Salió a las {new Date(cuenta.enviado_en).toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' })}. Cóbralo cuando paguen.</p>}
+      {llamados.map(l => (
+        <div key={l.id} className="tarjeta llamado-cuenta">
+          {l.motivo === 'cuenta' ? <Receipt size={20} /> : <Bell size={20} />}
+          <strong className="crece">{l.motivo === 'cuenta' ? 'Pidieron la cuenta' : 'Están llamando'}</strong>
+          <button className="boton chico" onClick={async () => {
+            try { await pedir('POST', `/barra/llamados/${l.id}/atender`) } catch (e) { alert(e.message) }
+            caja.recargar()
+          }}>Ya fui</button>
+        </div>
+      ))}
 
       {cuenta.reserva_id && (
         <section className="tarjeta reserva-cuenta">
@@ -266,7 +293,7 @@ export default function Cuenta() {
         {enCocina > 0 && <small className="tenue en-cocina-resumen"><ChefHat size={13} /> {enCocina} en cocina</small>}
       </section>
 
-      <div className="puestos">
+      <div className={`puestos ${esDomicilio ? 'oculto' : ''}`}>
         <span className="tenue">Para:</span>
         <button className={`chip ${puesto === null ? 'activo' : ''}`} onClick={() => setPuesto(null)}>La mesa</button>
         {Array.from({ length: puestoMax }, (_, k) => k + 1).map(n => (
@@ -326,6 +353,8 @@ export default function Cuenta() {
             setEligiendo(null)
           }} />
       )}
+
+      {hojaMesa && <JuntarMesas cuenta={cuenta} caja={caja} refC={refC} alCerrar={() => setHojaMesa(false)} />}
 
       {enviada && <ComandaEnviada comanda={enviada} titulo={titulo} alCerrar={() => setEnviada(null)} />}
 
@@ -395,5 +424,40 @@ function ComandaEnviada({ comanda, titulo, alCerrar }) {
         <a className="boton primario grande" href={`https://wa.me/?text=${encodeURIComponent(texto)}`} target="_blank" rel="noreferrer">Enviar por WhatsApp</a>
       </div>
     </div>
+  )
+}
+
+// Grupo grande: se juntan mesas a esta cuenta, o se pasa la cuenta a otra mesa.
+function JuntarMesas({ cuenta, caja, refC, alCerrar }) {
+  const [unidas, setUnidas] = useState(cuenta.mesas_unidas || [])
+  const [guardando, setGuardando] = useState(false)
+  const ocupadas = new Set((caja.estado?.cuentas || []).filter(c => c !== cuenta).flatMap(c => [c.mesa_id, ...(c.mesas_unidas || [])]))
+  const mesas = (caja.mesas?.mesas || []).filter(m => m.id !== cuenta.mesa_id)
+  const libres = mesas.filter(m => !ocupadas.has(m.id))
+  const alterna = id => setUnidas(u => (u.includes(id) ? u.filter(x => x !== id) : [...u, id]))
+  async function guardar(cuerpo, texto) {
+    setGuardando(true)
+    try { await escribir(`/caja/cuentas/${refC}`, cuerpo, { metodo: 'PATCH', descripcion: texto }); caja.recargar(); alCerrar() }
+    catch (e) { alert(e.message); setGuardando(false) }
+  }
+  return (
+    <Hoja titulo="Juntar o cambiar de mesa" alCerrar={alCerrar}>
+      <h3>Juntar con (grupo grande)</h3>
+      <p className="tenue pequeño">Las mesas juntadas quedan con esta misma cuenta y se ven unidas en el plano.</p>
+      <div className="chips">
+        {mesas.filter(m => !ocupadas.has(m.id) || unidas.includes(m.id)).map(m => (
+          <button key={m.id} className={`chip ${unidas.includes(m.id) ? 'activo' : ''}`} onClick={() => alterna(m.id)}>{m.nombre}</button>
+        ))}
+      </div>
+      <button className="boton primario grande" disabled={guardando} onClick={() => guardar({ mesas_unidas: unidas }, 'Juntar mesas')}>Guardar</button>
+      <h3>Pasar la cuenta a otra mesa</h3>
+      <p className="tenue pequeño">Si se cambiaron de mesa.</p>
+      <div className="chips">
+        {libres.filter(m => !unidas.includes(m.id)).map(m => (
+          <button key={m.id} className="chip" disabled={guardando}
+            onClick={() => confirm(`¿Pasar la cuenta a ${m.nombre}?`) && guardar({ mesa_id: m.id }, `Pasar a ${m.nombre}`)}>{m.nombre}</button>
+        ))}
+      </div>
+    </Hoja>
   )
 }

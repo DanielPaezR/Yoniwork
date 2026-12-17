@@ -5,6 +5,7 @@
 // cuenta y sus platos se pueden referenciar por id o por client_uuid (el
 // celular aún no conoce el id cuando trabaja sin conexión).
 const express = require('express');
+const crypto = require('crypto');
 const { pool, transaccion } = require('../db');
 const { autenticar, requiereRol, puedeVerNegocio } = require('../middleware/auth');
 const { avisar } = require('../helpers/notificaciones');
@@ -124,6 +125,7 @@ async function cuentasAbiertas(db, turnoId) {
   const { rows } = await db.query(
     `SELECT c.id, c.client_uuid, c.mesa_id, c.nombre, c.abierta_en, c.descuento::float AS descuento,
             c.reserva_id, c.anticipo::float AS anticipo, c.consumo_minimo::float AS consumo_minimo,
+            c.mesas_unidas, c.tipo, c.telefono, c.direccion, c.pago_previsto, c.enviado_en, c.origen,
             (SELECT COUNT(*) FROM cuenta_items x WHERE x.cuenta_id = c.id AND x.estado = 'por_confirmar')::int AS por_confirmar,
             COALESCE(json_agg(json_build_object(
               'id', i.id, 'client_uuid', i.client_uuid, 'menu_item_id', i.menu_item_id, 'nombre', i.nombre,
@@ -163,13 +165,15 @@ r.get('/estado', h(async (req, res) => {
        FROM gastos_caja g LEFT JOIN usuarios u ON u.id = g.usuario_id
        WHERE g.turno_caja_id = $1 AND NOT g.anulado ORDER BY g.creado_en DESC`, [turno.id]),
   ]);
+  const { rows: llamados } = await pool.query(
+    `SELECT id, mesa_id, motivo, creado_en FROM llamados WHERE negocio_id = $1 AND atendido_en IS NULL ORDER BY creado_en`, [negocioId]);
   const { rows: [evento] } = await pool.query(
     `SELECT id, nombre, cobra_cover, cover::float AS cover FROM eventos
      WHERE negocio_id = $1 AND activo AND fecha = (now() AT TIME ZONE 'America/Bogota' - interval '6 hours')::date
      ORDER BY id LIMIT 1`, [negocioId]);
   res.json({
     turno: { id: turno.id, abierto_en: turno.abierto_en, base_inicial: Number(turno.base_inicial) },
-    resumen, cuentas, gastos: gastos.rows, evento: evento || null,
+    resumen, cuentas, gastos: gastos.rows, evento: evento || null, llamados,
   });
 }));
 
@@ -228,18 +232,27 @@ r.post('/cuentas', h(async (req, res) => {
   if (!turno) throw new ErrorNegocio('Primero abre la caja');
   const { mesa_id, nombre } = req.body;
   const uuid = UUID_RE.test(req.body.client_uuid || '') ? req.body.client_uuid : null;
-  if (mesa_id) {
-    // Una mesa no puede tener dos cuentas abiertas a la vez.
+  const domicilio = req.body.tipo === 'domicilio';
+  if (domicilio && !nombre?.trim() && !req.body.telefono?.trim()) throw new ErrorNegocio('Escribe el nombre o el teléfono');
+  if (mesa_id && !domicilio) {
+    // Una mesa no puede tener dos cuentas abiertas a la vez (ni estar juntada a otra).
     const { rows } = await pool.query(
-      `SELECT id, client_uuid FROM cuentas_mesa WHERE mesa_id = $1 AND estado = 'abierta'`, [mesa_id]);
+      `SELECT id, client_uuid FROM cuentas_mesa WHERE (mesa_id = $1 OR $1 = ANY(mesas_unidas)) AND estado = 'abierta'`, [mesa_id]);
     if (rows[0] && rows[0].client_uuid !== uuid) throw new ErrorNegocio('Esa mesa ya tiene una cuenta abierta', 409);
   }
+  const texto = (v, n) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, n) : null);
   const { rows } = await pool.query(
-    `INSERT INTO cuentas_mesa (negocio_id, turno_caja_id, mesa_id, nombre, usuario_id, client_uuid)
-     VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (client_uuid) DO NOTHING RETURNING id, client_uuid`,
-    [negocioId, turno.id, mesa_id || null, nombre?.trim()?.slice(0, 60) || null, req.usuario.id, uuid]
+    `INSERT INTO cuentas_mesa (negocio_id, turno_caja_id, mesa_id, nombre, usuario_id, client_uuid, tipo, telefono, direccion, pago_previsto, origen)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) ON CONFLICT (client_uuid) DO NOTHING RETURNING id, client_uuid`,
+    [negocioId, turno.id, domicilio ? null : mesa_id || null, texto(nombre, 60), req.usuario.id, uuid,
+     domicilio ? 'domicilio' : mesa_id ? 'mesa' : 'barra', domicilio ? texto(req.body.telefono, 30) : null,
+     domicilio ? texto(req.body.direccion, 200) : null, domicilio ? texto(req.body.pago_previsto, 15) : null,
+     domicilio ? 'whatsapp' : null]
   );
-  if (rows[0]) return res.status(201).json(rows[0]);
+  if (rows[0]) {
+    if (mesa_id && !domicilio) await pool.query('UPDATE mesas SET por_limpiar = false WHERE id = $1', [mesa_id]);
+    return res.status(201).json(rows[0]);
+  }
   const ex = await pool.query('SELECT id, client_uuid FROM cuentas_mesa WHERE client_uuid = $1', [uuid]);
   res.json(ex.rows[0]);
 }));
@@ -373,6 +386,10 @@ r.post('/cuentas/:ref/pagar', h(async (req, res) => {
       `UPDATE cuentas_mesa SET estado = 'pagada', cerrada_en = COALESCE($2::timestamptz, now()), descuento = $3 WHERE id = $1`,
       [cuenta.id, req.body.fecha || null, descuento]
     );
+    // La mesa (y las que se juntaron) quedan por limpiar.
+    if (cuenta.mesa_id) {
+      await db.query('UPDATE mesas SET por_limpiar = true WHERE id = ANY($1::int[])', [[cuenta.mesa_id, ...(cuenta.mesas_unidas || [])]]);
+    }
     res.json({ ok: true, total, descuento });
   });
 }));
@@ -389,15 +406,76 @@ r.post('/cuentas/:ref/anular', h(async (req, res) => {
 r.patch('/cuentas/:ref', h(async (req, res) => {
   const cuenta = await buscarCuenta(pool, req, req.params.ref);
   if (cuenta.estado !== 'abierta') throw new ErrorNegocio('La cuenta ya está cerrada');
-  if (req.body.mesa_id) {
+  // Cambiar de mesa y/o juntarle otras (grupo grande).
+  const unidas = Array.isArray(req.body.mesas_unidas) ? [...new Set(req.body.mesas_unidas.map(Number).filter(Boolean))].slice(0, 12) : null;
+  const principal = Number(req.body.mesa_id) || cuenta.mesa_id;
+  const revisar = [...(req.body.mesa_id ? [principal] : []), ...(unidas || [])];
+  if (revisar.length) {
     const { rows } = await pool.query(
-      `SELECT 1 FROM cuentas_mesa WHERE mesa_id = $1 AND estado = 'abierta' AND id <> $2`, [req.body.mesa_id, cuenta.id]);
-    if (rows[0]) throw new ErrorNegocio('Esa mesa ya tiene una cuenta abierta', 409);
+      `SELECT m.nombre FROM mesas m WHERE m.id = ANY($1::int[]) AND (m.negocio_id <> $3 OR EXISTS (
+         SELECT 1 FROM cuentas_mesa c WHERE c.estado = 'abierta' AND c.id <> $2 AND (c.mesa_id = m.id OR m.id = ANY(c.mesas_unidas))))`,
+      [revisar, cuenta.id, cuenta.negocio_id]);
+    if (rows[0]) throw new ErrorNegocio(`La mesa ${rows[0].nombre} ya tiene una cuenta abierta`, 409);
   }
+  const texto = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) || null : undefined);
   await pool.query(
-    `UPDATE cuentas_mesa SET mesa_id = COALESCE($2, mesa_id), nombre = COALESCE($3, nombre) WHERE id = $1`,
-    [cuenta.id, req.body.mesa_id || null, req.body.nombre?.trim() || null]);
+    `UPDATE cuentas_mesa SET mesa_id = COALESCE($2, mesa_id), nombre = COALESCE($3, nombre),
+       mesas_unidas = COALESCE($4::int[], mesas_unidas),
+       telefono = CASE WHEN $5::boolean THEN $6 ELSE telefono END,
+       direccion = CASE WHEN $7::boolean THEN $8 ELSE direccion END,
+       pago_previsto = CASE WHEN $9::boolean THEN $10 ELSE pago_previsto END
+     WHERE id = $1`,
+    [cuenta.id, req.body.mesa_id || null, req.body.nombre?.trim() || null,
+     unidas ? unidas.filter(id => id !== principal) : null,
+     req.body.telefono !== undefined, texto(req.body.telefono, 30) ?? null,
+     req.body.direccion !== undefined, texto(req.body.direccion, 200) ?? null,
+     req.body.pago_previsto !== undefined, texto(req.body.pago_previsto, 15) ?? null]);
+  if (req.body.mesa_id || unidas) {
+    await pool.query('UPDATE mesas SET por_limpiar = false WHERE id = ANY($1::int[])', [[principal, ...(unidas || [])]]);
+  }
   res.json({ ok: true });
+}));
+
+// El domicilio salió: lo que faltaba queda entregado.
+r.post('/cuentas/:ref/enviado', h(async (req, res) => {
+  const cuenta = await buscarCuenta(pool, req, req.params.ref);
+  if (cuenta.estado !== 'abierta') return res.json({ ok: true });
+  await pool.query(`UPDATE cuentas_mesa SET enviado_en = COALESCE(enviado_en, now()) WHERE id = $1`, [cuenta.id]);
+  await pool.query(
+    `UPDATE cuenta_items SET estado = 'entregado', entregado_en = COALESCE(entregado_en, now()) WHERE cuenta_id = $1 AND estado IN ('pendiente', 'listo')`,
+    [cuenta.id]);
+  res.json({ ok: true });
+}));
+
+// ---------- menú del día y enlace de domicilios ----------
+const hoyBogota = `(now() AT TIME ZONE 'America/Bogota')::date`;
+r.get('/menu-dia', h(async (req, res) => {
+  const negocioId = negocioPermitido(req);
+  const { rows: [hoy] } = await pool.query(`SELECT texto, actualizado_en FROM menu_dia WHERE negocio_id = $1 AND fecha = ${hoyBogota}`, [negocioId]);
+  const { rows: [antes] } = hoy ? { rows: [] } : await pool.query(
+    `SELECT texto, fecha FROM menu_dia WHERE negocio_id = $1 AND fecha < ${hoyBogota} AND texto <> '' ORDER BY fecha DESC LIMIT 1`, [negocioId]);
+  const { rows: [n] } = await pool.query('SELECT domicilio_token FROM negocios WHERE id = $1', [negocioId]);
+  res.set('Cache-Control', 'no-store').json({ texto: hoy?.texto || '', anterior: antes || null, domicilio_token: n?.domicilio_token || null });
+}));
+
+r.put('/menu-dia', h(async (req, res) => {
+  const negocioId = negocioPermitido(req);
+  const texto = String(req.body.texto || '').slice(0, 3000);
+  await pool.query(
+    `INSERT INTO menu_dia (negocio_id, fecha, texto) VALUES ($1, ${hoyBogota}, $2)
+     ON CONFLICT (negocio_id, fecha) DO UPDATE SET texto = EXCLUDED.texto, actualizado_en = now()`, [negocioId, texto]);
+  res.json({ ok: true });
+}));
+
+r.post('/domicilios/enlace', h(async (req, res) => {
+  const negocioId = negocioPermitido(req);
+  const { rows: [n] } = await pool.query('SELECT domicilio_token FROM negocios WHERE id = $1', [negocioId]);
+  let token = n?.domicilio_token;
+  if (!token || req.body.nuevo) {
+    token = crypto.randomBytes(9).toString('hex');
+    await pool.query('UPDATE negocios SET domicilio_token = $2 WHERE id = $1', [negocioId, token]);
+  }
+  res.json({ token });
 }));
 
 // ---------- cierre ----------

@@ -22,7 +22,7 @@ r.get('/cocina/:token', async (req, res) => {
   const { rows } = await pool.query(
     `SELECT i.id, i.nombre, i.cantidad, i.notas, i.opciones, i.puesto, i.estado, i.listo_en, i.creado_en, i.origen,
             i.cuenta_id, k.id AS comanda_id, k.numero, k.creado_en AS comanda_en,
-            m.nombre AS mesa, z.nombre AS zona, c.nombre AS cuenta_nombre
+            m.nombre AS mesa, z.nombre AS zona, c.nombre AS cuenta_nombre, c.tipo AS cuenta_tipo
      FROM cuenta_items i
      JOIN cuentas_mesa c ON c.id = i.cuenta_id
      JOIN turnos_caja t ON t.id = c.turno_caja_id AND t.estado = 'abierto'
@@ -41,11 +41,11 @@ r.get('/cocina/:token', async (req, res) => {
     if (!grupos.has(clave)) {
       grupos.set(clave, {
         clave, comanda_id: i.comanda_id, numero: i.numero, cuenta_id: i.cuenta_id,
-        mesa: i.mesa, zona: i.zona, nombre: i.cuenta_nombre, origen: i.origen,
+        mesa: i.mesa, zona: i.zona, nombre: i.cuenta_nombre, domicilio: i.cuenta_tipo === 'domicilio', origen: i.origen,
         creado_en: i.comanda_en || i.creado_en, items: [],
       });
     }
-    const { comanda_id, numero, comanda_en, mesa, zona, cuenta_nombre, cuenta_id, ...item } = i;
+    const { comanda_id, numero, comanda_en, mesa, zona, cuenta_nombre, cuenta_tipo, cuenta_id, ...item } = i;
     grupos.get(clave).items.push(item);
   }
   const comandas = [...grupos.values()].map(g => ({ ...g, listo: g.items.every(i => i.estado === 'listo') }));
@@ -54,9 +54,9 @@ r.get('/cocina/:token', async (req, res) => {
 
 async function avisarListo(negocioId, cuentaId, numero) {
   const { rows: [c] } = await pool.query(
-    `SELECT m.nombre AS mesa, c.nombre, c.client_uuid, c.id FROM cuentas_mesa c LEFT JOIN mesas m ON m.id = c.mesa_id WHERE c.id = $1`, [cuentaId]);
+    `SELECT m.nombre AS mesa, c.nombre, c.tipo, c.client_uuid, c.id FROM cuentas_mesa c LEFT JOIN mesas m ON m.id = c.mesa_id WHERE c.id = $1`, [cuentaId]);
   if (!c) return;
-  const quien = c.mesa ? `Mesa ${c.mesa}` : c.nombre || 'Pedido';
+  const quien = c.tipo === 'domicilio' ? `🛵 Domicilio ${c.nombre || ''}`.trim() : c.mesa ? `Mesa ${c.mesa}` : c.nombre || 'Pedido';
   avisar({ negocio: negocioId, admins: false }, {
     titulo: `🍽️ ${quien}: listo para llevar`,
     cuerpo: numero ? `Comanda #${numero}` : 'Ya salió de la cocina',

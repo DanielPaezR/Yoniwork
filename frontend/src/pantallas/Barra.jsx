@@ -5,6 +5,7 @@ import { useDatos, pedir, sesion } from '../servicios/api'
 import { negocioCaja } from '../servicios/caja'
 import { useSondeo, avisarNuevo } from '../servicios/barra'
 import { pesos } from '../utils/formato'
+import { textoOpciones } from '../servicios/platos'
 
 const haceMin = f => {
   const m = Math.floor((Date.now() - new Date(f)) / 60000)
@@ -43,7 +44,7 @@ export default function Barra() {
     const m = new Map()
     for (const i of datos?.items || []) {
       if (i.estado !== 'por_confirmar') continue
-      if (!m.has(i.cuenta_id)) m.set(i.cuenta_id, { cuenta_id: i.cuenta_id, mesa: i.mesa, zona: i.zona, items: [] })
+      if (!m.has(i.cuenta_id)) m.set(i.cuenta_id, { cuenta_id: i.cuenta_id, mesa: i.mesa, zona: i.zona, domicilio: i.cuenta_tipo === 'domicilio', nombre: i.cuenta_nombre, telefono: i.telefono, direccion: i.direccion, items: [] })
       m.get(i.cuenta_id).items.push(i)
     }
     return [...m.values()]
@@ -78,13 +79,16 @@ export default function Barra() {
       {nuevos.map(g => (
         <section key={g.cuenta_id} className="tarjeta pedido-qr">
           <div className="fila-titulo">
-            <strong>Mesa {g.mesa}{g.zona ? <small className="tenue"> · {g.zona}</small> : null}</strong>
+            {g.domicilio
+              ? <strong>🛵 Domicilio · {g.nombre}<small className="tenue"> · {g.telefono}</small></strong>
+              : <strong>{g.mesa && /^\d+$/.test(g.mesa) ? 'Mesa ' : ''}{g.mesa || g.nombre}{g.zona ? <small className="tenue"> · {g.zona}</small> : null}</strong>}
             <small className="tenue">{haceMin(g.items[0].creado_en)}</small>
           </div>
+          {g.domicilio && g.direccion && <small className="tenue">{g.direccion}</small>}
           {g.items.map(i => (
             <div key={i.id} className="linea-pedido">
               <b>{i.cantidad}×</b>
-              <div className="crece">{i.nombre}{i.notas && <small className="nota-pedido">{i.notas}</small>}</div>
+              <div className="crece">{i.nombre}{i.opciones && <small className="opciones-item">{textoOpciones(i.opciones)}</small>}{i.notas && <small className="nota-pedido">{i.notas}</small>}</div>
               <span className="tenue">{pesos(i.precio * i.cantidad)}</span>
               <button className="icono" aria-label={`Quitar ${i.nombre}`} disabled={ocupado}
                 onClick={() => accion(() => pedir('POST', '/barra/confirmar', { rechazar: [i.id] }))}><X size={16} /></button>
@@ -116,7 +120,7 @@ export default function Barra() {
       {datos && preparar.length === 0 && <p className="tenue centrado">Nada pendiente por aquí 🙌</p>}
       {preparar.map(i => (
         <div key={i.id} className={`preparar ${i.estado}`}>
-          <div className="preparar-mesa">{i.mesa || i.cuenta_nombre || 'Barra'}</div>
+          <div className="preparar-mesa">{i.cuenta_tipo === 'domicilio' ? '🛵' : i.mesa || i.cuenta_nombre || 'Barra'}</div>
           <div className="crece">
             <strong>{i.cantidad}× {i.nombre}</strong>
             <small className="tenue">{i.destino === 'cocina' ? 'Cocina' : 'Barra'} · {haceMin(i.creado_en)}{i.origen === 'qr' ? ' · QR' : ''}</small>

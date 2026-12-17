@@ -181,11 +181,12 @@ r.post('/cocina/enlace', requiereRol('admin'), async (req, res) => {
 // ---------- zonas y mesas ----------
 r.get('/mesas', async (req, res) => {
   const negocioId = negocioDe(req, res); if (!negocioId) return;
-  const [zonas, mesas] = await Promise.all([
+  const [zonas, mesas, elementos] = await Promise.all([
     pool.query('SELECT id, nombre, consumo_minimo::float AS consumo_minimo, color, orden FROM zonas WHERE negocio_id = $1 AND activo ORDER BY orden, nombre', [negocioId]),
-    pool.query('SELECT id, nombre, zona_id, capacidad, qr_token, pos_x, pos_y, ancho, alto, forma FROM mesas WHERE negocio_id = $1 AND activo ORDER BY length(nombre), nombre', [negocioId]),
+    pool.query('SELECT id, nombre, zona_id, capacidad, qr_token, pos_x, pos_y, ancho, alto, forma, por_limpiar FROM mesas WHERE negocio_id = $1 AND activo ORDER BY id', [negocioId]),
+    pool.query('SELECT id, zona_id, tipo, etiqueta, pos_x, pos_y, ancho, alto FROM plano_elementos WHERE negocio_id = $1 ORDER BY id', [negocioId]),
   ]);
-  res.json({ zonas: zonas.rows, mesas: mesas.rows });
+  res.json({ zonas: zonas.rows, mesas: mesas.rows, elementos: elementos.rows });
 });
 
 r.post('/zonas', requiereRol('admin'), async (req, res) => {
@@ -234,20 +235,67 @@ r.post('/mesas', requiereRol('admin'), async (req, res) => {
   res.status(201).json(rows);
 });
 
-// Guardar el plano: [{ id, pos_x, pos_y, ancho, alto, forma }] en % del plano.
-// Lo puede acomodar Yoni o el encargado de ese negocio.
+// Guardar el plano de una zona, en % del plano. Lo puede acomodar Yoni o el
+// encargado de ese negocio, allá mismo en el salón:
+//   mesas: [{ id | nuevo: true, nombre?, pos_x, pos_y, ancho, alto, forma, quitar? }]
+//   elementos: [{ tipo, etiqueta, pos_x, pos_y, ancho, alto }] (reemplaza los de la zona)
 const FORMAS = ['cuadrada', 'redonda', 'larga', 'alta'];
+const TIPOS_ELEMENTO = ['ventana', 'poste', 'cuadro', 'ventilador', 'barra', 'puerta', 'planta', 'cocina', 'pared', 'texto'];
 r.post('/mesas/plano', async (req, res) => {
   const negocioId = negocioDe(req, res); if (!negocioId) return;
   const mesas = Array.isArray(req.body.mesas) ? req.body.mesas.slice(0, 200) : [];
+  const zonaId = Number(req.body.zona_id) || null;
   const n = v => (Number.isFinite(Number(v)) ? Math.min(100, Math.max(0, Number(v))) : null);
-  await transaccion(async db => {
-    for (const m of mesas) {
-      await db.query(
-        `UPDATE mesas SET pos_x = $3, pos_y = $4, ancho = $5, alto = $6, forma = $7 WHERE id = $1 AND negocio_id = $2`,
-        [Number(m.id) || 0, negocioId, n(m.pos_x), n(m.pos_y), n(m.ancho), n(m.alto), FORMAS.includes(m.forma) ? m.forma : 'cuadrada']);
-    }
-  });
+  const nombre = v => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 30) : null);
+  try {
+    await transaccion(async db => {
+      if (zonaId) {
+        const { rows: [z] } = await db.query('SELECT 1 FROM zonas WHERE id = $1 AND negocio_id = $2', [zonaId, negocioId]);
+        if (!z) throw Object.assign(new Error('Zona inválida'), { http: 400 });
+      }
+      for (const m of mesas) {
+        const forma = FORMAS.includes(m.forma) ? m.forma : 'cuadrada';
+        if (m.nuevo) {
+          if (!nombre(m.nombre)) continue;
+          await db.query(
+            `INSERT INTO mesas (negocio_id, nombre, zona_id, pos_x, pos_y, ancho, alto, forma) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+            [negocioId, nombre(m.nombre), zonaId, n(m.pos_x), n(m.pos_y), n(m.ancho), n(m.alto), forma]);
+        } else if (m.quitar) {
+          const { rows: [ocupada] } = await db.query(
+            `SELECT 1 FROM cuentas_mesa WHERE estado = 'abierta' AND (mesa_id = $1 OR $1 = ANY(mesas_unidas))`, [Number(m.id) || 0]);
+          if (ocupada) throw Object.assign(new Error('No se puede quitar una mesa con cuenta abierta'), { http: 409 });
+          await db.query('UPDATE mesas SET activo = false WHERE id = $1 AND negocio_id = $2', [Number(m.id) || 0, negocioId]);
+        } else {
+          await db.query(
+            `UPDATE mesas SET pos_x = $3, pos_y = $4, ancho = $5, alto = $6, forma = $7, nombre = COALESCE($8, nombre)
+             WHERE id = $1 AND negocio_id = $2`,
+            [Number(m.id) || 0, negocioId, n(m.pos_x), n(m.pos_y), n(m.ancho), n(m.alto), forma, nombre(m.nombre)]);
+        }
+      }
+      if (Array.isArray(req.body.elementos)) {
+        await db.query('DELETE FROM plano_elementos WHERE negocio_id = $1 AND zona_id IS NOT DISTINCT FROM $2', [negocioId, zonaId]);
+        for (const e of req.body.elementos.slice(0, 100)) {
+          if (!TIPOS_ELEMENTO.includes(e.tipo)) continue;
+          await db.query(
+            `INSERT INTO plano_elementos (negocio_id, zona_id, tipo, etiqueta, pos_x, pos_y, ancho, alto) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+            [negocioId, zonaId, e.tipo, typeof e.etiqueta === 'string' ? e.etiqueta.trim().slice(0, 40) || null : null,
+             n(e.pos_x) ?? 0, n(e.pos_y) ?? 0, n(e.ancho) ?? 10, n(e.alto) ?? 4]);
+        }
+      }
+    });
+  } catch (e) {
+    if (e.http) return res.status(e.http).json({ error: e.message });
+    if (e.code === '23505') return res.status(409).json({ error: 'Ya hay una mesa con ese nombre' });
+    throw e;
+  }
+  res.json({ ok: true });
+});
+
+// La mesa quedó limpia después de que se fueron.
+r.post('/mesas/:id/limpia', async (req, res) => {
+  const { rows: [m] } = await pool.query('SELECT negocio_id FROM mesas WHERE id = $1', [Number(req.params.id) || 0]);
+  if (!m || !puedeVerNegocio(req.usuario, m.negocio_id)) return res.status(404).json({ error: 'No existe' });
+  await pool.query('UPDATE mesas SET por_limpiar = false WHERE id = $1', [Number(req.params.id)]);
   res.json({ ok: true });
 });
 

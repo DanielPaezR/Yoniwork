@@ -133,7 +133,7 @@ export default function Cocina() {
           return (
             <section key={c.clave} className={`comanda ${m >= 25 ? 'tarde' : m >= 15 ? 'demora' : ''}`}>
               <div className="comanda-cabeza">
-                <strong>{c.mesa ? `Mesa ${c.mesa}` : c.nombre || 'Para llevar'}</strong>
+                <strong>{c.domicilio ? `🛵 ${c.nombre || 'Domicilio'}` : c.mesa ? (/^\d+$/.test(c.mesa) ? `Mesa ${c.mesa}` : c.mesa) : c.nombre || 'Para llevar'}</strong>
                 <span>{c.numero ? `#${c.numero}` : ''}{c.origen === 'qr' ? ' · QR' : ''}</span>
                 <span className="comanda-min">{m} min</span>
               </div>
@@ -171,7 +171,7 @@ export default function Cocina() {
           {listas.map(c => (
             <button key={c.clave} disabled={ocupado[c.clave]} onClick={() => confirm(`¿Devolver ${c.mesa ? 'la mesa ' + c.mesa : 'este pedido'} a "por preparar"?`) && deshacer(c)}
               title={c.items.map(i => `${i.cantidad}× ${i.nombre} ${textoOpciones(i.opciones)}`).join('\n')}>
-              {c.mesa ? `Mesa ${c.mesa}` : c.nombre || 'Pedido'}{c.numero ? ` #${c.numero}` : ''} <Undo2 size={14} />
+              {c.domicilio ? `🛵 ${c.nombre || ''}` : c.mesa || c.nombre || 'Pedido'}{c.numero ? ` #${c.numero}` : ''} <Undo2 size={14} />
             </button>
           ))}
         </footer>

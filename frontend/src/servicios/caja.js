@@ -30,7 +30,9 @@ export function aplicarPendientes(estado, pendientes, negocioId) {
       continue
     } else if (p.ruta === '/caja/cuentas' && esDeAqui(p)) {
       if (!e.cuentas.some(c => c.client_uuid === b.client_uuid)) {
-        e.cuentas.push({ id: null, client_uuid: b.client_uuid, mesa_id: b.mesa_id || null, nombre: b.nombre || null,
+        e.cuentas.push({ id: null, client_uuid: b.client_uuid, mesa_id: b.tipo === 'domicilio' ? null : b.mesa_id || null, nombre: b.nombre || null,
+          tipo: b.tipo || (b.mesa_id ? 'mesa' : 'barra'), telefono: b.telefono || null, direccion: b.direccion || null,
+          pago_previsto: b.pago_previsto || null, mesas_unidas: [],
           abierta_en: new Date(p.creado).toISOString(), items: [], pendiente: true })
       }
     } else if (p.ruta === '/caja/gastos' && esDeAqui(p)) {
@@ -64,6 +66,16 @@ export function aplicarPendientes(estado, pendientes, negocioId) {
         e.resumen.cuentas_pagadas++
       } else {
         e.cuentas = e.cuentas.filter(c => c !== cuenta)
+      }
+    } else if (/^\/caja\/cuentas\/[^/]+\/enviado$/.test(p.ruta)) {
+      const c = e.cuentas.find(x => coincide(x, p.ruta.split('/')[3]))
+      if (c) { c.enviado_en = c.enviado_en || new Date(p.creado).toISOString(); for (const i of c.items) if (['pendiente', 'listo'].includes(i.estado)) i.estado = 'entregado' }
+    } else if (/^\/caja\/cuentas\/[^/]+$/.test(p.ruta) && p.metodo === 'PATCH') {
+      const c = e.cuentas.find(x => coincide(x, p.ruta.split('/')[3]))
+      if (c) {
+        if (b.mesa_id) c.mesa_id = b.mesa_id
+        if (b.mesas_unidas) c.mesas_unidas = b.mesas_unidas.filter(x => x !== c.mesa_id)
+        for (const k of ['nombre', 'telefono', 'direccion', 'pago_previsto']) if (b[k] !== undefined) c[k] = b[k]
       }
     } else if (p.ruta.startsWith('/caja/items/')) {
       const ref = p.ruta.slice('/caja/items/'.length)
