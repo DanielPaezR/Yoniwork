@@ -518,18 +518,31 @@ r.post('/cuentas/:ref/anular', h(async (req, res) => {
   const cuenta = await buscarCuenta(pool, req, req.params.ref);
   if (cuenta.estado === 'anulada') return res.json({ ok: true });
   if (cuenta.estado !== 'abierta') throw new ErrorNegocio('Esa cuenta ya se cobró');
-  // El mesero solo quita cuentas vacías (abiertas por error); con platos, el encargado.
-  if (req.usuario.rol === 'mesero' && (await totalCuenta(pool, cuenta.id)) > 0) {
-    throw new ErrorNegocio('Esta cuenta tiene platos: pídele al encargado que la anule', 403);
-  }
+  // Con platos hace falta el motivo: queda guardado y se avisa al encargado y a Yoni.
+  const total = await totalCuenta(pool, cuenta.id);
+  const motivo = typeof req.body.motivo === 'string' ? req.body.motivo.trim().slice(0, 200) : '';
+  if (total > 0 && !motivo) throw new ErrorNegocio('Escribe por qué se anula esta cuenta');
   await transaccion(async db => {
-    await db.query(`UPDATE cuentas_mesa SET estado = 'anulada', cerrada_en = now() WHERE id = $1`, [cuenta.id]);
+    await db.query(`UPDATE cuentas_mesa SET estado = 'anulada', cerrada_en = now(), anulada_por = $2, motivo_anulacion = $3 WHERE id = $1`,
+      [cuenta.id, req.usuario.id, motivo || null]);
     // Lo que estaba en la cocina, en la barra o por confirmar se cae con la
     // cuenta: desaparece de la cocina y de Pedidos (por algo se anuló).
     await db.query(
       `UPDATE cuenta_items SET estado = 'anulado', anulado_en = NULL
        WHERE cuenta_id = $1 AND estado IN ('pendiente', 'listo', 'por_confirmar')`, [cuenta.id]);
   });
+  if (total > 0) {
+    const { rows: [d] } = await pool.query(
+      `SELECT COALESCE(m.nombre, c.nombre, 'Para llevar') AS donde, n.nombre AS negocio,
+              ARRAY(SELECT u.id FROM usuarios u WHERE u.rol = 'encargado' AND u.negocio_id = c.negocio_id AND u.activo AND u.id <> $2) AS encargados
+       FROM cuentas_mesa c LEFT JOIN mesas m ON m.id = c.mesa_id JOIN negocios n ON n.id = c.negocio_id WHERE c.id = $1`, [cuenta.id, req.usuario.id]);
+    const plata = '$' + Math.round(total).toLocaleString('es-CO');
+    avisar({ admins: true, usuarios: d.encargados }, {
+      titulo: `${d.negocio}: anularon ${/^\d+$/.test(d.donde) ? 'la mesa ' + d.donde : d.donde}`,
+      cuerpo: `${req.usuario.nombre} anuló una cuenta de ${plata}. Motivo: ${motivo}`,
+      url: '/caja', etiqueta: `anulada-${cuenta.id}`,
+    });
+  }
   res.json({ ok: true });
 }));
 

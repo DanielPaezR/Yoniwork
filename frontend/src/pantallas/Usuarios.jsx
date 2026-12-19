@@ -73,7 +73,7 @@ export default function Usuarios() {
 // Ponerle contraseña nueva a quien la olvidó, o quitarle / devolverle el acceso.
 const ROLES = [
   ['encargado', 'Encargado', 'Maneja la caja de su negocio: cobra, abre y cierra, gastos, mesas, menú del día e inventario.'],
-  ['mesero', 'Mesero', 'Caja y Pedidos: abre mesas, toma y cambia pedidos, marca listo y entregado, confirma pedidos y marca mesas limpias. No cobra ni ve plata.'],
+  ['mesero', 'Mesero', 'Caja y Pedidos: abre mesas, toma y cambia pedidos, marca listo y entregado, confirma pedidos, marca mesas limpias y anula cuentas (con motivo). No cobra ni ve plata.'],
   ['admin', 'Admin', 'Ve y maneja todo, en todos los negocios, igual que Yoni.'],
 ]
 const nombreRol = r => ROLES.find(x => x[0] === r)?.[1] || r

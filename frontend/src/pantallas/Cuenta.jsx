@@ -239,9 +239,14 @@ export default function Cuenta() {
   }
 
   async function anular() {
-    if (!confirm(cuenta.items.length ? '¿Anular esta cuenta? Los platos no se cobran.' : '¿Quitar esta cuenta vacía?')) return
+    const conPlatos = cuenta.items.some(i => i.estado !== 'anulado')
+    let motivo = ''
+    if (conPlatos) {
+      motivo = (prompt('¿Por qué se anula esta cuenta? Los platos no se cobran, salen de la cocina y se le avisa al encargado y a Yoni.\n\nEj: el cliente se fue, se abrió en la mesa equivocada…') || '').trim()
+      if (!motivo) return
+    } else if (!confirm('¿Quitar esta cuenta vacía?')) return
     try {
-      await escribir(`/caja/cuentas/${refC}/anular`, {}, { descripcion: `Anular ${titulo}` })
+      await escribir(`/caja/cuentas/${refC}/anular`, { motivo }, { descripcion: `Anular ${titulo}` })
       setBorrador([])
       navegar('/caja')
     } catch (e) { alert(e.message) }
@@ -266,7 +271,7 @@ export default function Cuenta() {
     <>
       <Cabecera titulo={titulo} ayuda="cuenta" alVolver={() => navegar('/caja')}>
         {cuenta.mesa_id && <button className="icono" onClick={() => setHojaMesa(true)} aria-label="Juntar o cambiar de mesa"><Combine size={20} /></button>}
-        {(!esMesero || !cuenta.items.length) && <button className="icono" onClick={anular} aria-label="Anular cuenta"><Trash2 size={20} /></button>}
+        <button className="icono" onClick={anular} aria-label="Anular cuenta"><Trash2 size={20} /></button>
       </Cabecera>
 
       {esDomicilio && <DatosDomicilio cuenta={cuenta} total={total} alGuardar={caja.recargar} />}
