@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { X, Banknote, CreditCard, Smartphone } from 'lucide-react'
+import { X, Banknote, CreditCard, Smartphone, HeartHandshake } from 'lucide-react'
 import { useDatos, escribir } from '../servicios/api'
 import { refCuenta } from '../servicios/caja'
 import { pesos, aNumero, conPuntos } from '../utils/formato'
@@ -22,6 +22,8 @@ export default function Cobrar({ negocioId, cuenta, titulo, total, anticipo = 0,
   const [montos, setMontos] = useState({ efectivo: 0, transferencia: 0, tarjeta: 0 })
   const [destino, setDestino] = useState(null)
   const [recibido, setRecibido] = useState(0)
+  const [propina, setPropina] = useState(0)
+  const [propinaMetodo, setPropinaMetodo] = useState(null)
   const [error, setError] = useState('')
   const [enviando, setEnviando] = useState(false)
 
@@ -30,7 +32,11 @@ export default function Cobrar({ negocioId, cuenta, titulo, total, anticipo = 0,
   const suma = montos.efectivo + montos.transferencia + montos.tarjeta
   const falta = aPagar - suma
   const destinoFinal = destino || cuentaNegocio
-  const vueltas = recibido > 0 ? recibido - montos.efectivo : 0
+  // Sugerida: 10 % de lo consumido, redondeada a $100.
+  const sugerida = Math.round((total - descuento) * 0.1 / 100) * 100
+  const principal = METODOS.reduce((a, m) => (montos[m.id] > (montos[a] || 0) ? m.id : a), 'efectivo')
+  const metodoPropina = propinaMetodo || principal
+  const vueltas = recibido > 0 ? recibido - montos.efectivo - (metodoPropina === 'efectivo' ? propina : 0) : 0
 
   // Tocar un método le asigna todo lo que falta (o todo, si es el único).
   function todoEn(metodo) {
@@ -49,8 +55,10 @@ export default function Cobrar({ negocioId, cuenta, titulo, total, anticipo = 0,
     }))
     setEnviando(true)
     try {
-      await escribir(`/caja/cuentas/${refCuenta(cuenta)}/pagar`, { pagos, descuento, fecha: new Date().toISOString() },
-        { descripcion: `Cobro ${titulo} ${pesos(aPagar)}` })
+      await escribir(`/caja/cuentas/${refCuenta(cuenta)}/pagar`, {
+        pagos, descuento, fecha: new Date().toISOString(),
+        propina: propina > 0 ? { monto: propina, metodo: metodoPropina, cuenta_dinero_id: metodoPropina === 'transferencia' ? destinoFinal : null } : null,
+      }, { descripcion: `Cobro ${titulo} ${pesos(aPagar)}${propina > 0 ? ` + propina ${pesos(propina)}` : ''}` })
       alCobrar()
     } catch (e) {
       setError(e.message)
@@ -111,6 +119,31 @@ export default function Cobrar({ negocioId, cuenta, titulo, total, anticipo = 0,
           </div>
         )}
 
+        <div className="propina">
+          <h3><HeartHandshake size={18} /> Propina <small className="tenue">(voluntaria, va para el equipo)</small></h3>
+          <div className="chips">
+            <button className={`chip ${propina === 0 ? 'activo' : ''}`} onClick={() => setPropina(0)}>Sin propina</button>
+            {sugerida > 0 && <button className={`chip ${propina === sugerida ? 'activo' : ''}`} onClick={() => setPropina(sugerida)}>10 % · {pesos(sugerida)}</button>}
+            <input className="campo propina-otra" inputMode="numeric" placeholder="Otra" value={propina && propina !== sugerida ? conPuntos(propina) : ''}
+              onChange={e => setPropina(aNumero(e.target.value))} />
+          </div>
+          {propina > 0 && (
+            <div className="chips">
+              <span className="tenue pequeño">La dejaron en</span>
+              {METODOS.map(m => (
+                <button key={m.id} className={`chip mini ${metodoPropina === m.id ? 'activo' : ''}`} onClick={() => setPropinaMetodo(m.id)}>{m.nombre}</button>
+              ))}
+            </div>
+          )}
+          {propina > 0 && metodoPropina === 'transferencia' && montos.transferencia === 0 && (
+            <div className="chips">
+              {transferibles.map(c => (
+                <button key={c.id} className={`chip cuenta mini ${destinoFinal === c.id ? 'activo' : ''}`} style={{ '--color': c.color }} onClick={() => setDestino(c.id)}>{c.nombre}</button>
+              ))}
+            </div>
+          )}
+        </div>
+
         <details className="descuento">
           <summary>Descuento</summary>
           <input className="campo" inputMode="numeric" placeholder="0" value={conPuntos(descuento)}
@@ -122,7 +155,7 @@ export default function Cobrar({ negocioId, cuenta, titulo, total, anticipo = 0,
         )}
         {error && <p className="error">{error}</p>}
         <button className="boton exito grande" onClick={cobrar} disabled={enviando || Math.abs(falta) > 0.5}>
-          {enviando ? 'Cobrando…' : `Cobrar ${pesos(aPagar)}`}
+          {enviando ? 'Cobrando…' : `Cobrar ${pesos(aPagar)}${propina > 0 ? ` + propina ${pesos(propina)}` : ''}`}
         </button>
       </div>
     </div>

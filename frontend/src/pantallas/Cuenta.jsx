@@ -102,7 +102,7 @@ export default function Cuenta() {
   async function anotar(plato, linea) {
     const l = {
       menu_item_id: plato.id, nombre: plato.nombre, precio: linea?.precio ?? plato.precio,
-      presentacion_id: linea?.presentacion_id || null, sin: linea?.sin || [], extras: linea?.extras || [], adiciones: linea?.adiciones || [],
+      presentacion_id: linea?.presentacion_id || null, sin: linea?.sin || [], extras: linea?.extras || [], adiciones: linea?.adiciones || [], bebida: linea?.bebida || null,
       opciones: linea?.opciones || null, notas: linea?.notas || null, cantidad: linea?.cantidad || 1,
       puesto, destino: destinoDe(plato),
     }
@@ -142,7 +142,7 @@ export default function Cuenta() {
     const cuerpo = {
       client_uuid: uuid(),
       items: borrador.map(l => ({
-        client_uuid: l.clave, menu_item_id: l.menu_item_id, presentacion_id: l.presentacion_id, sin: l.sin, extras: l.extras, adiciones: l.adiciones,
+        client_uuid: l.clave, menu_item_id: l.menu_item_id, presentacion_id: l.presentacion_id, sin: l.sin, extras: l.extras, adiciones: l.adiciones, bebida: l.bebida,
         cantidad: l.cantidad, notas: l.notas, puesto: l.puesto,
         // Para verlo al instante aunque no haya señal:
         nombre: l.nombre, precio: l.precio, opciones: l.opciones, destino: l.destino,
@@ -176,7 +176,7 @@ export default function Cuenta() {
     setEligiendo({ plato, enviado: i, linea: eleccionDe(i, plato, generales) })
   }
   async function guardarEnviado(i, l) {
-    const linea = { presentacion_id: l.presentacion_id, sin: l.sin, extras: l.extras, adiciones: l.adiciones, notas: l.notas }
+    const linea = { presentacion_id: l.presentacion_id, sin: l.sin, extras: l.extras, adiciones: l.adiciones, bebida: l.bebida, notas: l.notas }
     try {
       await escribir(`/caja/items/${refItem(i)}`, { linea, cantidad: l.cantidad },
         { metodo: 'PATCH', descripcion: `${titulo}: cambio en ${i.nombre}` })

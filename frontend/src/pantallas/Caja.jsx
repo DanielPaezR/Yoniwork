@@ -114,6 +114,7 @@ export default function Caja({ usuario }) {
             <div><small>Efectivo en caja</small><strong>{pesosCorto(e.resumen.efectivo_esperado)}</strong>
               <em className="tenue">base {pesosCorto(e.resumen.base)}</em></div>
           </section>
+          {e.resumen.propinas?.total > 0 && <p className="propinas-hoy">💛 Propinas del turno: <b>{pesosCorto(e.resumen.propinas.total)}</b>{e.resumen.propinas.efectivo > 0 ? ` · ${pesosCorto(e.resumen.propinas.efectivo)} en efectivo para repartir` : ''}</p>}
 
           {porConfirmar > 0 && (
             <Link to="/barra" className="aviso aviso-link"><QrCode size={15} /> {porConfirmar} pedido{porConfirmar === 1 ? '' : 's'} por QR esperando confirmación</Link>

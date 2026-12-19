@@ -1554,3 +1554,59 @@ body:has(.carta-tema-noche) { --c-fondo-body: #110f1a; }
 .tema-carta .marca { position: absolute; top: 12px; right: 12px; color: #fff; }
 .campo-etiqueta { display: block; margin-bottom: 10px; }
 .campo-etiqueta > span { display: block; font-size: 13px; color: var(--tenue); margin-bottom: 4px; }
+
+/* ---------- propinas y bebida del día ---------- */
+.propina { margin: 14px 0 6px; }
+.propina h3 { display: flex; align-items: center; gap: 6px; }
+.propina h3 small { font-weight: 400; font-size: 12px; }
+.propina .chips { align-items: center; margin-bottom: 8px; }
+.propina-otra { width: 110px; padding: 8px 12px; }
+.propinas-cierre, .propinas-hoy { margin: 10px 0; padding: 10px 14px; border-radius: 14px; background: #fff6d8; color: #5a4300; }
+.propinas-cierre strong { display: block; }
+.propinas-cierre small { display: block; margin-top: 2px; font-size: 13px; }
+.bebidas-dia { margin: 14px 0; padding: 12px; border-radius: 14px; background: color-mix(in srgb, var(--primario) 14%, white); }
+.bebidas-dia h3 { margin: 0 0 4px; }
+.bebidas-dia .chips { margin: 8px 0; }
+.ep-requerido { font-size: 12px; font-weight: 600; color: var(--negativo); margin-left: 6px; }
+.ep-ing.bebida.activo { background: var(--primario); border-color: var(--primario-oscuro); color: var(--primario-texto); }
+.ci-bebida { font-weight: 800; color: #0b4a6f; background: #d6eefc; align-self: flex-start; padding: 1px 8px; border-radius: 6px; font-size: .9em; }
+
+/* ---------- cocina: nuevo diseño ---------- */
+.cocina { background: radial-gradient(120% 60% at 50% 0%, #17324a 0%, #0c1824 60%); }
+.cocina-cabecera { background: rgba(8, 18, 28, .92); backdrop-filter: blur(8px); flex-wrap: wrap; }
+.cocina-titulo { display: flex; flex-direction: column; line-height: 1.1; }
+.cocina-titulo strong { font-size: 18px; color: #fff; }
+.cocina-reloj { font-size: 13px; color: #8fcdf3; font-weight: 700; letter-spacing: .02em; }
+.cocina-contador { display: flex; align-items: baseline; gap: 4px; padding: 4px 12px; border-radius: 12px; background: #1c3245; font-size: 22px; font-weight: 800; color: #8fcdf3; }
+.cocina-contador small { font-size: 12px; font-weight: 600; color: #b6c8d8; }
+.cocina-contador.rojo { background: #5a1d1d; color: #ff9b97; }
+.cocina-aviso {
+  position: sticky; top: 64px; z-index: 6; display: flex; align-items: center; gap: 12px; width: calc(100% - 24px); margin: 12px;
+  padding: 14px 18px; border: 0; border-radius: 16px; text-align: left; font-size: 1.1em; font-weight: 800; color: #10202f;
+  background: #ffe8a3; box-shadow: 0 10px 30px rgba(255, 232, 163, .35); animation: cocina-latido 1.2s ease-in-out infinite;
+}
+.cocina-aviso span { flex: 1; }
+.cocina-aviso small { font-size: .7em; font-weight: 600; opacity: .75; }
+.cocina-aviso.amarillo { animation: none; background: #f2c94c; }
+.cocina-aviso .campana { animation: cocina-campana 1s ease-in-out infinite; transform-origin: 50% 0; }
+@keyframes cocina-latido { 50% { transform: scale(1.015); box-shadow: 0 10px 40px rgba(255, 232, 163, .6); } }
+@keyframes cocina-campana { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(14deg); } 75% { transform: rotate(-14deg); } }
+.cocina-vacia { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.cocina-vacia span { font-size: 64px; }
+.cocina-vacia small { font-size: 15px; color: #6c8aa3; }
+.comanda { position: relative; border-top: 0; border-radius: 18px; box-shadow: 0 12px 30px rgba(0, 0, 0, .28); }
+.comanda-cabeza { align-items: center; padding: 12px 14px; background: #8fcdf3; color: #10202f; }
+.comanda.demora .comanda-cabeza { background: #f2c94c; }
+.comanda.tarde .comanda-cabeza { background: #ef6f6c; color: #fff; }
+.comanda-cabeza strong { display: block; font-size: 1.45em; line-height: 1.05; }
+.comanda-cabeza small { display: block; font-size: .7em; font-weight: 600; opacity: .75; margin-top: 2px; }
+.comanda-cabeza .comanda-min { background: rgba(255, 255, 255, .55) !important; color: inherit !important; font-weight: 700; }
+.comanda-cabeza .comanda-min b { font-size: 1.25em; }
+.comanda.tarde .comanda-cabeza .comanda-min { background: rgba(0, 0, 0, .2) !important; }
+.comanda-icono { flex: none; opacity: .8; }
+.comanda-avance { height: 5px; background: #e3ecf4; }
+.comanda-avance i { display: block; height: 100%; background: var(--positivo); transition: width .3s; }
+.comanda.nueva { outline: 4px solid #ffe8a3; animation: comanda-nueva 1.2s ease-in-out infinite; }
+@keyframes comanda-nueva { 50% { outline-color: rgba(255, 232, 163, .25); } }
+.comanda-nueva { position: absolute; top: -10px; right: 14px; padding: 3px 10px; border-radius: 99px; background: #ffe8a3; color: #10202f; font-weight: 900; font-size: 13px; letter-spacing: .08em; }
+@media (prefers-reduced-motion: reduce) { .cocina-aviso, .comanda.nueva, .cocina-aviso .campana { animation: none; } }

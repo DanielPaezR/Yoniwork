@@ -92,10 +92,21 @@ async function resumenTurno(db, turno) {
        FROM cuenta_items i JOIN cuentas_mesa c ON c.id = i.cuenta_id
        WHERE c.turno_caja_id = $1 AND c.estado = 'pagada' AND i.estado NOT IN ('anulado', 'por_confirmar')
        GROUP BY i.nombre ORDER BY cantidad DESC LIMIT 5`, [turno.id]],
+    [
+      `SELECT propina_metodo AS metodo, propina_cuenta_dinero_id AS cuenta_dinero_id, SUM(propina)::float AS total, COUNT(*)::int AS cuentas
+       FROM cuentas_mesa WHERE turno_caja_id = $1 AND estado = 'pagada' AND propina > 0
+       GROUP BY propina_metodo, propina_cuenta_dinero_id`, [turno.id]],
   ];
   const res = [];
   for (const [sql, params] of consultas) res.push(await db.query(sql, params));
-  const [pagos, transf, gastos, abiertas, platos] = res;
+  const [pagos, transf, gastos, abiertas, platos, props] = res;
+  const propinas = {
+    total: props.rows.reduce((a, p) => a + p.total, 0),
+    cuentas: props.rows.reduce((a, p) => a + p.cuentas, 0),
+    efectivo: props.rows.filter(p => p.metodo === 'efectivo').reduce((a, p) => a + p.total, 0),
+    tarjeta: props.rows.filter(p => p.metodo === 'tarjeta').reduce((a, p) => a + p.total, 0),
+    transferencias: props.rows.filter(p => p.metodo === 'transferencia').map(p => ({ cuenta_dinero_id: p.cuenta_dinero_id, total: p.total })),
+  };
   const porMetodo = Object.fromEntries(METODOS.map(m => [m, 0]));
   let cuentasPagadas = 0;
   for (const p of pagos.rows) porMetodo[p.metodo] = p.total;
@@ -119,6 +130,7 @@ async function resumenTurno(db, turno) {
     cuentas_abiertas: abiertas.rows[0].cantidad,
     cuentas_abiertas_total: abiertas.rows[0].total,
     platos_top: platos.rows,
+    propinas,
   };
 }
 
@@ -392,6 +404,13 @@ r.post('/cuentas/:ref/pagar', h(async (req, res) => {
       if (!METODOS.includes(p.metodo)) throw new ErrorNegocio('Método de pago inválido');
       if (p.metodo === 'transferencia' && !p.cuenta_dinero_id) throw new ErrorNegocio('Elige a qué cuenta llegó la transferencia');
     }
+    // Propina: aparte de lo vendido (no entra en ventas ni en la caja).
+    const propina = Math.max(0, Math.round(Number(req.body.propina?.monto) || 0));
+    const propinaMetodo = propina > 0 ? req.body.propina?.metodo : null;
+    if (propina > 0 && !METODOS.includes(propinaMetodo)) throw new ErrorNegocio('Elige cómo dejaron la propina');
+    if (propina > Math.max(total, 1) * 0.5) throw new ErrorNegocio('Revisa la propina: es más de la mitad de la cuenta');
+    const propinaCuenta = propinaMetodo === 'transferencia' ? Number(req.body.propina?.cuenta_dinero_id) || null : null;
+    if (propinaMetodo === 'transferencia' && !propinaCuenta) throw new ErrorNegocio('Elige a qué cuenta llegó la propina');
     const pagado = pagos.reduce((a, p) => a + Number(p.monto), 0);
     if (Math.abs(pagado - aPagar) > 0.5) {
       throw new ErrorNegocio(`Los pagos suman ${pagado.toLocaleString('es-CO')} y la cuenta es ${aPagar.toLocaleString('es-CO')}`);
@@ -406,8 +425,9 @@ r.post('/cuentas/:ref/pagar', h(async (req, res) => {
     // Lo que seguía en cocina o sin entregar sale del tablero.
     await db.query(`UPDATE cuenta_items SET estado = 'entregado', entregado_en = COALESCE(entregado_en, now()) WHERE cuenta_id = $1 AND estado IN ('pendiente', 'listo')`, [cuenta.id]);
     await db.query(
-      `UPDATE cuentas_mesa SET estado = 'pagada', cerrada_en = COALESCE($2::timestamptz, now()), descuento = $3 WHERE id = $1`,
-      [cuenta.id, req.body.fecha || null, descuento]
+      `UPDATE cuentas_mesa SET estado = 'pagada', cerrada_en = COALESCE($2::timestamptz, now()), descuento = $3,
+         propina = $4, propina_metodo = $5, propina_cuenta_dinero_id = $6 WHERE id = $1`,
+      [cuenta.id, req.body.fecha || null, descuento, propina, propinaMetodo, propinaCuenta]
     );
     // La mesa (y las que se juntaron) quedan por limpiar.
     if (cuenta.mesa_id) {
@@ -474,7 +494,7 @@ r.post('/cuentas/:ref/enviado', h(async (req, res) => {
 const hoyBogota = `(now() AT TIME ZONE 'America/Bogota')::date`;
 r.get('/menu-dia', h(async (req, res) => {
   const negocioId = negocioPermitido(req);
-  const { rows: [hoy] } = await pool.query(`SELECT texto, actualizado_en FROM menu_dia WHERE negocio_id = $1 AND fecha = ${hoyBogota}`, [negocioId]);
+  const { rows: [hoy] } = await pool.query(`SELECT texto, bebidas, actualizado_en FROM menu_dia WHERE negocio_id = $1 AND fecha = ${hoyBogota}`, [negocioId]);
   const { rows: [antes] } = hoy ? { rows: [] } : await pool.query(
     `SELECT texto, fecha FROM menu_dia WHERE negocio_id = $1 AND fecha < ${hoyBogota} AND texto <> '' ORDER BY fecha DESC LIMIT 1`, [negocioId]);
   const { rows: [n] } = await pool.query('SELECT domicilio_token FROM negocios WHERE id = $1', [negocioId]);
@@ -482,7 +502,7 @@ r.get('/menu-dia', h(async (req, res) => {
   const ciclo = await cicloDe(pool, negocioId);
   const delCiclo = ciclo?.dias.find(d => d.fecha === ciclo.hoy);
   res.set('Cache-Control', 'no-store').json({
-    texto: hoy?.texto || '', anterior: antes || null, domicilio_token: n?.domicilio_token || null,
+    texto: hoy?.texto || '', bebidas: hoy?.bebidas || [], anterior: antes || null, domicilio_token: n?.domicilio_token || null,
     del_ciclo: delCiclo && delCiclo.platos.length ? { dia: delCiclo.dia, total: ciclo.dias.length, texto: textoDia(delCiclo.platos) } : null,
     ciclo_fin: ciclo?.fin || null,
   });
@@ -495,6 +515,18 @@ r.put('/menu-dia', h(async (req, res) => {
     `INSERT INTO menu_dia (negocio_id, fecha, texto) VALUES ($1, ${hoyBogota}, $2)
      ON CONFLICT (negocio_id, fecha) DO UPDATE SET texto = EXCLUDED.texto, actualizado_en = now()`, [negocioId, texto]);
   res.json({ ok: true });
+}));
+
+// Bebidas del día: [ 'Jugo de mora', 'Limonada', … ]
+r.put('/menu-dia/bebidas', h(async (req, res) => {
+  const negocioId = negocioPermitido(req);
+  const lista = (Array.isArray(req.body.bebidas) ? req.body.bebidas : [])
+    .map(b => String(b || '').trim().slice(0, 40)).filter(Boolean);
+  const bebidas = lista.filter((b, i) => lista.findIndex(x => x.toLowerCase() === b.toLowerCase()) === i).slice(0, 12);
+  await pool.query(
+    `INSERT INTO menu_dia (negocio_id, fecha, bebidas) VALUES ($1, ${hoyBogota}, $2)
+     ON CONFLICT (negocio_id, fecha) DO UPDATE SET bebidas = EXCLUDED.bebidas, actualizado_en = now()`, [negocioId, JSON.stringify(bebidas)]);
+  res.json({ bebidas });
 }));
 
 r.post('/domicilios/enlace', h(async (req, res) => {
@@ -637,6 +669,11 @@ r.post('/turnos/:id/recibir', requiereRol('admin'), h(async (req, res) => {
     for (const g of gastos) {
       agregar('egreso', g.monto, efectivoId, g.categoria_id || cat('Gastos de caja', 'egreso'), `Caja ${dia}: ${g.descripcion}`, g.pedido_proveedor_id, g.pago_empleado_id);
     }
+    // Propinas que llegaron por tarjeta o transferencia: entran a la cuenta,
+    // pero son del equipo (las de efectivo se reparten en el local).
+    const propinas = cat('Propinas del equipo', 'ingreso');
+    agregar('ingreso', resumen.propinas.tarjeta, datafonoId || efectivoId, propinas, `Propinas con tarjeta ${dia} (del equipo)`);
+    for (const t of resumen.propinas.transferencias) agregar('ingreso', t.total, t.cuenta_dinero_id, propinas, `Propinas por transferencia ${dia} (del equipo)`);
     const diferencia = Number(turno.efectivo_contado) - Number(turno.efectivo_esperado);
     if (diferencia > 0.5) agregar('ingreso', diferencia, efectivoId, cat('Sobrante de caja', 'ingreso'), `Sobrante caja ${dia}`);
     if (diferencia < -0.5) agregar('egreso', -diferencia, efectivoId, cat('Faltante de caja', 'egreso'), `Faltante caja ${dia}`);

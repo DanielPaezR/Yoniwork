@@ -15,9 +15,11 @@ export default function ElegirPlato({ plato, inicial = {}, generales = [], publi
   const [sin, setSin] = useState(inicial.sin || [])
   const [extras, setExtras] = useState(inicial.extras || [])
   const [adics, setAdics] = useState(inicial.adiciones || [])
+  const bebidas = plato.bebidas || []
+  const [bebida, setBebida] = useState(bebidas.includes(inicial.bebida) ? inicial.bebida : null)
   const [notas, setNotas] = useState(inicial.notas || '')
   const [cantidad, setCantidad] = useState(inicial.cantidad || 1)
-  const linea = useMemo(() => armar(plato, { presentacion_id: presId, sin, extras, adiciones: adics }, generales), [plato, presId, sin, extras, adics, generales])
+  const linea = useMemo(() => armar(plato, { presentacion_id: presId, sin, extras, adiciones: adics, bebida }, generales), [plato, presId, sin, extras, adics, bebida, generales])
   const aplican = ingredientesDe(plato, presId)
   const quitables = aplican.filter(g => g.tipo === 'quitar')
   const adiciones = aplican.filter(g => g.tipo === 'extra' && g.precio > 0)
@@ -47,6 +49,17 @@ export default function ElegirPlato({ plato, inicial = {}, generales = [], publi
               </button>
             ))}
           </div>
+        )}
+
+        {bebidas.length > 0 && (
+          <>
+            <h3>{publico ? '¿Qué bebida quieres?' : 'Bebida del día'} <small className="ep-requerido">{bebida ? '✓' : 'Elige una'}</small></h3>
+            <div className="ep-ingredientes">
+              {bebidas.map(b => (
+                <button key={b} className={`ep-ing bebida ${bebida === b ? 'activo' : ''}`} onClick={() => setBebida(b)}>🥤 {b}</button>
+              ))}
+            </div>
+          </>
         )}
 
         {quitables.length > 0 && (
@@ -95,8 +108,8 @@ export default function ElegirPlato({ plato, inicial = {}, generales = [], publi
             <span>{cantidad}</span>
             <button onClick={() => setCantidad(c => Math.min(50, c + 1))} aria-label="Más"><Plus size={20} /></button>
           </div>
-          <button className="boton primario grande crece" disabled={!(linea.precio > 0)} onClick={agregar}>
-            {linea.precio > 0 ? `${textoBoton} · ${pesos(linea.precio * cantidad)}` : 'Falta ponerle precio'}
+          <button className="boton primario grande crece" disabled={!(linea.precio > 0) || (bebidas.length > 0 && !bebida)} onClick={agregar}>
+            {bebidas.length > 0 && !bebida ? 'Elige la bebida' : linea.precio > 0 ? `${textoBoton} · ${pesos(linea.precio * cantidad)}` : 'Falta ponerle precio'}
           </button>
         </div>
         {alQuitar && <button className="boton peligro grande" onClick={alQuitar}>Quitar del pedido</button>}

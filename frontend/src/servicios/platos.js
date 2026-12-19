@@ -1,7 +1,7 @@
 // Presentaciones e ingredientes de un plato: lo mismo que calcula el
 // servidor (helpers/platos.js), para mostrar el precio al instante y sin señal.
 
-export const tieneOpciones = (p, generales = []) => (p.presentaciones?.length || 0) > 1 || (p.ingredientes?.length || 0) > 0 || generales.length > 0
+export const tieneOpciones = (p, generales = []) => (p.presentaciones?.length || 0) > 1 || (p.ingredientes?.length || 0) > 0 || generales.length > 0 || (p.bebidas?.length || 0) > 0
 
 // Precio 0 = aún no le ponen precio (no se vende).
 export const sinPrecio = p => (p.presentaciones?.length ? !p.presentaciones.some(x => x.precio > 0) : !(p.precio > 0))
@@ -24,7 +24,7 @@ export function ingredientesDe(p, presId) {
   return (p.ingredientes || []).filter(g => !g.presentaciones?.length || (pres && g.presentaciones.includes(pres.id)))
 }
 
-// sel = { presentacion_id, sin: [ids], extras: [ids], adiciones: [ids de productos] }
+// sel = { presentacion_id, sin: [ids], extras: [ids], adiciones: [ids de productos], bebida }
 export function armar(p, sel = {}, generales = []) {
   const pres = presentacionDe(p, sel.presentacion_id)
   const aplican = ingredientesDe(p, pres?.id)
@@ -33,12 +33,15 @@ export function armar(p, sel = {}, generales = []) {
   const adiciones = generales.filter(g => (sel.adiciones || []).includes(g.id))
   const todas = [...extras, ...adiciones]
   const precio = (pres ? pres.precio : p.precio) + todas.reduce((a, g) => a + g.precio, 0)
+  const bebida = (p.bebidas || []).find(b => b === sel.bebida) || null
   const op = {
     ...(pres && p.presentaciones.length > 1 ? { presentacion: pres.nombre } : {}),
     ...(sin.length ? { sin: sin.map(g => g.nombre) } : {}),
     ...(todas.length ? { extras: todas.map(g => ({ nombre: g.nombre, precio: g.precio })) } : {}),
+    ...(bebida ? { bebida } : {}),
   }
   return {
+    bebida,
     precio,
     presentacion_id: pres?.id || null,
     sin: sin.map(g => g.id),
@@ -61,7 +64,7 @@ export function eleccionDe(item, p, generales = []) {
     if (propia) extras.push(propia.id)
     else { const g = generales.find(x => igual(x.nombre, e.nombre)); if (g) adiciones.push(g.id) }
   }
-  return { presentacion_id, sin, extras, adiciones, notas: item.notas || '', cantidad: item.cantidad }
+  return { presentacion_id, sin, extras, adiciones, bebida: item.opciones?.bebida || null, notas: item.notas || '', cantidad: item.cantidad }
 }
 
 // "Media · sin chicharrón · + huevo"
@@ -71,11 +74,12 @@ export function textoOpciones(op) {
     op.presentacion,
     ...(op.sin || []).map(s => `sin ${s.toLowerCase()}`),
     ...(op.extras || []).map(e => `+ ${e.nombre.toLowerCase()}`),
+    op.bebida && `🥤 ${op.bebida.toLowerCase()}`,
   ].filter(Boolean).join(' · ')
 }
 
 // Dos líneas iguales (mismo plato, misma forma, mismas notas y puesto) se suman.
-export const claveLinea = l => JSON.stringify([l.menu_item_id, l.presentacion_id || null, [...(l.sin || [])].sort(), [...(l.extras || [])].sort(), [...(l.adiciones || [])].sort(), l.notas || '', l.puesto || null])
+export const claveLinea = l => JSON.stringify([l.menu_item_id, l.presentacion_id || null, [...(l.sin || [])].sort(), [...(l.extras || [])].sort(), [...(l.adiciones || [])].sort(), l.bebida || null, l.notas || '', l.puesto || null])
 
 // De la descripción de la carta salen los ingredientes que se pueden quitar.
 export function ingredientesDeTexto(t) {

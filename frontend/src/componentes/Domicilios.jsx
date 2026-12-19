@@ -120,7 +120,7 @@ function MenuDelDia({ negocioId, negocio, alCerrar }) {
   async function mensaje() {
     const link = await asegurarEnlace()
     return [`🍽️ *Menú de hoy · ${negocio?.nombre || ''}*`, `_${dia[0].toUpperCase() + dia.slice(1)}_`, '',
-      valor.trim(), '', `📲 Pide aquí o mira toda la carta: ${link}`, 'O respóndenos por aquí con tu pedido y dirección 🙂'].join('\n')
+      valor.trim(), ...(datos.bebidas?.length ? ['', `🥤 Bebidas del día: ${datos.bebidas.join(', ')}`] : []), '', `📲 Pide aquí o mira toda la carta: ${link}`, 'O respóndenos por aquí con tu pedido y dirección 🙂'].join('\n')
   }
   async function copiar() {
     try {
@@ -159,6 +159,7 @@ function MenuDelDia({ negocioId, negocio, alCerrar }) {
             <button className="boton chico" onClick={() => setTexto(datos.anterior.texto)}>Usar el último ({new Date(datos.anterior.fecha).toLocaleDateString('es-CO', { weekday: 'long', timeZone: 'UTC' })})</button>
           )}
           {texto !== null && <button className="boton" onClick={() => guardar()}>Guardar</button>}
+          <BebidasDelDia negocioId={negocioId} bebidas={datos.bebidas || []} alGuardar={recargar} />
           <div className="fila">
             <button className="boton crece" onClick={copiar} disabled={!valor.trim()}><Copy size={15} /> Copiar</button>
             <button className="boton whatsapp crece" onClick={enviar} disabled={!valor.trim()}><Send size={15} /> WhatsApp</button>
@@ -194,5 +195,40 @@ export function DatosDomicilio({ cuenta }) {
         </div>
       )}
     </section>
+  )
+}
+
+// Bebidas del día: en los platos que la incluyen, cada persona elige una.
+const SUGERIDAS = ['Jugo de mora', 'Jugo de maracuyá', 'Jugo de guayaba', 'Limonada', 'Guandolo', 'Jugo de lulo', 'Jugo de mango']
+function BebidasDelDia({ negocioId, bebidas, alGuardar }) {
+  const [nueva, setNueva] = useState('')
+  const [guardando, setGuardando] = useState(false)
+  async function guardar(lista) {
+    setGuardando(true)
+    try { await pedir('PUT', '/caja/menu-dia/bebidas', { negocio_id: negocioId, bebidas: lista }); alGuardar() }
+    catch (e) { alert(e.message === 'Sin conexión' ? 'Necesitas señal para guardar las bebidas.' : e.message) }
+    finally { setGuardando(false) }
+  }
+  const agregar = b => { const t = b.trim(); if (t && !bebidas.some(x => x.toLowerCase() === t.toLowerCase())) guardar([...bebidas, t]); setNueva('') }
+  return (
+    <div className="bebidas-dia">
+      <h3>🥤 Bebidas del día</h3>
+      <p className="tenue pequeño">Con los almuerzos cada persona elige una. Si no escribes ninguna, no se pregunta.</p>
+      <div className="chips">
+        {bebidas.map(b => (
+          <button key={b} className="chip activo" disabled={guardando} onClick={() => guardar(bebidas.filter(x => x !== b))}>{b} ✕</button>
+        ))}
+        {!bebidas.length && <span className="tenue pequeño">Hoy no hay bebidas escritas.</span>}
+      </div>
+      <form className="fila" onSubmit={e => { e.preventDefault(); agregar(nueva) }}>
+        <input className="campo crece" placeholder="Ej. Jugo de mora" value={nueva} maxLength={40} onChange={e => setNueva(e.target.value)} />
+        <button className="boton" disabled={!nueva.trim() || guardando}>Agregar</button>
+      </form>
+      <div className="chips desplazable">
+        {SUGERIDAS.filter(s => !bebidas.some(b => b.toLowerCase() === s.toLowerCase())).map(s => (
+          <button key={s} className="chip mini" disabled={guardando} onClick={() => agregar(s)}>+ {s}</button>
+        ))}
+      </div>
+    </div>
   )
 }

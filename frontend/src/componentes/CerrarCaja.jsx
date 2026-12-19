@@ -55,6 +55,15 @@ export default function CerrarCaja({ negocioId, estado, alCerrar, alGuardar }) {
           <div className="tenue"><span>Tarjeta (Bold)</span><span>{pesos(r.por_metodo.tarjeta)}</span></div>
           <div className="tenue"><span>Total vendido</span><span>{pesos(r.ventas_total)}</span></div>
         </div>
+        {r.propinas?.total > 0 && (
+          <div className="propinas-cierre">
+            <strong>💛 Propinas del turno: {pesos(r.propinas.total)}</strong>
+            <small>{r.propinas.cuentas} cuenta{r.propinas.cuentas === 1 ? '' : 's'}
+              {r.propinas.efectivo > 0 && <> · <b>{pesos(r.propinas.efectivo)} en efectivo</b>: van aparte para repartir, no las cuentes en la caja</>}
+              {r.propinas.total - r.propinas.efectivo > 0 && <> · {pesos(r.propinas.total - r.propinas.efectivo)} por tarjeta o transferencia: Yoni las paga al equipo</>}
+            </small>
+          </div>
+        )}
 
         <h3>¿Cuánto efectivo hay?</h3>
         <div className="monto-grande">

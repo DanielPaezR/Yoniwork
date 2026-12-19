@@ -121,6 +121,7 @@ function EditarPlato({ plato, categorias, negocioId, alCerrar, alGuardar }) {
   const [disponible, setDisponible] = useState(plato.disponible ?? true)
   const [descripcion, setDescripcion] = useState(plato.descripcion || '')
   const [costoAfuera, setCostoAfuera] = useState(plato.costo_afuera || 0)
+  const [conBebida, setConBebida] = useState(!!plato.incluye_bebida)
   // Presentaciones (Normal, Media…) e ingredientes: "en" = posiciones de las
   // presentaciones donde aplica (null = en todas).
   const [presentaciones, setPresentaciones] = useState(() => (plato.presentaciones || []).map(p => ({ ...p })))
@@ -150,7 +151,7 @@ function EditarPlato({ plato, categorias, negocioId, alCerrar, alGuardar }) {
   async function guardar() {
     if (!nombre.trim()) return alert('Escribe el nombre')
     const conPres = presentaciones.filter(p => p.nombre.trim())
-    const cuerpo = { nombre, precio: conPres[0]?.precio ?? precio, categoria_id: categoria, disponible, descripcion, costo_afuera: costoAfuera || null }
+    const cuerpo = { nombre, precio: conPres[0]?.precio ?? precio, categoria_id: categoria, disponible, descripcion, costo_afuera: costoAfuera || null, incluye_bebida: conBebida }
     setGuardando(true)
     try {
       const item = plato.nuevo
@@ -275,6 +276,10 @@ function EditarPlato({ plato, categorias, negocioId, alCerrar, alGuardar }) {
         <label className="interruptor">
           <input type="checkbox" checked={disponible} onChange={e => setDisponible(e.target.checked)} />
           <span>Disponible (si se acaba, apágalo)</span>
+        </label>
+        <label className="interruptor">
+          <input type="checkbox" checked={conBebida} onChange={e => setConBebida(e.target.checked)} />
+          <span>Incluye la bebida del día (cada persona elige cuál)</span>
         </label>
         <button className="boton primario grande" onClick={guardar} disabled={guardando || preparando}>{guardando ? 'Guardando…' : 'Guardar'}</button>
         {!plato.nuevo && <button className="boton peligro grande" onClick={eliminar}>Quitar del menú</button>}

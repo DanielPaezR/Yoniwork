@@ -3,9 +3,22 @@
 // cliente. El precio siempre se calcula aquí, nunca se confía en el celular.
 
 // Agrega a cada plato sus presentaciones e ingredientes activos.
+// Bebidas del día del negocio (las que escribieron hoy, hora Colombia).
+async function bebidasDeHoy(db, negocioId) {
+  const { rows: [m] } = await db.query(
+    `SELECT bebidas FROM menu_dia WHERE negocio_id = $1 AND fecha = (now() AT TIME ZONE 'America/Bogota')::date`, [negocioId]);
+  return Array.isArray(m?.bebidas) ? m.bebidas : [];
+}
+
 async function conOpciones(db, items) {
   if (!items.length) return items;
   const ids = items.map(i => i.id);
+  // Platos que traen bebida del día: se les pegan las bebidas de hoy.
+  const { rows: conBebida } = await db.query(
+    'SELECT id, negocio_id FROM menu_items WHERE id = ANY($1::int[]) AND incluye_bebida', [ids]);
+  const bebidas = {};
+  for (const n of new Set(conBebida.map(x => x.negocio_id))) bebidas[n] = await bebidasDeHoy(db, n);
+  const deBebida = new Map(conBebida.map(x => [x.id, bebidas[x.negocio_id]]));
   const [pres, ings] = await Promise.all([
     db.query(
       `SELECT id, item_id, nombre, precio::float AS precio FROM menu_presentaciones
@@ -18,6 +31,8 @@ async function conOpciones(db, items) {
     ...i,
     presentaciones: pres.rows.filter(p => p.item_id === i.id).map(({ item_id, ...p }) => p),
     ingredientes: ings.rows.filter(g => g.item_id === i.id).map(({ item_id, ...g }) => g),
+    incluye_bebida: deBebida.has(i.id),
+    bebidas: deBebida.get(i.id) || [],
   }));
 }
 
@@ -66,11 +81,18 @@ async function armarLinea(db, negocioId, linea, { publico = false } = {}) {
     extras.push(...rows);
   }
   precio += extras.reduce((a, g) => a + g.precio, 0);
+  // Bebida del día: si hoy hay bebidas escritas, se elige una.
+  let bebida = null;
+  if (completo.bebidas.length) {
+    bebida = completo.bebidas.find(b => b.toLowerCase() === String(linea.bebida || '').trim().toLowerCase()) || null;
+    if (!bebida) throw new ErrorLinea(`Elige la bebida del día de ${plato.nombre}`);
+  }
 
-  const opciones = presentacion || sin.length || extras.length ? {
+  const opciones = presentacion || sin.length || extras.length || bebida ? {
     ...(presentacion && completo.presentaciones.length > 1 ? { presentacion: presentacion.nombre } : {}),
     ...(sin.length ? { sin: sin.map(g => g.nombre) } : {}),
     ...(extras.length ? { extras: extras.map(g => ({ nombre: g.nombre, precio: g.precio })) } : {}),
+    ...(bebida ? { bebida } : {}),
   } : null;
   const puesto = Math.floor(Number(linea.puesto));
   return {
@@ -95,4 +117,4 @@ async function nuevaComanda(db, { cuentaId, turnoId, usuarioId = null, origen = 
   return c;
 }
 
-module.exports = { conOpciones, soloConPrecio, armarLinea, ErrorLinea, nuevaComanda };
+module.exports = { bebidasDeHoy, conOpciones, soloConPrecio, armarLinea, ErrorLinea, nuevaComanda };

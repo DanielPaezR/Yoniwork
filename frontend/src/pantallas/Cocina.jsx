@@ -3,7 +3,8 @@
 // cuadro por comanda, y un toque para marcar lo que ya salió.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router-dom'
-import { Check, Undo2, Volume2, VolumeX, ZoomIn, ZoomOut, Maximize } from 'lucide-react'
+import { Check, Undo2, Volume2, VolumeX, ZoomIn, ZoomOut, Maximize, BellRing, Bike, QrCode, UserRound } from 'lucide-react'
+import { desbloquearSonido, sonarTimbre } from '../servicios/sonido'
 import { textoOpciones } from '../servicios/platos'
 
 async function api(metodo, ruta, cuerpo) {
@@ -18,20 +19,6 @@ async function api(metodo, ruta, cuerpo) {
 const leer = (k, d) => { try { return localStorage.getItem(k) ?? d } catch { return d } }
 const guardar = (k, v) => { try { localStorage.setItem(k, v) } catch {} }
 
-function sonar() {
-  try {
-    const ctx = new (window.AudioContext || window.webkitAudioContext)()
-    ;[0, 0.25, 0.5].forEach((t, i) => {
-      const o = ctx.createOscillator(), g = ctx.createGain()
-      o.frequency.value = i === 2 ? 1175 : 880
-      o.connect(g); g.connect(ctx.destination)
-      g.gain.setValueAtTime(0.25, ctx.currentTime + t)
-      g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + t + 0.22)
-      o.start(ctx.currentTime + t); o.stop(ctx.currentTime + t + 0.23)
-    })
-  } catch {}
-}
-
 export default function Cocina() {
   const { token } = useParams()
   const [datos, setDatos] = useState(null)
@@ -44,6 +31,11 @@ export default function Cocina() {
   const [empezado, setEmpezado] = useState(false)
   const [ocupado, setOcupado] = useState({})
   const vistos = useRef(null)
+  // Comandas nuevas que nadie ha mirado: suenan otra vez cada 20 s hasta que
+  // alguien toque el aviso o la comanda.
+  const [nuevas, setNuevas] = useState([])
+  const [bloqueado, setBloqueado] = useState(false)
+  const sonar = useCallback(async () => setBloqueado(!(await sonarTimbre())), [])
   const bloqueo = useRef(null)
 
   const cargar = useCallback(async () => {
@@ -67,10 +59,26 @@ export default function Cocina() {
   // Suena cuando entra una comanda nueva.
   useEffect(() => {
     if (!datos) return
-    const claves = new Set(datos.comandas.filter(c => !c.listo).map(c => c.clave + ':' + c.items.length))
-    if (vistos.current && sonido && [...claves].some(k => !vistos.current.has(k))) sonar()
+    const abiertas = datos.comandas.filter(c => !c.listo)
+    const claves = new Set(abiertas.map(c => c.clave + ':' + c.items.length))
+    if (vistos.current) {
+      const llegaron = abiertas.filter(c => !vistos.current.has(c.clave + ':' + c.items.length)).map(c => c.clave)
+      if (llegaron.length) {
+        setNuevas(n => [...new Set([...n, ...llegaron])])
+        if (sonido) sonar()
+      }
+    }
     vistos.current = claves
-  }, [datos, sonido])
+    // Las que ya salieron dejan de contar como nuevas.
+    setNuevas(n => n.filter(k => abiertas.some(c => c.clave === k)))
+  }, [datos, sonido, sonar])
+
+  useEffect(() => {
+    if (!nuevas.length || !sonido) return
+    const t = setInterval(sonar, 20000)
+    return () => clearInterval(t)
+  }, [nuevas.length, sonido, sonar])
+  const visto = clave => setNuevas(n => clave ? n.filter(k => k !== clave) : [])
 
   // Que la pantalla no se apague mientras está abierta.
   useEffect(() => {
@@ -95,7 +103,8 @@ export default function Cocina() {
   const deshacer = c => accion(c.clave, async () => { for (const i of c.items) await api('POST', `/cocina/${token}/items/${i.id}`, { estado: 'pendiente' }) })
 
   const cambiarLetra = d => { const v = Math.min(1.8, Math.max(0.7, Math.round((letra + d) * 10) / 10)); setLetra(v); guardar('cocina_letra', v) }
-  const cambiarSonido = () => { const v = !sonido; setSonido(v); guardar('cocina_sonido', v ? '1' : '0'); if (v) sonar() }
+  const cambiarSonido = async () => { const v = !sonido; setSonido(v); guardar('cocina_sonido', v ? '1' : '0'); if (v) { await desbloquearSonido(); sonar() } }
+  const empezar = async () => { setEmpezado(true); await desbloquearSonido(); if (sonido) sonar() }
   const pantallaCompleta = () => { try { document.documentElement.requestFullscreen?.() } catch {} }
 
   if (error) return <div className="cocina cocina-error"><h1>😕</h1><p>{error}</p></div>
@@ -104,19 +113,25 @@ export default function Cocina() {
   const minutos = f => Math.max(0, Math.floor((Date.now() + desfase - new Date(f)) / 60000))
   const pendientes = datos.comandas.filter(c => !c.listo)
   const listas = datos.comandas.filter(c => c.listo).slice(-6).reverse()
+  const tarde = pendientes.filter(c => minutos(c.creado_en) >= 25).length
+  const nombreDe = c => c.domicilio ? (c.nombre || 'Domicilio') : c.mesa ? (/^\d+$/.test(c.mesa) ? `Mesa ${c.mesa}` : c.mesa) : c.nombre || 'Para llevar'
 
   return (
     <div className="cocina" style={{ '--letra': letra }}>
       {!empezado && (
-        <button className="cocina-empezar" onClick={() => { setEmpezado(true); if (sonido) sonar() }}>
+        <button className="cocina-empezar" onClick={empezar}>
           <strong>👩‍🍳 Cocina · {datos.negocio.nombre}</strong>
           <span>Toca para empezar</span>
-          <small>Así suena cuando llega un pedido y la pantalla no se apaga.</small>
+          <small>Así suena cuando llega un pedido y la pantalla no se apaga. Sube el volumen del aparato.</small>
         </button>
       )}
       <header className="cocina-cabecera">
-        <strong>{datos.negocio.nombre}</strong>
-        <span className="cocina-cuenta">{pendientes.length ? `${pendientes.length} por preparar` : 'Todo al día'}</span>
+        <div className="cocina-titulo">
+          <strong>👩‍🍳 {datos.negocio.nombre}</strong>
+          <span className="cocina-reloj">{new Date(Date.now() + desfase).toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' })}</span>
+        </div>
+        <span className="cocina-contador">{pendientes.length}<small>{pendientes.length === 1 ? 'pedido' : 'pedidos'}</small></span>
+        {tarde > 0 && <span className="cocina-contador rojo">{tarde}<small>tarde</small></span>}
         {sinSenal && <span className="cocina-sin-senal">Sin señal…</span>}
         <span className="crece" />
         <button onClick={() => cambiarLetra(-0.1)} aria-label="Letra más pequeña"><ZoomOut size={20} /></button>
@@ -125,19 +140,39 @@ export default function Cocina() {
         <button onClick={pantallaCompleta} aria-label="Pantalla completa"><Maximize size={20} /></button>
       </header>
 
-      {pendientes.length === 0 && <div className="cocina-vacia">Sin pedidos por ahora 🙌</div>}
+      {empezado && sonido && bloqueado && (
+        <button className="cocina-aviso amarillo" onClick={async () => { await desbloquearSonido(); sonar() }}>
+          <VolumeX size={22} /> El sonido está bloqueado. Toca aquí para activarlo.
+        </button>
+      )}
+      {nuevas.length > 0 && (
+        <button className="cocina-aviso" onClick={() => visto()}>
+          <BellRing size={24} className="campana" />
+          <span>¡Pedido nuevo! {nuevas.map(k => pendientes.find(c => c.clave === k)).filter(Boolean).map(nombreDe).join(' · ')}</span>
+          <small>Toca para dejar de sonar</small>
+        </button>
+      )}
+
+      {pendientes.length === 0 && <div className="cocina-vacia"><span>🍳</span>Sin pedidos por ahora<small>Cuando llegue uno suena el timbre</small></div>}
 
       <main className="cocina-comandas">
         {pendientes.map(c => {
           const m = minutos(c.creado_en)
+          const hechos = c.items.filter(i => i.estado === 'listo').length
+          const Icono = c.domicilio ? Bike : c.origen === 'qr' ? QrCode : UserRound
           return (
-            <section key={c.clave} className={`comanda ${m >= 25 ? 'tarde' : m >= 15 ? 'demora' : ''}`}>
+            <section key={c.clave} onClick={() => nuevas.includes(c.clave) && visto(c.clave)}
+              className={`comanda ${m >= 25 ? 'tarde' : m >= 15 ? 'demora' : ''} ${nuevas.includes(c.clave) ? 'nueva' : ''}`}>
               <div className="comanda-cabeza">
-                <strong>{c.domicilio ? `🛵 ${c.nombre || 'Domicilio'}` : c.mesa ? (/^\d+$/.test(c.mesa) ? `Mesa ${c.mesa}` : c.mesa) : c.nombre || 'Para llevar'}</strong>
-                <span>{c.numero ? `#${c.numero}` : ''}{c.origen === 'qr' ? ' · QR' : ''}</span>
-                <span className="comanda-min">{m} min</span>
+                <Icono size={22} className="comanda-icono" />
+                <div className="crece">
+                  <strong>{nombreDe(c)}</strong>
+                  <small>{[c.numero && `Comanda #${c.numero}`, c.domicilio ? 'Domicilio' : c.origen === 'qr' ? 'Pedido por QR' : null, c.zona].filter(Boolean).join(' · ')}</small>
+                </div>
+                <span className="comanda-min">{m < 60 ? <><b>{m}</b> min</> : <><b>{Math.floor(m / 60)}</b> h {m % 60 ? `${m % 60} min` : ''}</>}</span>
               </div>
-              {c.zona && <small className="comanda-zona">{c.zona}</small>}
+              {nuevas.includes(c.clave) && <span className="comanda-nueva">NUEVO</span>}
+              <div className="comanda-avance"><i style={{ width: `${(hechos / c.items.length) * 100}%` }} /></div>
               <ul>
                 {c.items.map(i => {
                   const listo = i.estado === 'listo'
@@ -151,6 +186,7 @@ export default function Cocina() {
                           {i.opciones?.presentacion && <span className="ci-pres">{i.opciones.presentacion}</span>}
                           {(i.opciones?.sin || []).map(s => <span key={s} className="ci-sin">SIN {s.toUpperCase()}</span>)}
                           {(i.opciones?.extras || []).map(e => <span key={e.nombre} className="ci-extra">+ {e.nombre.toUpperCase()}</span>)}
+                          {i.opciones?.bebida && <span className="ci-bebida">🥤 {i.opciones.bebida}</span>}
                           {i.notas && <span className="ci-nota">{i.notas}</span>}
                         </span>
                         {listo && <Check className="ci-check" size={28} />}
@@ -159,7 +195,7 @@ export default function Cocina() {
                   )
                 })}
               </ul>
-              <button className="comanda-listo" disabled={ocupado[c.clave]} onClick={() => todoListo(c)}><Check size={22} /> Todo listo</button>
+              <button className="comanda-listo" disabled={ocupado[c.clave]} onClick={() => todoListo(c)}><Check size={22} /> Todo listo {hechos > 0 && hechos < c.items.length ? `(${hechos}/${c.items.length})` : ''}</button>
             </section>
           )
         })}
