@@ -13,7 +13,7 @@ export default defineConfig({
       workbox: {
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api\//],
-        globPatterns: ['**/*.{js,css,html,png,svg,ico,woff2}'],
+        globPatterns: ['**/*.{js,css,html,png,svg,ico,woff2,mp3}'],
         // Notificaciones al celular (push y clic en la notificación).
         importScripts: ['/push-sw.js'],
       },

@@ -23,7 +23,7 @@ r.get('/yo', autenticar, (req, res) => res.json(req.usuario));
 // Gestión de usuarios (solo admin)
 r.get('/usuarios', autenticar, requiereRol('admin'), async (_req, res) => {
   const { rows } = await pool.query(
-    'SELECT id, nombre, usuario, rol, negocio_id, activo FROM usuarios ORDER BY activo DESC, nombre'
+    'SELECT id, nombre, usuario, rol, negocio_id, activo FROM usuarios WHERE borrado_en IS NULL ORDER BY activo DESC, nombre'
   );
   res.json(rows);
 });
@@ -74,7 +74,7 @@ r.patch('/usuarios/:id', autenticar, requiereRol('admin'), async (req, res) => {
   const id = Number(req.params.id) || 0;
   const b = req.body || {};
   if (id === req.usuario.id) return res.status(400).json({ error: b.rol !== undefined ? 'No puedes cambiar tu propio rol' : 'No puedes desactivarte a ti mismo' });
-  const { rows: [antes] } = await pool.query('SELECT id, rol, negocio_id, activo FROM usuarios WHERE id = $1', [id]);
+  const { rows: [antes] } = await pool.query('SELECT id, rol, negocio_id, activo FROM usuarios WHERE id = $1 AND borrado_en IS NULL', [id]);
   if (!antes) return res.status(404).json({ error: 'No existe' });
   const rol = b.rol !== undefined ? b.rol : antes.rol;
   if (!['admin', 'encargado', 'mesero'].includes(rol)) return res.status(400).json({ error: 'Rol inválido' });
@@ -90,6 +90,40 @@ r.patch('/usuarios/:id', autenticar, requiereRol('admin'), async (req, res) => {
     [id, activo, rol, negocio]);
   olvidarUsuario(id);
   res.json(u);
+});
+
+// Borrar un usuario. Si nunca hizo nada se borra del todo; si ya tiene
+// historia (cuentas, caja, gastos…) se marca como borrado para no dañar
+// esos registros: no entra más, no sale en la lista y su usuario queda libre.
+r.delete('/usuarios/:id', autenticar, requiereRol('admin'), async (req, res) => {
+  const id = Number(req.params.id) || 0;
+  if (id === req.usuario.id) return res.status(400).json({ error: 'No puedes borrarte a ti mismo' });
+  const cliente = await pool.connect();
+  try {
+    const { rows: [u] } = await cliente.query('SELECT id, nombre FROM usuarios WHERE id = $1 AND borrado_en IS NULL', [id]);
+    if (!u) return res.status(404).json({ error: 'No existe' });
+    await cliente.query('BEGIN');
+    await cliente.query('SAVEPOINT borrar');
+    let completo = true;
+    try {
+      await cliente.query('DELETE FROM usuarios WHERE id = $1', [id]);
+    } catch (e) {
+      if (e.code !== '23503') throw e; // 23503: lo usan otros registros
+      completo = false;
+      await cliente.query('ROLLBACK TO SAVEPOINT borrar');
+      await cliente.query(
+        `UPDATE usuarios SET borrado_en = now(), activo = false, usuario = usuario || '#borrado' || id WHERE id = $1`, [id]);
+      await cliente.query('DELETE FROM push_suscripciones WHERE usuario_id = $1', [id]);
+    }
+    await cliente.query('COMMIT');
+    olvidarUsuario(id);
+    res.json({ ok: true, completo });
+  } catch (e) {
+    await cliente.query('ROLLBACK').catch(() => {});
+    throw e;
+  } finally {
+    cliente.release();
+  }
 });
 
 module.exports = r;

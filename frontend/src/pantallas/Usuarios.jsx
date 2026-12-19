@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import Cabecera from '../componentes/Cabecera'
 import { useNavigate } from 'react-router-dom'
-import { UserPlus, KeyRound } from 'lucide-react'
+import { UserPlus, KeyRound, Trash2 } from 'lucide-react'
 import { Hoja } from '../componentes/InventarioHojas'
 import { useDatos, pedir, sesion } from '../servicios/api'
 
@@ -99,6 +99,10 @@ function EditarAcceso({ u, negocios, alCerrar, alGuardar }) {
     try { await pedir('POST', `/auth/usuarios/${u.id}/clave`, { nueva: clave }); setAviso(`Listo: ${u.nombre} entra con "${clave}" y la app le pedirá cambiarla.`); setClave('') }
     catch (err) { setAviso(err.message) }
   }
+  async function borrar() {
+    if (!confirm(`¿Borrar a ${u.nombre}? No podrá entrar más y sale de la lista. Lo que ya registró (cuentas, caja, gastos) se queda con su nombre.`)) return
+    try { await pedir('DELETE', `/auth/usuarios/${u.id}`); alGuardar() } catch (err) { alert(err.message) }
+  }
   async function acceso() {
     if (u.activo && !confirm(`${u.nombre} ya no podrá entrar. ¿Seguro?`)) return
     try { await pedir('PATCH', `/auth/usuarios/${u.id}`, { activo: !u.activo }); alGuardar() } catch (err) { alert(err.message) }
@@ -135,6 +139,9 @@ function EditarAcceso({ u, negocios, alCerrar, alGuardar }) {
       {aviso && <p className="positivo">{aviso}</p>}
       {u.rol !== 'admin' && (
         <button className={`boton grande ${u.activo ? 'peligro' : ''}`} onClick={acceso}>{u.activo ? 'Quitarle el acceso' : 'Devolverle el acceso'}</button>
+      )}
+      {!soyYo && (
+        <button className="boton grande peligro" onClick={borrar}><Trash2 size={16} /> Borrar usuario</button>
       )}
     </Hoja>
   )

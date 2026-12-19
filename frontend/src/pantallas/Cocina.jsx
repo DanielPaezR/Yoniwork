@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { Check, Undo2, Volume2, VolumeX, ZoomIn, ZoomOut, Maximize, BellRing, Bike, QrCode, UserRound, Pencil } from 'lucide-react'
-import { desbloquearSonido, sonarTimbre } from '../servicios/sonido'
+import { desbloquearSonido, sonarTimbre, probarModo, elegirModo, modoSonido, diagnostico, MODOS } from '../servicios/sonido'
 import { textoOpciones } from '../servicios/platos'
 
 async function api(metodo, ruta, cuerpo) {
@@ -117,15 +117,25 @@ export default function Cocina() {
   const cambiarSonido = () => { const v = !sonido; setSonido(v); guardar('cocina_sonido', v ? '1' : '0'); if (v) { desbloquearSonido(); sonar() } }
   // desbloquearSonido va primero y sin esperar: tiene que pasar dentro del toque.
   const empezar = () => { desbloquearSonido(); setEmpezado(true); if (sonido) sonar() }
-  const [prueba, setPrueba] = useState('')
-  const probar = async () => {
+  // Panel para probar las tres formas de sonar y quedarse con la que se oye.
+  const [panelSonido, setPanelSonido] = useState(false)
+  const [probados, setProbados] = useState({}) // modo → 'sonando' | 'ok' | 'error'
+  const [modo, setModo] = useState(modoSonido)
+  const [diag, setDiag] = useState(null)
+  const probar = () => {
     desbloquearSonido()
     if (!sonido) { setSonido(true); guardar('cocina_sonido', '1') }
-    const ok = await sonarTimbre()
-    setBloqueado(!ok)
-    setPrueba(ok ? '¿Sonó? Si no se oyó, sube el volumen del televisor (y que no esté en silencio).' : 'El navegador no dejó sonar. Toca "Probar sonido" otra vez.')
-    setTimeout(() => setPrueba(''), 7000)
+    setPanelSonido(true); setProbados({}); setDiag(diagnostico())
   }
+  const probarUno = async m => {
+    desbloquearSonido()
+    setProbados(p => ({ ...p, [m]: 'sonando' }))
+    const ok = await probarModo(m)
+    setProbados(p => ({ ...p, [m]: ok ? 'ok' : 'error' }))
+    setDiag(diagnostico())
+    if (ok) setBloqueado(false)
+  }
+  const quedarse = m => { elegirModo(m); setModo(m); setPanelSonido(false) }
   const pantallaCompleta = () => { try { document.documentElement.requestFullscreen?.() } catch {} }
 
   if (error) return <div className="cocina cocina-error"><h1>😕</h1><p>{error}</p></div>
@@ -161,7 +171,33 @@ export default function Cocina() {
         <button className="cocina-probar" onClick={probar}><BellRing size={18} /> Probar sonido</button>
         <button onClick={pantallaCompleta} aria-label="Pantalla completa"><Maximize size={20} /></button>
       </header>
-      {prueba && <div className="cocina-prueba">{prueba}</div>}
+      {panelSonido && (
+        <div className="cocina-sonido-fondo" onClick={e => e.target === e.currentTarget && setPanelSonido(false)}>
+          <div className="cocina-sonido">
+            <h2>🔔 Probar el timbre</h2>
+            <p>Toca cada sonido y fíjate cuál se oye en el televisor. Luego toca <b>Usar este</b> en el que sí sonó.</p>
+            <div className="cocina-sonido-modos">
+              {MODOS.map(([m, t]) => (
+                <div key={m} className={`cocina-sonido-modo ${modo === m ? 'elegido' : ''}`}>
+                  <button className="cocina-sonido-probar" onClick={() => probarUno(m)}>▶ {t}</button>
+                  <small>{probados[m] === 'sonando' ? 'Sonando…' : probados[m] === 'error' ? `No sonó: ${diag?.resultados[m] || ''}` : probados[m] === 'ok' ? '¿Se oyó?' : modo === m ? 'El que se usa ahora' : ' '}</small>
+                  <button className="cocina-sonido-usar" onClick={() => quedarse(m)} disabled={!probados[m] || probados[m] === 'sonando'}>{modo === m ? '✓ En uso' : 'Usar este'}</button>
+                </div>
+              ))}
+            </div>
+            <p className="cocina-sonido-ayuda">Si ninguno se oye: el problema está en la salida de audio del aparato o del navegador (no en la app). Prueba poner un video de YouTube en ese mismo navegador: si tampoco suena, revisa el volumen del emulador o de Android (no solo el del televisor).</p>
+            {diag && (
+              <details className="cocina-sonido-diag">
+                <summary>Datos técnicos</summary>
+                <div>Modo: {diag.modo} · Web Audio: {diag.webaudio} · MP3: {diag.mp3}</div>
+                <div>{Object.entries(diag.resultados).map(([k, v]) => `${k}: ${v}`).join(' · ') || 'Sin pruebas aún'}</div>
+                <div>{diag.navegador}</div>
+              </details>
+            )}
+            <button className="cocina-sonido-cerrar" onClick={() => setPanelSonido(false)}>Cerrar</button>
+          </div>
+        </div>
+      )}
 
       {empezado && sonido && bloqueado && (
         <button className="cocina-aviso amarillo" onClick={() => { desbloquearSonido(); sonar() }}>

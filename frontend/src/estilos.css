@@ -1662,3 +1662,22 @@ body:has(.carta-tema-noche) { --c-fondo-body: #110f1a; }
 .aviso.positivo-fondo { background: #e9f7ef; border: 1px solid #b9e4c9; color: #1c5a35; padding: 10px 12px; border-radius: 10px; margin-top: 10px; }
 .editar-rol { margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid var(--borde); }
 .hoja h4, .editar-rol h4 { margin: 10px 0 6px; font-size: 14px; color: var(--tenue); }
+
+/* Panel para probar el timbre de la cocina */
+.cocina-sonido-fondo { position: fixed; inset: 0; z-index: 50; background: rgba(5, 15, 25, .75); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.cocina-sonido { width: min(760px, 100%); max-height: 100%; overflow: auto; background: #12263a; color: #fff; border-radius: 18px; padding: 22px; }
+.cocina-sonido h2 { margin: 0 0 6px; font-size: 26px; }
+.cocina-sonido p { margin: 0 0 14px; font-size: 17px; color: #cfe0ef; }
+.cocina-sonido-modos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 14px; }
+.cocina-sonido-modo { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 14px; background: #1b3650; border: 2px solid transparent; }
+.cocina-sonido-modo.elegido { border-color: #8fcdf3; }
+.cocina-sonido-modo small { min-height: 2.4em; font-size: 14px; color: #a9c3d9; }
+.cocina-sonido-probar { font: inherit; font-size: 20px; font-weight: 800; padding: 14px; border: 0; border-radius: 12px; background: #8fcdf3; color: #0b2236; cursor: pointer; }
+.cocina-sonido-usar { font: inherit; font-size: 16px; font-weight: 700; padding: 10px; border: 0; border-radius: 10px; background: #1d9a60; color: #fff; cursor: pointer; }
+.cocina-sonido-usar:disabled { background: #2a4560; color: #7f9bb3; cursor: default; }
+.cocina-sonido button:focus-visible { outline: 3px solid #ffe08a; outline-offset: 2px; }
+.cocina-sonido-ayuda { font-size: 14px !important; }
+.cocina-sonido-diag { font-size: 12px; color: #8fa9bf; margin-bottom: 14px; word-break: break-word; }
+.cocina-sonido-diag div { margin-top: 4px; }
+.cocina-sonido-cerrar { width: 100%; font: inherit; font-size: 18px; font-weight: 700; padding: 12px; border-radius: 12px; border: 1px solid #3a5876; background: transparent; color: #fff; cursor: pointer; }
+@media (max-width: 560px) { .cocina-sonido-modos { grid-template-columns: 1fr; } }
