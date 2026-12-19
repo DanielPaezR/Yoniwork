@@ -5,18 +5,18 @@ let audio = null
 let listo = false
 
 function armarTimbre() {
-  const tasa = 22050, dur = 1.6
+  const tasa = 22050, dur = 1.1
   const n = Math.floor(tasa * dur)
   const datos = new Int16Array(n)
-  // Tres campanazos: ding-ding-dong
-  const notas = [[0, 1318.5], [0.22, 1568], [0.5, 1046.5]]
+  // Un solo tono de campana, claro y corto.
+  const notas = [[0, 1318.5]]
   for (let i = 0; i < n; i++) {
     const t = i / tasa
     let v = 0
     for (const [ini, f] of notas) {
       if (t < ini) continue
       const x = t - ini
-      const env = Math.exp(-x * 4.2) * Math.min(1, x * 200)
+      const env = Math.exp(-x * 3.6) * Math.min(1, x * 200)
       v += env * (Math.sin(2 * Math.PI * f * x) * 0.7 + Math.sin(2 * Math.PI * f * 2.01 * x) * 0.2 + Math.sin(2 * Math.PI * f * 3 * x) * 0.08)
     }
     datos[i] = Math.max(-1, Math.min(1, v * 0.55)) * 32767
@@ -55,7 +55,7 @@ export async function sonarTimbre() {
     await a.play()
     listo = true
   } catch { listo = false }
-  try { navigator.vibrate?.([200, 100, 200]) } catch {}
+  try { navigator.vibrate?.(200) } catch {}
   return listo
 }
 

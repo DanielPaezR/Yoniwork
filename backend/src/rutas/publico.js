@@ -16,6 +16,7 @@ async function cartaConPrecio(cats, items) {
 }
 const { menuDeHoy } = require('./dia');
 const { disenoCarta } = require('../helpers/carta');
+const { datosDomicilio, costoEnvio, agregarEnvio } = require('../helpers/domicilio');
 
 const r = express.Router();
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -246,13 +247,15 @@ r.get('/domicilio/:token', async (req, res) => {
 r.post('/domicilio/:token/pedido', async (req, res) => {
   const lineas = Array.isArray(req.body.items) ? req.body.items.slice(0, 30) : [];
   const base = UUID_RE.test(req.body.client_uuid || '') ? req.body.client_uuid : null;
-  const txt = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
-  const nombre = txt(req.body.nombre, 60), telefono = txt(req.body.telefono, 30), direccion = txt(req.body.direccion, 200);
+  const d = datosDomicilio(req.body);
+  const nombre = d.nombre;
   if (!base) return res.status(400).json({ error: 'Pedido inválido' });
   if (!lineas.length) return res.status(400).json({ error: 'El pedido está vacío' });
-  if (!nombre || telefono.replace(/\D/g, '').length < 7 || !direccion) {
-    return res.status(400).json({ error: 'Escribe tu nombre, tu celular y la dirección' });
-  }
+  if (!d.nombre) return res.status(400).json({ error: 'Escribe tu nombre' });
+  if ((d.telefono || '').replace(/\D/g, '').length < 10) return res.status(400).json({ error: 'Escribe tu celular completo (10 números)' });
+  if (d.entrega === 'domicilio' && !d.direccion) return res.status(400).json({ error: 'Escribe la dirección' });
+  if (d.entrega === 'domicilio' && !d.barrio) return res.status(400).json({ error: 'Escribe el barrio o la vereda' });
+  if (!d.pago_previsto) return res.status(400).json({ error: 'Elige cómo vas a pagar' });
   if (!permitido('d:' + req.ip, 5, 10 * 60000)) return res.status(429).json({ error: 'Muchos pedidos seguidos. Escríbenos por WhatsApp.' });
 
   await transaccion(async db => {
@@ -270,11 +273,15 @@ r.post('/domicilio/:token/pedido', async (req, res) => {
     }
     if (!validas.length) return res.status(400).json({ error: 'Lo que pediste ya no está disponible' });
 
-    const pago = ['efectivo', 'transferencia'].includes(req.body.pago) ? req.body.pago : null;
+    const subtotal = validas.reduce((a, l) => a + l.precio * l.cantidad, 0);
+    const envio = d.entrega === 'domicilio' ? await costoEnvio(db, n.id) : 0;
+    if (d.paga_con && d.paga_con < subtotal + envio) return res.status(400).json({ error: `Con ${d.paga_con.toLocaleString('es-CO')} no alcanza: el total es ${(subtotal + envio).toLocaleString('es-CO')}` });
     const { rows: [cuenta] } = await db.query(
-      `INSERT INTO cuentas_mesa (negocio_id, turno_caja_id, nombre, tipo, telefono, direccion, pago_previsto, origen, client_uuid)
-       VALUES ($1, $2, $3, 'domicilio', $4, $5, $6, 'enlace', $7) RETURNING id`,
-      [n.id, turno.id, nombre, telefono, direccion, pago, base]);
+      `INSERT INTO cuentas_mesa (negocio_id, turno_caja_id, nombre, tipo, telefono, direccion, pago_previsto, origen, client_uuid,
+         barrio, referencia, paga_con, para_cuando, notas_domicilio, entrega)
+       VALUES ($1, $2, $3, 'domicilio', $4, $5, $6, 'enlace', $7, $8, $9, $10, $11, $12, $13) RETURNING id`,
+      [n.id, turno.id, nombre, d.telefono, d.direccion, d.pago_previsto, base, d.barrio, d.referencia, d.paga_con, d.para_cuando, d.notas_domicilio, d.entrega]);
+    await agregarEnvio(db, cuenta.id, envio);
     for (const [i, l] of validas.entries()) {
       await db.query(
         `INSERT INTO cuenta_items (cuenta_id, menu_item_id, nombre, precio, cantidad, notas, estado, origen, client_uuid, presentacion_id, opciones)
@@ -282,15 +289,13 @@ r.post('/domicilio/:token/pedido', async (req, res) => {
         [cuenta.id, l.menu_item_id, l.nombre, l.precio, l.cantidad, l.notas, uuidLinea(base, i),
          l.presentacion_id, l.opciones ? JSON.stringify(l.opciones) : null]);
     }
-    const notas = txt(req.body.notas, 200);
-    if (notas) await db.query('UPDATE cuentas_mesa SET direccion = $2 WHERE id = $1', [cuenta.id, `${direccion} (${notas})`.slice(0, 200)]);
     avisar({ negocio: n.id }, {
-      titulo: `🛵 Domicilio nuevo: ${nombre}`,
+      titulo: d.entrega === 'recoger' ? `🛍️ Pedido para recoger: ${nombre}` : `🛵 Domicilio nuevo: ${nombre}`,
       cuerpo: validas.map(l => `${l.cantidad}× ${l.nombre}`).join(', ') + '. Confírmalo en Pedidos.',
       url: '/barra', etiqueta: `dom-${cuenta.id}`, urgente: true, ttl: 3600,
     });
-    const total = validas.reduce((a, l) => a + l.precio * l.cantidad, 0);
-    res.status(201).json({ ok: true, total, lineas: validas.length, omitidas: lineas.length - validas.length });
+    const total = subtotal + envio;
+    res.status(201).json({ ok: true, total, subtotal, envio, lineas: validas.length, omitidas: lineas.length - validas.length });
   });
 });
 

@@ -65,6 +65,20 @@ export default function MenuPublico() {
 
   const puedePedir = datos.recibe_pedidos
   const c = datos.carta || {}
+  // Domicilio: costo del envío (si lo recoge en el local, no se cobra).
+  const entrega = misDatos.entrega === 'recoger' ? 'recoger' : 'domicilio'
+  const envio = dom && entrega === 'domicilio' ? Number(c.domicilio_costo) || 0 : 0
+  const totalConEnvio = totalCarrito + envio
+  const pagaCon = Number(String(misDatos.paga_con || '').replace(/\D/g, '')) || 0
+  const dato = (k, v) => setMisDatos(d => ({ ...d, [k]: v }))
+  function faltaDato() {
+    if (!misDatos.nombre?.trim()) return 'Escribe tu nombre'
+    if ((misDatos.telefono || '').replace(/\D/g, '').length < 10) return 'Escribe tu celular completo (10 números)'
+    if (entrega === 'domicilio' && !misDatos.direccion?.trim()) return 'Escribe la dirección'
+    if (entrega === 'domicilio' && !misDatos.barrio?.trim()) return 'Escribe el barrio o la vereda'
+    if ((misDatos.pago || 'efectivo') === 'efectivo' && pagaCon && pagaCon < totalConEnvio) return `Con ${pesos(pagaCon)} no alcanza: el total es ${pesos(totalConEnvio)}`
+    return ''
+  }
   const sumar = (clave, d) => setCarrito(c => {
     const cant = Math.max(0, (c[clave]?.cantidad || 0) + d)
     const n = { ...c, [clave]: { ...c[clave], cantidad: cant } }
@@ -93,19 +107,20 @@ export default function MenuPublico() {
   async function enviar() {
     setEnviando(true)
     try {
-      if (dom && (!misDatos.nombre?.trim() || (misDatos.telefono || '').replace(/\D/g, '').length < 7 || !misDatos.direccion?.trim())) {
-        throw new Error('Escribe tu nombre, tu celular y la dirección')
+      if (dom) {
+        const falta = faltaDato()
+        if (falta) throw new Error(falta)
       }
       const r = await api('POST', `${ruta}/pedido`, {
         client_uuid: uuid(),
         items: lineas.map(x => ({ menu_item_id: x.item.id, cantidad: x.cantidad, notas: x.notas, presentacion_id: x.presentacion_id, sin: x.sin, extras: x.extras, adiciones: x.adiciones, bebida: x.bebida })),
-        ...(dom ? { ...misDatos, pago: misDatos.pago || 'efectivo' } : {}),
+        ...(dom ? { ...misDatos, entrega, pago: misDatos.pago || 'efectivo', paga_con: (misDatos.pago || 'efectivo') === 'efectivo' ? misDatos.paga_con : null } : {}),
       })
       setCarrito({})
       setVerCarrito(false)
       if (dom) {
-        try { localStorage.setItem('mis_datos_domicilio', JSON.stringify({ ...misDatos, notas: '' })) } catch {}
-        setListo({ total: r.total, lineas })
+        try { localStorage.setItem('mis_datos_domicilio', JSON.stringify({ ...misDatos, notas: '', paga_con: '', para_cuando: '' })) } catch {}
+        setListo({ total: r.total, envio: r.envio, lineas, entrega })
         window.scrollTo(0, 0)
       } else setAviso('¡Pedido enviado! Un mesero lo confirma en un momento.')
       cargar()
@@ -180,7 +195,7 @@ export default function MenuPublico() {
         <section className="tarjeta publico-listo">
           <h2>¡Recibimos tu pedido! 🙌</h2>
           <p>{listo.lineas.map(x => `${x.cantidad}× ${x.item.nombre}`).join(', ')}</p>
-          <p>Total {pesos(listo.total)}{misDatos.pago === 'transferencia' ? ' · pagas por transferencia' : ' · pagas en efectivo al recibir'}.</p>
+          <p>Total {pesos(listo.total)}{listo.envio > 0 ? ` (incluye ${pesos(listo.envio)} del domicilio)` : ''}{misDatos.pago === 'transferencia' ? ' · pagas por transferencia' : listo.entrega === 'recoger' ? ' · pagas al recoger' : ' · pagas en efectivo al recibir'}.</p>
           <p className="tenue">Te escribimos por WhatsApp para confirmar y te avisamos cuando salga.</p>
           <button className="boton" onClick={() => setListo(null)}>Pedir algo más</button>
         </section>
@@ -284,21 +299,57 @@ export default function MenuPublico() {
             ))}
             {dom ? (
               <div className="datos-cliente">
-                <h3>¿A dónde lo llevamos?</h3>
-                {[['nombre', 'Tu nombre', 'text'], ['telefono', 'Celular (WhatsApp)', 'tel'], ['direccion', 'Dirección (barrio, casa, cómo llegar)', 'text'], ['notas', 'Algo más (opcional)', 'text']].map(([k, ph, t]) => (
-                  <input key={k} className="campo" type={t} placeholder={ph} value={misDatos[k] || ''} maxLength={k === 'direccion' ? 180 : 60}
-                    onChange={e => setMisDatos(d => ({ ...d, [k]: e.target.value }))} />
-                ))}
                 <div className="segmentos dos">
-                  {[['efectivo', 'Pago en efectivo'], ['transferencia', 'Transferencia']].map(([k, t]) => (
-                    <button key={k} className={`segmento ${(misDatos.pago || 'efectivo') === k ? 'activo' : ''}`} onClick={() => setMisDatos(d => ({ ...d, pago: k }))}>{t}</button>
+                  {[['domicilio', '🛵 A domicilio'], ['recoger', '🛍️ Lo recojo']].map(([k, t]) => (
+                    <button key={k} className={`segmento ${entrega === k ? 'activo' : ''}`} onClick={() => dato('entrega', k)}>{t}</button>
                   ))}
+                </div>
+                {entrega === 'domicilio' && (c.domicilio_zona || c.domicilio_tiempo) && (
+                  <p className="tenue pequeño">{[c.domicilio_zona && `Llevamos a: ${c.domicilio_zona}`, c.domicilio_tiempo && `Tarda ${c.domicilio_tiempo}`].filter(Boolean).join(' · ')}</p>
+                )}
+                {entrega === 'recoger' && c.direccion && <p className="tenue pequeño">Lo recoges en {c.direccion}.</p>}
+                <h3>Tus datos</h3>
+                <input className="campo" autoComplete="name" placeholder="Tu nombre *" value={misDatos.nombre || ''} maxLength={60} onChange={e => dato('nombre', e.target.value)} />
+                <input className="campo" type="tel" inputMode="tel" autoComplete="tel" placeholder="Celular (WhatsApp) *" value={misDatos.telefono || ''} maxLength={20} onChange={e => dato('telefono', e.target.value)} />
+                {entrega === 'domicilio' && (
+                  <>
+                    <h3>¿A dónde lo llevamos?</h3>
+                    <input className="campo" autoComplete="street-address" placeholder="Dirección * (ej. Calle 20 # 18-15, casa 2)" value={misDatos.direccion || ''} maxLength={180} onChange={e => dato('direccion', e.target.value)} />
+                    <input className="campo" placeholder="Barrio o vereda *" value={misDatos.barrio || ''} maxLength={80} onChange={e => dato('barrio', e.target.value)} />
+                    <input className="campo" placeholder="Punto de referencia (ej. casa azul junto a la iglesia)" value={misDatos.referencia || ''} maxLength={200} onChange={e => dato('referencia', e.target.value)} />
+                  </>
+                )}
+                <h3>¿Para cuándo?</h3>
+                <div className="chips">
+                  {['Lo antes posible', 'Para las 12:00', 'Para la 1:00', 'Para las 6:00'].map(t => (
+                    <button key={t} className={`chip ${(misDatos.para_cuando || 'Lo antes posible') === t ? 'activo' : ''}`} onClick={() => dato('para_cuando', t)}>{t}</button>
+                  ))}
+                </div>
+                <h3>¿Cómo pagas?</h3>
+                <div className="segmentos dos">
+                  {[['efectivo', 'Efectivo'], ['transferencia', 'Transferencia']].map(([k, t]) => (
+                    <button key={k} className={`segmento ${(misDatos.pago || 'efectivo') === k ? 'activo' : ''}`} onClick={() => dato('pago', k)}>{t}</button>
+                  ))}
+                </div>
+                {(misDatos.pago || 'efectivo') === 'efectivo' && (
+                  <label className="campo-etiqueta">
+                    <span>¿Con cuánto pagas? (para llevarte las vueltas)</span>
+                    <input className="campo" inputMode="numeric" placeholder={`Ej. ${pesos(Math.ceil(totalConEnvio / 10000) * 10000 || 50000)}`}
+                      value={pagaCon ? pagaCon.toLocaleString('es-CO') : ''} onChange={e => dato('paga_con', e.target.value.replace(/\D/g, ''))} />
+                    {pagaCon > totalConEnvio && <small className="positivo">Te llevamos {pesos(pagaCon - totalConEnvio)} de vueltas</small>}
+                  </label>
+                )}
+                <input className="campo" placeholder="Algo más (opcional, ej. timbre dañado, llamar al llegar)" value={misDatos.notas || ''} maxLength={200} onChange={e => dato('notas', e.target.value)} />
+                <div className="resumen-domicilio">
+                  <div><span>Pedido</span><span>{pesos(totalCarrito)}</span></div>
+                  {entrega === 'domicilio' && <div><span>Domicilio</span><span>{envio ? pesos(envio) : 'Gratis'}</span></div>}
+                  <div className="total"><span>Total</span><strong>{pesos(totalConEnvio)}</strong></div>
                 </div>
                 <p className="tenue">Te escribimos por WhatsApp para confirmar el pedido{misDatos.pago === 'transferencia' ? ' y pasarte la cuenta para la transferencia' : ''}.</p>
               </div>
             ) : <p className="tenue">Un mesero confirma tu pedido y lo carga a la cuenta de la mesa. Pagas al final.</p>}
             <button className="boton exito grande" onClick={enviar} disabled={enviando || !lineas.length}>
-              <Send size={16} /> {enviando ? 'Enviando…' : `Enviar pedido · ${pesos(totalCarrito)}`}
+              <Send size={16} /> {enviando ? 'Enviando…' : `Enviar pedido · ${pesos(dom ? totalConEnvio : totalCarrito)}`}
             </button>
           </div>
         </div>

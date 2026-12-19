@@ -223,7 +223,7 @@ export default function Cuenta() {
         <button className="icono" onClick={anular} aria-label="Anular cuenta"><Trash2 size={20} /></button>
       </Cabecera>
 
-      {esDomicilio && <DatosDomicilio cuenta={cuenta} />}
+      {esDomicilio && <DatosDomicilio cuenta={cuenta} total={total} alGuardar={caja.recargar} />}
       {esDomicilio && cuenta.items.some(i => i.menu_item_id) && !cuenta.enviado_en && (
         <button className="boton grande enviar-domicilio" onClick={async () => {
           try { await escribir(`/caja/cuentas/${refC}/enviado`, {}, { descripcion: `${titulo}: salió` }) } catch (e) { alert(e.message) }

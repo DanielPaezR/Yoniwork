@@ -14,6 +14,9 @@ function limpiarCarta(body) {
   if (c.whatsapp) c.whatsapp = c.whatsapp.replace(/\D/g, '');
   if (c.instagram) c.instagram = c.instagram.replace(/^@/, '').replace(/^https?:\/\/(www\.)?instagram\.com\//, '').replace(/\/.*$/, '');
   if (!TEMAS.includes(c.tema)) delete c.tema;
+  // Costo del domicilio (pesos). 0 o vacío = gratis.
+  const costo = Math.round(Number(String(body?.domicilio_costo ?? '').replace(/\D/g, '')) || 0);
+  if (costo > 0) c.domicilio_costo = Math.min(costo, 200000);
   return c;
 }
 

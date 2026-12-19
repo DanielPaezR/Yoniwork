@@ -18,6 +18,11 @@ const CAMPOS = [
   ['facebook', 'Facebook', 'Nombre de la página', 80],
   ['mensaje', 'Mensaje destacado', 'Ej. Atendemos grupos y eventos', 200],
 ]
+const CAMPOS_DOMICILIO = [
+  ['domicilio_costo', 'Costo del domicilio (vacío = gratis)', 'Ej. 3.000', 9],
+  ['domicilio_zona', 'Hasta dónde llevan', 'Ej. Casco urbano de Concepción', 120],
+  ['domicilio_tiempo', 'Cuánto se demora', 'Ej. 30 a 45 minutos', 40],
+]
 const TEMAS = [['mirador', 'Pueblo', 'Verde oliva, madera y sillas de colores'], ['claro', 'Claro', 'Blanco y azul de la app'], ['noche', 'Noche', 'Oscuro con neón, para la disco']]
 
 export default function CartaJuegos({ usuario }) {
@@ -37,7 +42,7 @@ export default function CartaJuegos({ usuario }) {
     try {
       const r = await pedir('GET', `/carta?negocio_id=${id}`)
       setInfo(r)
-      setForm(Object.fromEntries([...CAMPOS.map(([k]) => [k, r.carta[k] || '']), ['tema', r.carta.tema]]))
+      setForm(Object.fromEntries([...CAMPOS, ...CAMPOS_DOMICILIO].map(([k]) => [k, r.carta[k] ? String(r.carta[k]) : '']).concat([['tema', r.carta.tema]])))
     } catch (e) { avisar(e.message) }
   }
   useEffect(() => { setInfo(null); cargar() }, [id])
@@ -130,6 +135,18 @@ export default function CartaJuegos({ usuario }) {
                 <input className="campo" value={form[k] || ''} placeholder={ph} maxLength={max} onChange={e => setForm(f => ({ ...f, [k]: e.target.value }))} />
               </label>
             ))}
+            {info.negocio.tipo !== 'discoteca' && <>
+              <h3>Domicilios</h3>
+              {CAMPOS_DOMICILIO.map(([k, t, ph, max]) => (
+                <label key={k} className="campo-etiqueta">
+                  <span>{t}</span>
+                  <input className="campo" value={k === 'domicilio_costo' && form[k] ? Number(String(form[k]).replace(/\D/g, '')).toLocaleString('es-CO') : form[k] || ''}
+                    inputMode={k === 'domicilio_costo' ? 'numeric' : undefined} placeholder={ph} maxLength={max}
+                    onChange={e => setForm(f => ({ ...f, [k]: k === 'domicilio_costo' ? e.target.value.replace(/\D/g, '') : e.target.value }))} />
+                </label>
+              ))}
+              <small className="tenue">El costo se suma solo a cada domicilio (se puede quitar en la cuenta si ese no se cobra).</small>
+            </>}
             <button className="boton primario grande" onClick={guardar} disabled={guardando}>{guardando ? 'Guardando…' : 'Guardar la carta'}</button>
           </section>
 

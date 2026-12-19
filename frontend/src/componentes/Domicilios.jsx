@@ -6,10 +6,10 @@
 // Todos quedan en esta lista hasta que se cobran, para que no se pase ninguno.
 import { useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
-import { Plus, Bike, ClipboardList, Copy, Send, RefreshCw, Phone, CalendarRange, ChevronRight } from 'lucide-react'
+import { Plus, Bike, ClipboardList, Copy, Send, RefreshCw, Phone, CalendarRange, ChevronRight, ShoppingBag, Pencil, MapPin } from 'lucide-react'
 import { escribir, uuid, useDatos, pedir } from '../servicios/api'
 import { refCuenta, totalDe } from '../servicios/caja'
-import { pesosCorto, fechaLarga } from '../utils/formato'
+import { pesos, pesosCorto, fechaLarga } from '../utils/formato'
 import { Hoja } from './InventarioHojas'
 
 const minutos = f => Math.max(0, Math.floor((Date.now() - new Date(f)) / 60000))
@@ -45,7 +45,7 @@ export default function Domicilios({ negocioId, negocio, cuentas, recargar }) {
             <span className={`dom-punto e-${e.clase}`} />
             <div className="crece">
               <strong>{c.nombre || c.telefono || 'Domicilio'}</strong>
-              <small className="tenue">{c.direccion || 'Sin dirección'}</small>
+              <small className="tenue">{c.entrega === 'recoger' ? '🛍️ Recoge en el local' : [c.direccion, c.barrio].filter(Boolean).join(' · ') || 'Sin dirección'}{c.para_cuando && c.para_cuando !== 'Lo antes posible' ? ` · ${c.para_cuando}` : ''}</small>
               <small className={`dom-estado e-${e.clase}`}>{e.texto}</small>
             </div>
             <strong>{totalDe(c) ? pesosCorto(totalDe(c)) : ''}</strong>
@@ -61,8 +61,47 @@ export default function Domicilios({ negocioId, negocio, cuentas, recargar }) {
   )
 }
 
+// Formulario con todos los datos del domicilio (para anotarlo y para corregirlo).
+function CamposDomicilio({ f, cambiar, porTelefono }) {
+  const recoger = f.entrega === 'recoger'
+  return (
+    <>
+      <div className="segmentos dos">
+        {[['domicilio', '🛵 A domicilio'], ['recoger', '🛍️ Recoge en el local']].map(([k, t]) => (
+          <button key={k} className={`segmento ${(f.entrega || 'domicilio') === k ? 'activo' : ''}`} onClick={() => cambiar('entrega', k)}>{t}</button>
+        ))}
+      </div>
+      <input className="campo" inputMode="tel" placeholder="Celular (WhatsApp)" value={f.telefono || ''} onChange={e => (porTelefono || (v => cambiar('telefono', v)))(e.target.value)} />
+      <input className="campo" placeholder="Nombre" value={f.nombre || ''} onChange={e => cambiar('nombre', e.target.value)} />
+      {!recoger && (
+        <>
+          <input className="campo" placeholder="Dirección (ej. Calle 20 # 18-15)" value={f.direccion || ''} maxLength={200} onChange={e => cambiar('direccion', e.target.value)} />
+          <input className="campo" placeholder="Barrio o vereda" value={f.barrio || ''} maxLength={80} onChange={e => cambiar('barrio', e.target.value)} />
+          <input className="campo" placeholder="Punto de referencia (casa azul, junto a…)" value={f.referencia || ''} maxLength={200} onChange={e => cambiar('referencia', e.target.value)} />
+        </>
+      )}
+      <div className="chips">
+        {['Lo antes posible', 'Para las 12:00', 'Para la 1:00', 'Para las 6:00'].map(t => (
+          <button key={t} className={`chip mini ${(f.para_cuando || 'Lo antes posible') === t ? 'activo' : ''}`} onClick={() => cambiar('para_cuando', t)}>{t}</button>
+        ))}
+      </div>
+      <h3>Paga con</h3>
+      <div className="segmentos dos">
+        {[['efectivo', 'Efectivo'], ['transferencia', 'Transferencia']].map(([k, t]) => (
+          <button key={k} className={`segmento ${(f.pago_previsto || 'efectivo') === k ? 'activo' : ''}`} onClick={() => cambiar('pago_previsto', k)}>{t}</button>
+        ))}
+      </div>
+      {(f.pago_previsto || 'efectivo') === 'efectivo' && (
+        <input className="campo" inputMode="numeric" placeholder="¿Con cuánto paga? (para las vueltas)" value={f.paga_con ? Number(f.paga_con).toLocaleString('es-CO') : ''}
+          onChange={e => cambiar('paga_con', e.target.value.replace(/\D/g, ''))} />
+      )}
+      <input className="campo" placeholder="Notas (timbre dañado, llamar al llegar…)" value={f.notas_domicilio || ''} maxLength={200} onChange={e => cambiar('notas_domicilio', e.target.value)} />
+    </>
+  )
+}
+
 function NuevoDomicilio({ negocioId, alCerrar, alCrear }) {
-  const [f, setF] = useState({ nombre: '', telefono: '', direccion: '', pago_previsto: 'efectivo' })
+  const [f, setF] = useState({ entrega: 'domicilio', nombre: '', telefono: '', direccion: '', barrio: '', referencia: '', pago_previsto: 'efectivo', paga_con: '', para_cuando: 'Lo antes posible', notas_domicilio: '' })
   const [enviando, setEnviando] = useState(false)
   const cambiar = (k, v) => setF(x => ({ ...x, [k]: v }))
   // Los clientes que repiten: se llenan solos con el celular.
@@ -70,30 +109,23 @@ function NuevoDomicilio({ negocioId, alCerrar, alCrear }) {
   function porTelefono(t) {
     cambiar('telefono', t)
     const c = conocidos[t.replace(/\D/g, '')]
-    if (c) setF(x => ({ ...x, telefono: t, nombre: x.nombre || c.nombre, direccion: x.direccion || c.direccion }))
+    if (c) setF(x => ({ ...x, telefono: t, nombre: x.nombre || c.nombre, direccion: x.direccion || c.direccion, barrio: x.barrio || c.barrio || '', referencia: x.referencia || c.referencia || '' }))
   }
   async function crear() {
     if (!f.nombre.trim() && !f.telefono.trim()) return alert('Escribe el nombre o el celular')
+    if (f.entrega !== 'recoger' && !f.direccion.trim() && !confirm('No tiene dirección. ¿Anotarlo así y completarla después?')) return
     setEnviando(true)
     const client_uuid = uuid()
     try {
       await escribir('/caja/cuentas', { negocio_id: negocioId, tipo: 'domicilio', ...f, client_uuid }, { descripcion: `Domicilio ${f.nombre || f.telefono}` })
       const tel = f.telefono.replace(/\D/g, '')
-      if (tel) { try { localStorage.setItem('clientes_domicilio', JSON.stringify({ ...conocidos, [tel]: { nombre: f.nombre, direccion: f.direccion } })) } catch {} }
+      if (tel) { try { localStorage.setItem('clientes_domicilio', JSON.stringify({ ...conocidos, [tel]: { nombre: f.nombre, direccion: f.direccion, barrio: f.barrio, referencia: f.referencia } })) } catch {} }
       alCrear(client_uuid)
     } catch (e) { alert(e.message); setEnviando(false) }
   }
   return (
     <Hoja titulo="Nuevo domicilio" alCerrar={alCerrar}>
-      <input className="campo" inputMode="tel" placeholder="Celular (WhatsApp)" value={f.telefono} onChange={e => porTelefono(e.target.value)} />
-      <input className="campo" placeholder="Nombre" value={f.nombre} onChange={e => cambiar('nombre', e.target.value)} />
-      <textarea className="campo" rows={2} placeholder="Dirección y cómo llegar" value={f.direccion} onChange={e => cambiar('direccion', e.target.value)} />
-      <h3>Paga con</h3>
-      <div className="segmentos dos">
-        {[['efectivo', 'Efectivo'], ['transferencia', 'Transferencia']].map(([k, t]) => (
-          <button key={k} className={`segmento ${f.pago_previsto === k ? 'activo' : ''}`} onClick={() => cambiar('pago_previsto', k)}>{t}</button>
-        ))}
-      </div>
+      <CamposDomicilio f={f} cambiar={cambiar} porTelefono={porTelefono} />
       <button className="boton primario grande" disabled={enviando} onClick={crear}>Anotar el pedido</button>
     </Hoja>
   )
@@ -178,21 +210,63 @@ function MenuDelDia({ negocioId, negocio, alCerrar }) {
   )
 }
 
-export function DatosDomicilio({ cuenta }) {
+export function DatosDomicilio({ cuenta, total = 0, alGuardar }) {
+  const [editando, setEditando] = useState(null)
+  const [aviso, setAviso] = useState('')
   const tel = (cuenta.telefono || '').replace(/\D/g, '')
   const wa = tel ? `https://wa.me/${tel.length === 10 ? '57' + tel : tel}` : null
+  const recoger = cuenta.entrega === 'recoger'
+  const vueltas = cuenta.paga_con > 0 && total > 0 ? cuenta.paga_con - total : null
+  const mapa = cuenta.direccion ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([cuenta.direccion, cuenta.barrio, 'Concepción Antioquia'].filter(Boolean).join(', '))}` : null
+  const falta = !recoger && (!cuenta.direccion || !cuenta.barrio)
+
+  // Lo que necesita el domiciliario, para pegarlo en WhatsApp.
+  async function copiar() {
+    const t = [
+      `🛵 *${cuenta.nombre || 'Domicilio'}*${cuenta.telefono ? ` · ${cuenta.telefono}` : ''}`,
+      cuenta.direccion && `📍 ${cuenta.direccion}${cuenta.barrio ? `, ${cuenta.barrio}` : ''}`,
+      cuenta.referencia && `👉 ${cuenta.referencia}`,
+      cuenta.para_cuando && cuenta.para_cuando !== 'Lo antes posible' && `🕐 ${cuenta.para_cuando}`,
+      total > 0 && `💵 Cobrar ${pesos(total)}${cuenta.pago_previsto === 'transferencia' ? ' (paga por transferencia)' : ''}`,
+      vueltas > 0 && `Paga con ${pesos(cuenta.paga_con)}: llevar ${pesos(vueltas)} de vueltas`,
+      cuenta.notas_domicilio && `📝 ${cuenta.notas_domicilio}`,
+    ].filter(Boolean).join('\n')
+    try { await navigator.clipboard.writeText(t); setAviso('Copiado para el domiciliario') } catch { prompt('Copia esto:', t) }
+  }
+  async function guardar() {
+    try { await pedir('PUT', `/caja/cuentas/${refCuenta(cuenta)}/domicilio`, editando); setEditando(null); alGuardar?.() }
+    catch (e) { alert(e.message === 'Sin conexión' ? 'Necesitas señal para cambiar los datos.' : e.message) }
+  }
+
   return (
     <section className="tarjeta datos-domicilio">
       <div className="fila-titulo">
-        <strong><Bike size={15} /> {cuenta.nombre || 'Domicilio'}</strong>
-        {cuenta.pago_previsto && <span className="etiqueta azul">Paga con {cuenta.pago_previsto}</span>}
+        <strong>{recoger ? <ShoppingBag size={15} /> : <Bike size={15} />} {cuenta.nombre || 'Domicilio'}</strong>
+        <button className="boton chico" onClick={() => setEditando({ ...cuenta, paga_con: cuenta.paga_con || '' })}><Pencil size={14} /> Editar</button>
       </div>
-      {cuenta.direccion && <p className="dom-direccion">{cuenta.direccion}</p>}
-      {tel && (
-        <div className="fila">
-          <a className="boton chico" href={`tel:${tel}`}><Phone size={14} /> {cuenta.telefono}</a>
-          <a className="boton chico whatsapp" href={wa} target="_blank" rel="noreferrer">WhatsApp</a>
-        </div>
+      <div className="dom-etiquetas">
+        {recoger && <span className="etiqueta amarilla">Recoge en el local</span>}
+        {cuenta.para_cuando && <span className="etiqueta">{cuenta.para_cuando}</span>}
+        {cuenta.pago_previsto && <span className="etiqueta azul">Paga con {cuenta.pago_previsto}{cuenta.paga_con ? ` de ${pesos(cuenta.paga_con)}` : ''}</span>}
+      </div>
+      {!recoger && cuenta.direccion && <p className="dom-direccion">{cuenta.direccion}{cuenta.barrio ? ` · ${cuenta.barrio}` : ''}</p>}
+      {!recoger && cuenta.referencia && <p className="tenue pequeño">👉 {cuenta.referencia}</p>}
+      {cuenta.notas_domicilio && <p className="tenue pequeño">📝 {cuenta.notas_domicilio}</p>}
+      {vueltas > 0 && <p className="positivo pequeño">Llevar {pesos(vueltas)} de vueltas</p>}
+      {vueltas !== null && vueltas < 0 && <p className="negativo pequeño">Dijo que paga con {pesos(cuenta.paga_con)} y el total es {pesos(total)}</p>}
+      {falta && <p className="aviso pequeño">Falta {!cuenta.direccion ? 'la dirección' : 'el barrio'}. Tócalo en Editar.</p>}
+      <div className="fila envolver">
+        {tel && <a className="boton chico" href={`tel:${tel}`}><Phone size={14} /> Llamar</a>}
+        {wa && <a className="boton chico whatsapp" href={wa} target="_blank" rel="noreferrer">WhatsApp</a>}
+        {mapa && <a className="boton chico" href={mapa} target="_blank" rel="noreferrer"><MapPin size={14} /> Mapa</a>}
+        {!recoger && <button className="boton chico" onClick={copiar}><Copy size={14} /> Para el domiciliario</button>}
+      </div>
+      {aviso && <p className="positivo pequeño">{aviso}</p>}
+      {editando && (
+        <Hoja titulo="Datos del domicilio" alCerrar={() => setEditando(null)}>
+          <CamposDomicilio f={editando} cambiar={(k, v) => setEditando(x => ({ ...x, [k]: v }))} />
+          <button className="boton primario grande" onClick={guardar}>Guardar</button>
+        </Hoja>
       )}
     </section>
   )

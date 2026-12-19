@@ -41,7 +41,7 @@ r.get('/barra', async (req, res) => {
   const { rows: items } = await pool.query(
     `SELECT i.id, i.cuenta_id, i.nombre, i.precio::float AS precio, i.cantidad, i.notas, i.estado, i.origen, i.creado_en, i.listo_en,
             i.opciones, i.puesto, k.numero AS comanda,
-            COALESCE(mc.destino, 'barra') AS destino, m.nombre AS mesa, z.nombre AS zona, c.nombre AS cuenta_nombre, c.client_uuid AS cuenta_uuid, c.tipo AS cuenta_tipo, c.telefono, c.direccion
+            COALESCE(mc.destino, 'barra') AS destino, m.nombre AS mesa, z.nombre AS zona, c.nombre AS cuenta_nombre, c.client_uuid AS cuenta_uuid, c.tipo AS cuenta_tipo, c.telefono, c.direccion, c.barrio, c.referencia, c.entrega, c.pago_previsto, c.paga_con::float AS paga_con, c.para_cuando, c.notas_domicilio
      FROM cuenta_items i
      JOIN cuentas_mesa c ON c.id = i.cuenta_id
      JOIN turnos_caja t ON t.id = c.turno_caja_id AND t.estado = 'abierto'

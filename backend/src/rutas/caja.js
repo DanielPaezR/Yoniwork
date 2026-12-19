@@ -7,6 +7,7 @@
 const express = require('express');
 const crypto = require('crypto');
 const { pool, transaccion } = require('../db');
+const { datosDomicilio, costoEnvio, agregarEnvio } = require('../helpers/domicilio');
 const { autenticar, requiereRol, puedeVerNegocio } = require('../middleware/auth');
 const { avisar } = require('../helpers/notificaciones');
 const { armarLinea, ErrorLinea, nuevaComanda } = require('../helpers/platos');
@@ -139,6 +140,7 @@ async function cuentasAbiertas(db, turnoId) {
     `SELECT c.id, c.client_uuid, c.mesa_id, c.nombre, c.abierta_en, c.descuento::float AS descuento,
             c.reserva_id, c.anticipo::float AS anticipo, c.consumo_minimo::float AS consumo_minimo,
             c.mesas_unidas, c.tipo, c.telefono, c.direccion, c.pago_previsto, c.enviado_en, c.origen,
+            c.barrio, c.referencia, c.paga_con::float AS paga_con, c.para_cuando, c.notas_domicilio, c.entrega,
             (SELECT COUNT(*) FROM cuenta_items x WHERE x.cuenta_id = c.id AND x.estado = 'por_confirmar')::int AS por_confirmar,
             COALESCE(json_agg(json_build_object(
               'id', i.id, 'client_uuid', i.client_uuid, 'menu_item_id', i.menu_item_id, 'nombre', i.nombre,
@@ -246,7 +248,8 @@ r.post('/cuentas', h(async (req, res) => {
   const { mesa_id, nombre } = req.body;
   const uuid = UUID_RE.test(req.body.client_uuid || '') ? req.body.client_uuid : null;
   const domicilio = req.body.tipo === 'domicilio';
-  if (domicilio && !nombre?.trim() && !req.body.telefono?.trim()) throw new ErrorNegocio('Escribe el nombre o el teléfono');
+  const dom = domicilio ? datosDomicilio(req.body) : {};
+  if (domicilio && !dom.nombre && !dom.telefono) throw new ErrorNegocio('Escribe el nombre o el teléfono');
   if (mesa_id && !domicilio) {
     // Una mesa no puede tener dos cuentas abiertas a la vez (ni estar juntada a otra).
     const { rows } = await pool.query(
@@ -255,14 +258,17 @@ r.post('/cuentas', h(async (req, res) => {
   }
   const texto = (v, n) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, n) : null);
   const { rows } = await pool.query(
-    `INSERT INTO cuentas_mesa (negocio_id, turno_caja_id, mesa_id, nombre, usuario_id, client_uuid, tipo, telefono, direccion, pago_previsto, origen)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) ON CONFLICT (client_uuid) DO NOTHING RETURNING id, client_uuid`,
+    `INSERT INTO cuentas_mesa (negocio_id, turno_caja_id, mesa_id, nombre, usuario_id, client_uuid, tipo, telefono, direccion, pago_previsto, origen,
+       barrio, referencia, paga_con, para_cuando, notas_domicilio, entrega)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, COALESCE($17, 'domicilio')) ON CONFLICT (client_uuid) DO NOTHING RETURNING id, client_uuid`,
     [negocioId, turno.id, domicilio ? null : mesa_id || null, texto(nombre, 60), req.usuario.id, uuid,
-     domicilio ? 'domicilio' : mesa_id ? 'mesa' : 'barra', domicilio ? texto(req.body.telefono, 30) : null,
-     domicilio ? texto(req.body.direccion, 200) : null, domicilio ? texto(req.body.pago_previsto, 15) : null,
-     domicilio ? 'whatsapp' : null]
+     domicilio ? 'domicilio' : mesa_id ? 'mesa' : 'barra', domicilio ? dom.telefono : null,
+     domicilio ? dom.direccion : null, domicilio ? dom.pago_previsto : null,
+     domicilio ? 'whatsapp' : null,
+     dom.barrio ?? null, dom.referencia ?? null, dom.paga_con ?? null, dom.para_cuando ?? null, dom.notas_domicilio ?? null, dom.entrega ?? null]
   );
   if (rows[0]) {
+    if (domicilio && dom.entrega === 'domicilio' && req.body.cobrar_envio !== false) await agregarEnvio(pool, rows[0].id, await costoEnvio(pool, negocioId));
     if (mesa_id && !domicilio) await pool.query('UPDATE mesas SET por_limpiar = false WHERE id = $1', [mesa_id]);
     return res.status(201).json(rows[0]);
   }
@@ -480,6 +486,27 @@ r.patch('/cuentas/:ref', h(async (req, res) => {
 }));
 
 // El domicilio salió: lo que faltaba queda entregado.
+// Corregir los datos del domicilio (todos de una vez).
+r.put('/cuentas/:ref/domicilio', h(async (req, res) => {
+  const cuenta = await buscarCuenta(pool, req, req.params.ref);
+  if (cuenta.tipo !== 'domicilio') throw new ErrorNegocio('Esta cuenta no es un domicilio');
+  const d = datosDomicilio(req.body);
+  if (!d.nombre && !d.telefono) throw new ErrorNegocio('Escribe el nombre o el teléfono');
+  await pool.query(
+    `UPDATE cuentas_mesa SET nombre = $2, telefono = $3, direccion = $4, barrio = $5, referencia = $6, pago_previsto = $7,
+       paga_con = $8, para_cuando = $9, notas_domicilio = $10, entrega = $11 WHERE id = $1`,
+    [cuenta.id, d.nombre, d.telefono, d.direccion, d.barrio, d.referencia, d.pago_previsto, d.paga_con, d.para_cuando, d.notas_domicilio, d.entrega]);
+  // Si ahora lo recogen en el local, se quita el envío; si vuelve a domicilio, se pone.
+  if (cuenta.estado === 'abierta') {
+    if (d.entrega === 'recoger') {
+      await pool.query(`UPDATE cuenta_items SET estado = 'anulado' WHERE cuenta_id = $1 AND menu_item_id IS NULL AND nombre = 'Domicilio (envío)'`, [cuenta.id]);
+    } else if (cuenta.entrega === 'recoger') {
+      await agregarEnvio(pool, cuenta.id, await costoEnvio(pool, cuenta.negocio_id));
+    }
+  }
+  res.json({ ok: true });
+}));
+
 r.post('/cuentas/:ref/enviado', h(async (req, res) => {
   const cuenta = await buscarCuenta(pool, req, req.params.ref);
   if (cuenta.estado !== 'abierta') return res.json({ ok: true });

@@ -45,7 +45,7 @@ export default function Barra() {
     const m = new Map()
     for (const i of datos?.items || []) {
       if (i.estado !== 'por_confirmar') continue
-      if (!m.has(i.cuenta_id)) m.set(i.cuenta_id, { cuenta_id: i.cuenta_id, mesa: i.mesa, zona: i.zona, domicilio: i.cuenta_tipo === 'domicilio', nombre: i.cuenta_nombre, telefono: i.telefono, direccion: i.direccion, items: [] })
+      if (!m.has(i.cuenta_id)) m.set(i.cuenta_id, { cuenta_id: i.cuenta_id, mesa: i.mesa, zona: i.zona, domicilio: i.cuenta_tipo === 'domicilio', nombre: i.cuenta_nombre, telefono: i.telefono, direccion: i.direccion, barrio: i.barrio, referencia: i.referencia, entrega: i.entrega, pago: i.pago_previsto, paga_con: i.paga_con, para_cuando: i.para_cuando, notas_dom: i.notas_domicilio, items: [] })
       m.get(i.cuenta_id).items.push(i)
     }
     return [...m.values()]
@@ -81,11 +81,12 @@ export default function Barra() {
         <section key={g.cuenta_id} className="tarjeta pedido-qr">
           <div className="fila-titulo">
             {g.domicilio
-              ? <strong>🛵 Domicilio · {g.nombre}<small className="tenue"> · {g.telefono}</small></strong>
+              ? <strong>{g.entrega === 'recoger' ? '🛍️ Recoge en el local' : '🛵 Domicilio'} · {g.nombre}<small className="tenue"> · {g.telefono}</small></strong>
               : <strong>{g.mesa && /^\d+$/.test(g.mesa) ? 'Mesa ' : ''}{g.mesa || g.nombre}{g.zona ? <small className="tenue"> · {g.zona}</small> : null}</strong>}
             <small className="tenue">{haceMin(g.items[0].creado_en)}</small>
           </div>
-          {g.domicilio && g.direccion && <small className="tenue">{g.direccion}</small>}
+          {g.domicilio && (g.direccion || g.barrio) && <small className="tenue">{[g.direccion, g.barrio].filter(Boolean).join(' · ')}{g.referencia ? ` (${g.referencia})` : ''}</small>}
+          {g.domicilio && (g.pago || g.para_cuando || g.notas_dom) && <small className="tenue">{[g.pago && `Paga con ${g.pago}${g.paga_con ? ` de ${g.paga_con.toLocaleString('es-CO')}` : ''}`, g.para_cuando, g.notas_dom].filter(Boolean).join(' · ')}</small>}
           {g.items.map(i => (
             <div key={i.id} className="linea-pedido">
               <b>{i.cantidad}×</b>

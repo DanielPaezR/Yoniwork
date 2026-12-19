@@ -1583,12 +1583,12 @@ body:has(.carta-tema-noche) { --c-fondo-body: #110f1a; }
 .cocina-aviso {
   position: sticky; top: 64px; z-index: 6; display: flex; align-items: center; gap: 12px; width: calc(100% - 24px); margin: 12px;
   padding: 14px 18px; border: 0; border-radius: 16px; text-align: left; font-size: 1.1em; font-weight: 800; color: #10202f;
-  background: #ffe8a3; box-shadow: 0 10px 30px rgba(255, 232, 163, .35); animation: cocina-latido 1.2s ease-in-out infinite;
+  background: #ffe8a3; box-shadow: 0 10px 30px rgba(255, 232, 163, .35); animation: cocina-latido 1.2s ease-in-out 3;
 }
 .cocina-aviso span { flex: 1; }
 .cocina-aviso small { font-size: .7em; font-weight: 600; opacity: .75; }
 .cocina-aviso.amarillo { animation: none; background: #f2c94c; }
-.cocina-aviso .campana { animation: cocina-campana 1s ease-in-out infinite; transform-origin: 50% 0; }
+.cocina-aviso .campana { animation: cocina-campana 1s ease-in-out 2; transform-origin: 50% 0; }
 @keyframes cocina-latido { 50% { transform: scale(1.015); box-shadow: 0 10px 40px rgba(255, 232, 163, .6); } }
 @keyframes cocina-campana { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(14deg); } 75% { transform: rotate(-14deg); } }
 .cocina-vacia { display: flex; flex-direction: column; align-items: center; gap: 8px; }
@@ -1610,3 +1610,13 @@ body:has(.carta-tema-noche) { --c-fondo-body: #110f1a; }
 @keyframes comanda-nueva { 50% { outline-color: rgba(255, 232, 163, .25); } }
 .comanda-nueva { position: absolute; top: -10px; right: 14px; padding: 3px 10px; border-radius: 99px; background: #ffe8a3; color: #10202f; font-weight: 900; font-size: 13px; letter-spacing: .08em; }
 @media (prefers-reduced-motion: reduce) { .cocina-aviso, .comanda.nueva, .cocina-aviso .campana { animation: none; } }
+
+/* ---------- domicilio completo ---------- */
+.datos-domicilio .dom-etiquetas { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; }
+.fila.envolver { flex-wrap: wrap; }
+.datos-cliente h3 { margin: 14px 0 6px; font-size: 15px; }
+.datos-cliente .campo { margin-bottom: 8px; }
+.datos-cliente .chips { margin-bottom: 4px; }
+.resumen-domicilio { margin: 12px 0 4px; padding: 10px 14px; border-radius: 14px; background: var(--fondo); }
+.resumen-domicilio > div { display: flex; justify-content: space-between; padding: 3px 0; font-size: 15px; }
+.resumen-domicilio .total { border-top: 1px dashed var(--borde); margin-top: 4px; padding-top: 7px; font-size: 17px; }

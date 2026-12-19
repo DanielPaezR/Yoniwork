@@ -31,8 +31,8 @@ export default function Cocina() {
   const [empezado, setEmpezado] = useState(false)
   const [ocupado, setOcupado] = useState({})
   const vistos = useRef(null)
-  // Comandas nuevas que nadie ha mirado: suenan otra vez cada 20 s hasta que
-  // alguien toque el aviso o la comanda.
+  // Comandas nuevas: suena UN tono al llegar y quedan marcadas como "NUEVO"
+  // hasta que alguien las toque (o pasa un minuto).
   const [nuevas, setNuevas] = useState([])
   const [bloqueado, setBloqueado] = useState(false)
   const sonar = useCallback(async () => setBloqueado(!(await sonarTimbre())), [])
@@ -74,10 +74,10 @@ export default function Cocina() {
   }, [datos, sonido, sonar])
 
   useEffect(() => {
-    if (!nuevas.length || !sonido) return
-    const t = setInterval(sonar, 20000)
-    return () => clearInterval(t)
-  }, [nuevas.length, sonido, sonar])
+    if (!nuevas.length) return
+    const t = setTimeout(() => setNuevas([]), 60000)
+    return () => clearTimeout(t)
+  }, [nuevas])
   const visto = clave => setNuevas(n => clave ? n.filter(k => k !== clave) : [])
 
   // Que la pantalla no se apague mientras está abierta.
@@ -149,7 +149,7 @@ export default function Cocina() {
         <button className="cocina-aviso" onClick={() => visto()}>
           <BellRing size={24} className="campana" />
           <span>¡Pedido nuevo! {nuevas.map(k => pendientes.find(c => c.clave === k)).filter(Boolean).map(nombreDe).join(' · ')}</span>
-          <small>Toca para dejar de sonar</small>
+          <small>Toca para ocultar</small>
         </button>
       )}
 
