@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import CambiarClave from '../componentes/CambiarClave'
-import { Truck, UtensilsCrossed, CalendarHeart, LogOut, ChevronRight, UserCog, Users, BellRing, Bell, GraduationCap, KeyRound, ListChecks, CalendarRange } from 'lucide-react'
+import { Truck, UtensilsCrossed, CalendarHeart, LogOut, ChevronRight, UserCog, Users, BellRing, Bell, GraduationCap, KeyRound, ListChecks, CalendarRange, BookOpen } from 'lucide-react'
 import { desactivar } from '../servicios/notificaciones'
 import Cabecera from '../componentes/Cabecera'
 import { sesion, useDatos } from '../servicios/api'
@@ -15,6 +15,7 @@ export default function Mas({ usuario }) {
     esAdmin && { a: '/dia', icono: ListChecks, titulo: 'Día de los encargados', sub: 'Tareas hechas y lo que se trajo (legumbres, tienda…)' },
     !esDisco && { a: '/menu-ciclo', icono: CalendarRange, titulo: 'Ciclo del menú del día', sub: 'Qué trae cada día y hasta cuándo alcanza' },
     { a: '/menu', icono: UtensilsCrossed, titulo: 'Menú y mesas', sub: esAdmin ? 'Platos, precios, zonas y mesas' : esDisco ? 'Platos, precios, mesas y zonas de tu negocio' : 'Platos, precios y mesas de tu negocio' },
+    { a: '/carta', icono: BookOpen, titulo: 'Carta y juegos', sub: 'Ver la carta, copiar el enlace, portada y juegos para los clientes' },
     { a: '/proveedores', icono: Truck, titulo: 'Proveedores e inventario', sub: 'Conteos, pedidos y sugerencias' },
     (esAdmin || esDisco) && { a: '/personal', icono: Users, titulo: 'Personal', sub: esAdmin ? 'Equipo, cronograma de turnos y nómina' : 'Turnos de la semana y pagos por turno' },
     { a: '/reservas', icono: CalendarHeart, titulo: 'Eventos y reservas', sub: 'Eventos, cover y reservas de mesas' },

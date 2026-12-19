@@ -15,6 +15,7 @@ async function cartaConPrecio(cats, items) {
   return { categorias: cats.filter(c => conPrecio.some(i => i.categoria_id === c.id)), items: conPrecio };
 }
 const { menuDeHoy } = require('./dia');
+const { disenoCarta } = require('../helpers/carta');
 
 const r = express.Router();
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -72,6 +73,46 @@ r.get('/fotos/:id', async (req, res) => {
   res.send(rows[0].imagen);
 });
 
+
+const EVENTO_HOY = `SELECT nombre, descripcion, cobra_cover, cover::float AS cover, to_char(hora, 'HH24:MI') AS hora FROM eventos
+  WHERE negocio_id = $1 AND activo AND fecha = (now() AT TIME ZONE 'America/Bogota' - interval '6 hours')::date LIMIT 1`;
+
+// Portada y logo de la carta.
+r.get('/imagen/:negocio/:tipo', async (req, res) => {
+  const { rows: [f] } = await pool.query('SELECT imagen, mime FROM negocio_imagenes WHERE negocio_id = $1 AND tipo = $2',
+    [Number(req.params.negocio) || 0, String(req.params.tipo)]);
+  if (!f) return res.status(404).end();
+  res.set({ 'Content-Type': f.mime, 'Cache-Control': req.query.v ? 'public, max-age=31536000, immutable' : 'public, max-age=300' });
+  res.send(f.imagen);
+});
+
+// Carta para ver (enlace fijo para redes y WhatsApp): no recibe pedidos.
+r.get('/carta/:token', async (req, res) => {
+  const token = req.params.token;
+  if (!/^[0-9a-z]{8,40}$/i.test(token)) return res.status(404).json({ error: 'Esta carta no existe' });
+  const { rows: [n] } = await pool.query('SELECT id, nombre, tipo, color FROM negocios WHERE carta_token = $1 AND activo', [token]);
+  if (!n) return res.status(404).json({ error: 'Esta carta no existe' });
+  const [cats, items, dia, evento] = await Promise.all([
+    pool.query('SELECT id, nombre, destino, adiciones FROM menu_categorias WHERE negocio_id = $1 AND activo ORDER BY orden, nombre', [n.id]),
+    pool.query(
+      `SELECT id, categoria_id, nombre, descripcion, precio::float AS precio, foto_url, disponible
+       FROM menu_items WHERE negocio_id = $1 AND activo AND visible_publico ORDER BY orden, nombre`, [n.id]),
+    menuDeHoy(n.id),
+    pool.query(EVENTO_HOY, [n.id]),
+  ]);
+  res.set('Cache-Control', 'no-store').json({
+    negocio: { nombre: n.nombre, tipo: n.tipo, color: n.color },
+    solo_ver: true,
+    pedidos_qr: false,
+    recibe_pedidos: false,
+    menu_dia: dia || '',
+    evento: evento.rows[0] || null,
+    carta: await disenoCarta(pool, n.id),
+    ...(await cartaConPrecio(cats.rows, items.rows)),
+    cuenta: null,
+  });
+});
+
 r.get('/mesa/:token', async (req, res) => {
   const mesa = await mesaPorToken(pool, req.params.token);
   if (!mesa) return res.status(404).json({ error: 'Este código no corresponde a ninguna mesa' });
@@ -80,9 +121,7 @@ r.get('/mesa/:token', async (req, res) => {
     pool.query(
       `SELECT id, categoria_id, nombre, descripcion, precio::float AS precio, foto_url, disponible
        FROM menu_items WHERE negocio_id = $1 AND activo AND visible_publico ORDER BY orden, nombre`, [mesa.negocio_id]),
-    pool.query(
-      `SELECT nombre, descripcion, cobra_cover, cover::float AS cover, to_char(hora, 'HH24:MI') AS hora FROM eventos
-       WHERE negocio_id = $1 AND activo AND fecha = (now() AT TIME ZONE 'America/Bogota' - interval '6 hours')::date LIMIT 1`, [mesa.negocio_id]),
+    pool.query(EVENTO_HOY, [mesa.negocio_id]),
     turnoAbierto(pool, mesa.negocio_id),
   ]);
   const recibe = mesa.pedidos_qr && !!turno;
@@ -92,6 +131,7 @@ r.get('/mesa/:token', async (req, res) => {
     pedidos_qr: mesa.pedidos_qr,
     recibe_pedidos: recibe,
     evento: evento.rows[0] || null,
+    carta: await disenoCarta(pool, mesa.negocio_id),
     ...(await cartaConPrecio(cats.rows, items.rows)),
     cuenta: recibe ? await cuentaDeMesa(pool, mesa.id) : null,
   });
@@ -196,6 +236,7 @@ r.get('/domicilio/:token', async (req, res) => {
     pedidos_qr: true,
     recibe_pedidos: !!turno,
     menu_dia: dia || '',
+    carta: await disenoCarta(pool, n.id),
     ...(await cartaConPrecio(cats.rows, items.rows)),
     cuenta: null,
   });

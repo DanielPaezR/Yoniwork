@@ -236,3 +236,9 @@ Todo, menos la recepción de Yoni y la configuración del menú, funciona sin se
 
 - **Menú y precios.** Sebas, David y Laura entran a Más → Menú y mesas y pueden crear, cambiar y quitar platos, precios, presentaciones, ingredientes, adiciones, categorías y fotos, solo de su propio negocio (el servidor rechaza cualquier cambio en otro). Los códigos QR y el enlace de la pantalla de cocina siguen siendo de Yoni.
 - **Cambiar un plato ya pedido.** En la cuenta, tocar el nombre de un plato ya enviado (✎) abre el mismo cuadro de cuando se pidió: se cambia la presentación, lo que se le quita, las adiciones, las notas o la cantidad, y el precio se recalcula. En la pantalla de cocina sale marcado **CAMBIÓ**; si ya estaba listo, vuelve a pendiente. Un plato ya entregado no se cambia: se quita y se pide el nuevo.
+
+## Carta pública y zona de juegos
+- Cada negocio tiene un enlace fijo de carta (`/carta/<carta_token>`) para ver el menú sin pedir. En Más → "Carta y juegos" Yoni y los encargados lo ven, lo copian o lo comparten por WhatsApp.
+- En esa misma pantalla se diseña la carta: portada, logo, estilo (Pueblo, Claro, Noche), frase, horario, dirección, teléfono, WhatsApp, Instagram, Facebook y mensaje destacado. La carta de la mesa (QR), la de domicilios y la de ver usan el mismo diseño.
+- La zona de juegos se trajo del ERP de inventarios (memoria, culebrita, fruta, toque, cálculo, tres en raya también entre dos celulares, dominó, reloj de ajedrez, anotador de cartas, tiro al blanco y ping pong). Se entra desde la carta; "Volver" regresa a la carta de donde vino (mesa o domicilio).
+- Podio semanal por negocio, premio para el campeón (código que se valida en "Carta y juegos"), moderación de nombres y un interruptor para apagar los juegos.

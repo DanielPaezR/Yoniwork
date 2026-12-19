@@ -2,8 +2,8 @@
 // instalar nada. Si el negocio recibe pedidos por QR, arma su pedido, lo
 // envía a la barra (un mesero lo confirma), llama al mesero o pide la cuenta.
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useParams } from 'react-router-dom'
-import { Plus, Minus, ShoppingBag, Bell, Receipt, X, Send, PartyPopper } from 'lucide-react'
+import { useParams, Link } from 'react-router-dom'
+import { Plus, Minus, ShoppingBag, Bell, Receipt, X, Send, PartyPopper, Clock, MapPin, MessageCircle, Instagram, Facebook, Phone, Gamepad2, ChevronRight } from 'lucide-react'
 import { uuid } from '../servicios/api'
 import { pesos } from '../utils/formato'
 import { tieneOpciones, textoOpciones, claveLinea, generalesDe } from '../servicios/platos'
@@ -23,8 +23,10 @@ async function api(metodo, ruta, cuerpo) {
 export default function MenuPublico() {
   const { token } = useParams()
   // /d/… = pedido a domicilio (sin mesa); /m/… = mesa por QR.
+  // /carta/… = carta para ver (enlace fijo para redes), sin pedir.
   const dom = location.pathname.startsWith('/d/')
-  const ruta = dom ? `/domicilio/${token}` : `/mesa/${token}`
+  const soloVer = location.pathname.startsWith('/carta/')
+  const ruta = soloVer ? `/carta/${token}` : dom ? `/domicilio/${token}` : `/mesa/${token}`
   const [misDatos, setMisDatos] = useState(() => { try { return JSON.parse(localStorage.getItem('mis_datos_domicilio')) || {} } catch { return {} } })
   const [listo, setListo] = useState(null)
   const [datos, setDatos] = useState(null)
@@ -47,7 +49,7 @@ export default function MenuPublico() {
   }, [datos?.recibe_pedidos, cargar])
   useEffect(() => { try { sessionStorage.setItem('carrito2_' + token, JSON.stringify(carrito)) } catch {} }, [carrito, token])
   useEffect(() => {
-    if (datos) document.title = dom ? `${datos.negocio.nombre} · Domicilios` : `${datos.negocio.nombre} · Mesa ${datos.mesa.nombre}`
+    if (datos) document.title = soloVer ? `${datos.negocio.nombre} · Carta` : dom ? `${datos.negocio.nombre} · Domicilios` : `${datos.negocio.nombre} · Mesa ${datos.mesa.nombre}`
   }, [datos])
   useEffect(() => { if (!aviso) return; const t = setTimeout(() => setAviso(''), 4000); return () => clearTimeout(t) }, [aviso])
 
@@ -62,6 +64,7 @@ export default function MenuPublico() {
   if (!datos) return <div className="publico"><p className="tenue centrado">Cargando la carta…</p></div>
 
   const puedePedir = datos.recibe_pedidos
+  const c = datos.carta || {}
   const sumar = (clave, d) => setCarrito(c => {
     const cant = Math.max(0, (c[clave]?.cantidad || 0) + d)
     const n = { ...c, [clave]: { ...c[clave], cantidad: cant } }
@@ -84,7 +87,6 @@ export default function MenuPublico() {
   const enCarrito = i => lineas.filter(x => x.item.id === i.id).reduce((a, x) => a + x.cantidad, 0)
   const precioDe = i => (i.presentaciones?.length > 1 ? `desde ${pesos(Math.min(...i.presentaciones.map(p => p.precio)))}` : pesos(i.precio))
   const grupos = datos.categorias
-    .filter(c => !categoria || c.id === categoria)
     .map(c => ({ ...c, items: datos.items.filter(i => i.categoria_id === c.id) }))
   const sinCategoria = datos.items.filter(i => !datos.categorias.some(c => c.id === i.categoria_id))
 
@@ -117,18 +119,18 @@ export default function MenuPublico() {
   }
 
   const tarjetaItem = i => (
-    <div key={i.id} className={`carta-item ${i.disponible ? '' : 'agotado'}`}>
+    <div key={i.id} className={`carta-item ${i.disponible ? '' : 'agotado'} ${i.foto_url ? 'con-foto' : ''}`}>
+      <div className="crece">
+        <strong>{i.nombre}</strong>
+        {i.descripcion && <small>{i.descripcion}</small>}
+        {i.disponible && i.presentaciones?.length > 1 && <small className="carta-presentaciones">{i.presentaciones.map(p => p.nombre).join(' · ')}</small>}
+        <span className="carta-precio">{i.disponible ? precioDe(i) : 'Agotado'}</span>
+      </div>
       {i.foto_url && (
         <button className="carta-foto" onClick={() => setFotoGrande(i)} aria-label={`Ver foto de ${i.nombre}`}>
           <img src={i.foto_url} alt="" loading="lazy" />
         </button>
       )}
-      <div className="crece">
-        <strong>{i.nombre}</strong>
-        {i.descripcion && <small>{i.descripcion}</small>}
-        <span className="carta-precio">{i.disponible ? precioDe(i) : 'Agotado'}</span>
-        {i.disponible && i.presentaciones?.length > 1 && <small className="carta-presentaciones">{i.presentaciones.map(p => p.nombre).join(' · ')}</small>}
-      </div>
       {puedePedir && i.disponible && (!tieneOpciones(i, generalesDe(i, datos)) && carrito[simple(i)]?.cantidad
         ? <div className="contador">
             <button onClick={() => sumar(simple(i), -1)} aria-label="Menos"><Minus size={16} /></button>
@@ -140,14 +142,39 @@ export default function MenuPublico() {
   )
 
   return (
-    <div className="publico" style={{ '--marca': datos.negocio.color }}>
-      <header className="publico-cabeza">
-        <img src="/logo.svg" alt="" width="40" height="40" />
-        <div>
+    <div className={`publico carta-tema-${c.tema || 'claro'}`} style={{ '--marca': datos.negocio.color }}>
+      <header className={`carta-hero ${c.portada_url ? 'con-portada' : ''}`} style={c.portada_url ? { backgroundImage: `url(${c.portada_url})` } : undefined}>
+        <div className="carta-hero-contenido">
+          {c.logo_url
+            ? <img className="carta-logo" src={c.logo_url} alt="" />
+            : <span className="carta-logo carta-logo-letra">{datos.negocio.nombre.replace(/^(el|la|los|las)\s+/i, '').charAt(0)}</span>}
           <h1>{datos.negocio.nombre}</h1>
-          <p>{dom ? '🛵 Domicilios' : <>Mesa {datos.mesa.nombre}{datos.mesa.zona ? ` · ${datos.mesa.zona}` : ''}</>}</p>
+          {c.eslogan && <p className="carta-eslogan">{c.eslogan}</p>}
+          <span className="carta-modo">{soloVer ? 'Nuestra carta' : dom ? '🛵 Pedido a domicilio' : <>Mesa {datos.mesa.nombre}{datos.mesa.zona ? ` · ${datos.mesa.zona}` : ''}</>}</span>
         </div>
       </header>
+      <div className="carta-sillas" aria-hidden="true"><i /><i /><i /><i /><i /><i /></div>
+
+      {(c.horario || c.direccion || c.whatsapp || c.telefono || c.instagram || c.facebook) && (
+        <div className="carta-info">
+          {c.horario && <span><Clock size={15} /> {c.horario}</span>}
+          {c.direccion && <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(datos.negocio.nombre + ' ' + c.direccion)}`} target="_blank" rel="noreferrer"><MapPin size={15} /> {c.direccion}</a>}
+          <div className="carta-redes">
+            {c.whatsapp && <a href={`https://wa.me/57${c.whatsapp.replace(/^57/, '')}`} target="_blank" rel="noreferrer" aria-label="WhatsApp"><MessageCircle size={18} /></a>}
+            {c.telefono && <a href={`tel:${c.telefono.replace(/\s/g, '')}`} aria-label="Llamar"><Phone size={18} /></a>}
+            {c.instagram && <a href={`https://instagram.com/${c.instagram}`} target="_blank" rel="noreferrer" aria-label="Instagram"><Instagram size={18} /></a>}
+            {c.facebook && <a href={`https://www.facebook.com/search/top?q=${encodeURIComponent(c.facebook)}`} target="_blank" rel="noreferrer" aria-label="Facebook"><Facebook size={18} /></a>}
+          </div>
+        </div>
+      )}
+      {c.mensaje && <p className="carta-mensaje">✨ {c.mensaje}</p>}
+      {c.juegos && c.carta_token && (
+        <Link className="carta-juegos" to={`/carta/${c.carta_token}/juegos`} onClick={() => { try { sessionStorage.setItem('juegos-volver', location.pathname) } catch {} }}>
+          <span className="carta-juegos-icono"><Gamepad2 size={24} /></span>
+          <span className="crece"><strong>¿Mientras esperas?</strong><small>Juega, entra al podio y gana premios</small></span>
+          <ChevronRight size={20} />
+        </Link>
+      )}
 
       {listo && (
         <section className="tarjeta publico-listo">
@@ -193,21 +220,23 @@ export default function MenuPublico() {
         </section>
       )}
 
-      <nav className="publico-categorias">
-        <button className={`chip ${!categoria ? 'activo' : ''}`} onClick={() => setCategoria(null)}>Todo</button>
-        {datos.categorias.map(c => (
-          <button key={c.id} className={`chip ${categoria === c.id ? 'activo' : ''}`} onClick={() => setCategoria(c.id)}>{c.nombre}</button>
-        ))}
-      </nav>
+      {datos.categorias.length > 1 && (
+        <nav className="publico-categorias">
+          {datos.categorias.map(k => (
+            <button key={k.id} className={`chip ${categoria === k.id ? 'activo' : ''}`}
+              onClick={() => { setCategoria(k.id); document.getElementById(`cat-${k.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }}>{k.nombre}</button>
+          ))}
+        </nav>
+      )}
 
       {grupos.map(g => (
-        <section key={g.id} className="carta-grupo">
-          <h2>{g.nombre}</h2>
+        <section key={g.id} id={`cat-${g.id}`} className="carta-grupo">
+          <h2><span>{g.nombre}</span></h2>
           {g.items.map(tarjetaItem)}
         </section>
       ))}
-      {!categoria && sinCategoria.length > 0 && <section className="carta-grupo"><h2>Otros</h2>{sinCategoria.map(tarjetaItem)}</section>}
-      {datos.items.length === 0 && <p className="tenue centrado">La carta se está actualizando. Pregúntale al mesero.</p>}
+      {sinCategoria.length > 0 && <section className="carta-grupo"><h2>Otros</h2>{sinCategoria.map(tarjetaItem)}</section>}
+      {datos.items.length === 0 && <p className="tenue centrado">La carta se está actualizando.{soloVer ? '' : ' Pregúntale al mesero.'}</p>}
 
       {datos.pedidos_qr && !dom && (
         <div className="publico-llamar">
@@ -215,7 +244,12 @@ export default function MenuPublico() {
           <button className="boton" onClick={() => llamar('cuenta')}><Receipt size={16} /> Pedir la cuenta</button>
         </div>
       )}
-      <p className="publico-pie">Hecho con YoniWork</p>
+      <footer className="publico-pie">
+        <strong>{datos.negocio.nombre}</strong>
+        {c.direccion && <span>{c.direccion}</span>}
+        {soloVer && c.whatsapp && <a className="boton primario" href={`https://wa.me/57${c.whatsapp.replace(/^57/, '')}`} target="_blank" rel="noreferrer"><MessageCircle size={16} /> Pedir por WhatsApp</a>}
+        <small>Hecho con YoniWork</small>
+      </footer>
 
       {nCarrito > 0 && !verCarrito && (
         <button className="publico-carrito" onClick={() => setVerCarrito(true)}>

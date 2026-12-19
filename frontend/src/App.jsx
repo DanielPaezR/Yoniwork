@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, lazy, Suspense } from 'react'
 import { Routes, Route, Navigate, NavLink, useNavigate, useLocation } from 'react-router-dom'
 import { Home, Wallet, Store, CalendarDays, LayoutGrid, Truck, BellRing, ListChecks } from 'lucide-react'
 import { sesion, precargar, sincronizar } from './servicios/api'
@@ -19,8 +19,11 @@ import Barra from './pantallas/Barra'
 import Reservas from './pantallas/Reservas'
 import CodigosQR from './pantallas/CodigosQR'
 import MenuPublico from './pantallas/MenuPublico'
+import CartaJuegos from './pantallas/CartaJuegos'
 import ListaPublica from './pantallas/ListaPublica'
 import Cocina from './pantallas/Cocina'
+const ZonaJuegos = lazy(() => import('./componentes/juegos/ZonaJuegos'))
+const cargandoJuegos = <p className="tenue centrado" style={{ padding: 40 }}>Cargando juegos…</p>
 import Avisos from './pantallas/Avisos'
 import Ayuda from './pantallas/Ayuda'
 import Agenda from './pantallas/Agenda'
@@ -51,7 +54,7 @@ export default function App() {
   const [usuario, setUsuario] = useState(sesion.usuario())
   const navegar = useNavigate()
   const ubicacion = useLocation()
-  const publico = /^\/[mlkd]\//.test(ubicacion.pathname)
+  const publico = /^\/([mlkd]|carta)\//.test(ubicacion.pathname)
   // Insignia de Pedidos: pedidos por QR sin confirmar y mesas llamando.
   const { datos: avisosBarra } = useSondeo(usuario?.negocio_id && !publico ? `/barra/resumen?negocio_id=${usuario.negocio_id}` : null, 15000)
   const nAvisos = (avisosBarra?.nuevos || 0) + (avisosBarra?.llamados || 0)
@@ -71,7 +74,8 @@ export default function App() {
   }, [usuario])
 
   // La carta QR de una mesa es pública: no pide iniciar sesión.
-  if (publico) return <Routes><Route path="/m/:token" element={<MenuPublico />} /><Route path="/l/:token" element={<ListaPublica />} /><Route path="/k/:token" element={<Cocina />} /><Route path="/d/:token" element={<MenuPublico />} /></Routes>
+  if (/^\/carta\/[^/]+\/juegos/.test(ubicacion.pathname)) return <Suspense fallback={cargandoJuegos}><ZonaJuegos /></Suspense>
+  if (publico) return <Routes><Route path="/m/:token" element={<MenuPublico />} /><Route path="/l/:token" element={<ListaPublica />} /><Route path="/k/:token" element={<Cocina />} /><Route path="/d/:token" element={<MenuPublico />} /><Route path="/carta/:token" element={<MenuPublico />} /></Routes>
   if (!usuario) return <Login alEntrar={setUsuario} />
   const esAdmin = usuario.rol === 'admin'
 
@@ -85,6 +89,7 @@ export default function App() {
           <Route path="/caja/cuenta/:ref" element={<Cuenta />} />
           {esAdmin && <Route path="/finanzas" element={<Finanzas />} />}
           <Route path="/menu" element={<MenuMesas usuario={usuario} />} />
+          <Route path="/carta" element={<CartaJuegos usuario={usuario} />} />
           {esAdmin && <Route path="/usuarios" element={<Usuarios />} />}
           {esAdmin && <Route path="/agenda" element={<Agenda />} />}
           <Route path="/dia" element={<MiDia />} />
