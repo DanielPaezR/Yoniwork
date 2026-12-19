@@ -50,7 +50,7 @@ r.get('/barra', async (req, res) => {
      LEFT JOIN menu_categorias mc ON mc.id = mi.categoria_id
      LEFT JOIN mesas m ON m.id = c.mesa_id
      LEFT JOIN zonas z ON z.id = m.zona_id
-     WHERE c.negocio_id = $1 AND i.menu_item_id IS NOT NULL
+     WHERE c.negocio_id = $1 AND c.estado <> 'anulada' AND i.menu_item_id IS NOT NULL
        AND (i.estado = 'por_confirmar' AND c.estado = 'abierta' OR i.estado IN ('pendiente', 'listo'))
      ORDER BY i.creado_en, i.id`, [negocioId]);
   const { rows: llamados } = await pool.query(
@@ -92,7 +92,8 @@ r.patch('/barra/items/:id', async (req, res) => {
   if (!item) return res.status(404).json({ error: 'No existe' });
   if (!['pendiente', 'listo', 'entregado'].includes(item.estado)) return res.status(400).json({ error: 'Ese plato no está en preparación' });
   await pool.query(
-    `UPDATE cuenta_items SET estado = $2::varchar, listo_en = CASE WHEN $2::varchar = 'listo' THEN now() ELSE listo_en END WHERE id = $1`, [item.id, estado]);
+    `UPDATE cuenta_items SET estado = $2::varchar, listo_en = CASE WHEN $2::varchar = 'listo' THEN now() ELSE listo_en END,
+       entregado_en = CASE WHEN $2::varchar = 'entregado' THEN now() ELSE NULL END WHERE id = $1`, [item.id, estado]);
   res.json({ ok: true });
 });
 

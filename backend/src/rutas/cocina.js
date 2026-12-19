@@ -31,7 +31,7 @@ r.get('/cocina/:token', async (req, res) => {
      LEFT JOIN menu_categorias mc ON mc.id = mi.categoria_id
      LEFT JOIN mesas m ON m.id = c.mesa_id
      LEFT JOIN zonas z ON z.id = m.zona_id
-     WHERE c.negocio_id = $1 AND i.menu_item_id IS NOT NULL AND ${DE_COCINA}
+     WHERE c.negocio_id = $1 AND c.estado <> 'anulada' AND i.menu_item_id IS NOT NULL AND ${DE_COCINA}
        AND (i.estado = 'pendiente' OR (i.estado = 'listo' AND i.listo_en > now() - interval '15 minutes')
             -- Lo que el personal quitó mientras estaba en la cocina se ve tachado 10 minutos.
             OR (i.estado = 'anulado' AND i.anulado_en > now() - interval '10 minutes'))

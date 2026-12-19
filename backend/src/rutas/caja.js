@@ -522,7 +522,14 @@ r.post('/cuentas/:ref/anular', h(async (req, res) => {
   if (req.usuario.rol === 'mesero' && (await totalCuenta(pool, cuenta.id)) > 0) {
     throw new ErrorNegocio('Esta cuenta tiene platos: pídele al encargado que la anule', 403);
   }
-  await pool.query(`UPDATE cuentas_mesa SET estado = 'anulada', cerrada_en = now() WHERE id = $1`, [cuenta.id]);
+  await transaccion(async db => {
+    await db.query(`UPDATE cuentas_mesa SET estado = 'anulada', cerrada_en = now() WHERE id = $1`, [cuenta.id]);
+    // Lo que estaba en la cocina, en la barra o por confirmar se cae con la
+    // cuenta: desaparece de la cocina y de Pedidos (por algo se anuló).
+    await db.query(
+      `UPDATE cuenta_items SET estado = 'anulado', anulado_en = NULL
+       WHERE cuenta_id = $1 AND estado IN ('pendiente', 'listo', 'por_confirmar')`, [cuenta.id]);
+  });
   res.json({ ok: true });
 }));
 

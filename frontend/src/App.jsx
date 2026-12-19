@@ -57,7 +57,7 @@ export default function App() {
   const ubicacion = useLocation()
   const publico = /^\/([mlkd]|carta)\//.test(ubicacion.pathname)
   // Insignia de Pedidos: pedidos por QR sin confirmar y mesas llamando.
-  const { datos: avisosBarra } = useSondeo(usuario?.negocio_id && !publico && usuario?.rol !== 'mesero' ? `/barra/resumen?negocio_id=${usuario.negocio_id}` : null, 15000)
+  const { datos: avisosBarra } = useSondeo(usuario?.negocio_id && !publico ? `/barra/resumen?negocio_id=${usuario.negocio_id}` : null, 15000)
   const nAvisos = (avisosBarra?.nuevos || 0) + (avisosBarra?.llamados || 0)
 
   useEffect(() => {
@@ -79,7 +79,8 @@ export default function App() {
   if (publico) return <Routes><Route path="/m/:token" element={<MenuPublico />} /><Route path="/l/:token" element={<ListaPublica />} /><Route path="/k/:token" element={<Cocina />} /><Route path="/d/:token" element={<MenuPublico />} /><Route path="/carta/:token" element={<MenuPublico />} /></Routes>
   if (!usuario) return <Login alEntrar={setUsuario} />
   const esAdmin = usuario.rol === 'admin'
-  // El mesero solo ve la caja: tomar pedidos y manejar las mesas (no cobra).
+  // El mesero ve la caja y Pedidos: toma pedidos, maneja las mesas y marca
+  // listo / entregado (no cobra).
   if (usuario.rol === 'mesero') return (
     <div className="app">
       <main className="contenido">
@@ -87,6 +88,7 @@ export default function App() {
           <Route path="/" element={<Caja usuario={usuario} />} />
           <Route path="/caja" element={<Caja usuario={usuario} />} />
           <Route path="/caja/cuenta/:ref" element={<Cuenta />} />
+          <Route path="/barra" element={<Barra />} />
           <Route path="/mas" element={<Mas usuario={usuario} />} />
           <Route path="/ayuda" element={<Ayuda />} />
           <Route path="*" element={<Navigate to="/" replace />} />
@@ -94,6 +96,8 @@ export default function App() {
       </main>
       <nav className="barra-nav">
         <NavLink to="/" end><Store size={22} /><span>Caja</span></NavLink>
+        <NavLink to="/barra" className="con-insignia"><BellRing size={22} /><span>Pedidos</span>
+          {nAvisos > 0 && <b className="insignia-nav">{nAvisos}</b>}</NavLink>
         <NavLink to="/mas"><LayoutGrid size={22} /><span>Más</span></NavLink>
       </nav>
     </div>

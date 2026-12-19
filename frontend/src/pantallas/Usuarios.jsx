@@ -52,7 +52,7 @@ export default function Usuarios() {
           <button type="button" className={`chip ${form.rol === 'mesero' ? 'activo' : ''}`} onClick={() => setForm(f => ({ ...f, rol: 'mesero' }))}>Mesero</button>
           <button type="button" className={`chip ${form.rol === 'admin' ? 'activo' : ''}`} onClick={() => setForm(f => ({ ...f, rol: 'admin', negocio_id: null }))}>Admin</button>
         </div>
-        {form.rol === 'mesero' && <p className="tenue pequeño">El mesero solo entra a la caja: abre mesas, toma y cambia pedidos, ve lo que sale de la cocina y marca mesas limpias. No cobra, no abre ni cierra la caja y no ve plata.</p>}
+        {form.rol === 'mesero' && <p className="tenue pequeño">El mesero entra a la caja y a Pedidos: abre mesas, toma y cambia pedidos, marca listo y entregado cada plato, confirma pedidos y marca mesas limpias. No cobra, no abre ni cierra la caja y no ve plata.</p>}
         {form.rol !== 'admin' && (
           <div className="chips">
             {(negocios || []).map(n => (
@@ -73,7 +73,7 @@ export default function Usuarios() {
 // Ponerle contraseña nueva a quien la olvidó, o quitarle / devolverle el acceso.
 const ROLES = [
   ['encargado', 'Encargado', 'Maneja la caja de su negocio: cobra, abre y cierra, gastos, mesas, menú del día e inventario.'],
-  ['mesero', 'Mesero', 'Solo la caja: abre mesas, toma y cambia pedidos y marca mesas limpias. No cobra ni ve plata.'],
+  ['mesero', 'Mesero', 'Caja y Pedidos: abre mesas, toma y cambia pedidos, marca listo y entregado, confirma pedidos y marca mesas limpias. No cobra ni ve plata.'],
   ['admin', 'Admin', 'Ve y maneja todo, en todos los negocios, igual que Yoni.'],
 ]
 const nombreRol = r => ROLES.find(x => x[0] === r)?.[1] || r

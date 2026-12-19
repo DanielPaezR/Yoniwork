@@ -71,6 +71,11 @@ const RUTAS_MESERO = [
   ['PATCH', /^\/api\/caja\/items\/[^/]+$/],
   ['POST', /^\/api\/mesas\/\d+\/limpia$/],
   ['POST', /^\/api\/barra\/llamados\/\d+\/atender$/],
+  // Pedidos: ver lo que está en preparación, marcar listo / entregado y
+  // confirmar lo que piden por QR.
+  ['GET', /^\/api\/barra$/],
+  ['PATCH', /^\/api\/barra\/items\/\d+$/],
+  ['POST', /^\/api\/barra\/(entregar-todo|confirmar)$/],
 ];
 function permitidoMesero(req) {
   if (!req.usuario.negocio_id) return false;
