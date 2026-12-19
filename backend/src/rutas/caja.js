@@ -148,7 +148,7 @@ async function cuentasAbiertas(db, turnoId) {
               'id', i.id, 'client_uuid', i.client_uuid, 'menu_item_id', i.menu_item_id, 'nombre', i.nombre,
               'precio', i.precio::float, 'cantidad', i.cantidad, 'notas', i.notas, 'creado_en', i.creado_en,
               'estado', i.estado, 'opciones', i.opciones, 'puesto', i.puesto, 'presentacion_id', i.presentacion_id,
-              'comanda', k.numero, 'listo_en', i.listo_en, 'destino', COALESCE(mc.destino, 'cocina'),
+              'comanda', k.numero, 'listo_en', i.listo_en, 'entregado_en', i.entregado_en, 'destino', COALESCE(mc.destino, 'cocina'),
               'cambiado_en', i.cambiado_en, 'cambio', i.cambio
             ) ORDER BY i.id) FILTER (WHERE i.id IS NOT NULL), '[]') AS items
      FROM cuentas_mesa c

@@ -294,6 +294,7 @@ a { color: inherit; text-decoration: none; }
 }
 .mesa strong { font-size: 18px; }
 .mesa small { font-size: 12px; }
+.mesa small em { font-style: normal; color: var(--tenue); }
 .mesa.ocupada { border: 1px solid var(--primario); background: color-mix(in srgb, var(--primario) 30%, var(--superficie)); }
 .mesa.ocupada small { color: var(--texto); font-weight: 600; }
 .mesa-flecha { position: absolute; top: 6px; right: 6px; opacity: .6; }
@@ -1249,7 +1250,8 @@ textarea.campo { resize: vertical; }
   --e-llama: #ffd3a8; --e-llama-b: #e07b16;
   --e-cocina: #bfe2f8; --e-cocina-b: #2b7cba;
   --e-listo: #c8ecd7; --e-listo-b: #1d9a60;
-  --e-comiendo: #e6f3fc; --e-comiendo-b: #8fcdf3;
+  --e-comiendo: #ece6fb; --e-comiendo-b: #9b86d6;
+  --e-tarde-b: #d64545;
 }
 .mesa-plano.e-libre, .mesa.e-libre { background: var(--e-libre); border-color: var(--e-libre-b); }
 .mesa-plano.e-libre small, .mesa.e-libre small { color: var(--tenue); font-weight: 500; }
@@ -1261,6 +1263,11 @@ textarea.campo { resize: vertical; }
 .mesa-plano.e-comiendo, .mesa.e-comiendo { background: var(--e-comiendo); border-color: var(--e-comiendo-b); }
 .mesa.e-libre, .mesa.e-limpiar, .mesa.e-atender, .mesa.e-llama, .mesa.e-cocina, .mesa.e-listo, .mesa.e-comiendo { border-width: 1.5px; border-style: solid; }
 .mesa.e-limpiar { border-style: dashed; }
+/* Pasó mucho tiempo en ese estado: borde rojo y el reloj en rojo. */
+.mesa-plano.tarde, .mesa.tarde { border-color: var(--e-tarde-b); box-shadow: 0 0 0 2px color-mix(in srgb, var(--e-tarde-b) 30%, transparent); }
+.mesa-plano.tarde small, .mesa.tarde small { color: #b02a2a; }
+.mesa-plano.demora small, .mesa.demora small { color: #a35f00; }
+.mesa-anota { position: absolute; top: -9px; left: 50%; transform: translateX(-50%); z-index: 2; white-space: nowrap; font-size: 10px; font-weight: 700; line-height: 1; padding: 3px 6px; border-radius: 99px; background: #17324a; color: #fff; pointer-events: none; }
 @keyframes latido-llama { 50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--e-llama-b) 35%, transparent); } }
 .mesa-plano { border-width: 2px; z-index: 1; }
 .mesa-plano.unida { border-style: dashed; }

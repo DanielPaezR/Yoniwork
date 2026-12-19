@@ -43,7 +43,7 @@ export const ESTADOS = {
   llama: { nombre: 'Llaman o pidieron', corto: '🙋' },
   cocina: { nombre: 'Esperando la comida', corto: '🍳' },
   atender: { nombre: 'Sentados, sin pedir', corto: 'Por pedir' },
-  comiendo: { nombre: 'Atendida', corto: '' },
+  comiendo: { nombre: 'Ya les entregaron', corto: '🍽' },
   limpiar: { nombre: 'Por limpiar', corto: '🧹 Limpiar' },
   libre: { nombre: 'Libre', corto: 'libre' },
 }
@@ -138,6 +138,8 @@ function zonasIniciales(datos, mesasEnGrilla) {
   return z
 }
 
+// Minutos a partir de los cuales la mesa se marca en rojo (la cocina usa 15 y 25).
+export const TARDE = { listo: 5, llama: 5, cocinaAmarillo: 15, cocina: 25, atender: 10 }
 const minutos = f => Math.max(0, Math.floor((Date.now() - new Date(f)) / 60000))
 const tiempo = m => (m == null ? '' : m < 60 ? `${m}′` : m < 24 * 60 ? `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}` : `${Math.floor(m / 1440)}d`)
 
@@ -156,28 +158,48 @@ export function estadoMesa(m, cuentas, llamados = []) {
     llamado: ll.find(l => l.motivo === 'cuenta') ? 'cuenta' : ll.length ? 'mesero' : null,
     qr: c.por_confirmar > 0,
   }
-  if (items.some(i => i.estado === 'listo')) return { ...info, estado: 'listo' }
-  if (info.llamado || info.qr) return { ...info, estado: 'llama', min: minutos((ll[0] || c).creado_en || c.abierta_en) }
-  if (enCocina.length) {
-    const viejo = enCocina.reduce((a, i) => (i.creado_en && (!a || i.creado_en < a) ? i.creado_en : a), null)
-    return { ...info, estado: 'cocina', min: viejo ? minutos(viejo) : null }
+  // El reloj de cada estado cuenta desde lo que importa en ese momento.
+  const desde = (lista, campo, mas = 'viejo') => lista.reduce((a, i) => (i[campo] && (!a || (mas === 'viejo' ? i[campo] < a : i[campo] > a)) ? i[campo] : a), null)
+  const listos = items.filter(i => i.estado === 'listo')
+  if (listos.length) {
+    // La comida está lista y nadie la ha llevado: cuenta desde que la cocina la sacó.
+    const min = minutos(desde(listos, 'listo_en') || desde(listos, 'creado_en') || c.abierta_en)
+    return { ...info, estado: 'listo', min, tarde: min >= TARDE.listo }
   }
-  if (!items.length) return { ...info, estado: 'atender', min: minutos(c.abierta_en) }
-  return { ...info, estado: 'comiendo', min: minutos(c.abierta_en) }
+  if (info.llamado || info.qr) {
+    const min = minutos((ll[0] || c).creado_en || c.abierta_en)
+    return { ...info, estado: 'llama', min, tarde: min >= TARDE.llama }
+  }
+  if (enCocina.length) {
+    // Esperando la comida: desde el plato más viejo que sigue en la cocina.
+    const min = minutos(desde(enCocina, 'creado_en') || c.abierta_en)
+    return { ...info, estado: 'cocina', min, tarde: min >= TARDE.cocina, demora: min >= TARDE.cocinaAmarillo }
+  }
+  if (!items.length) {
+    const min = minutos(c.abierta_en)
+    return { ...info, estado: 'atender', min, tarde: min >= TARDE.atender }
+  }
+  // Ya les entregaron todo: desde la última entrega.
+  const entregados = items.filter(i => i.estado === 'entregado')
+  return { ...info, estado: 'comiendo', min: minutos(desde(entregados, 'entregado_en', 'nuevo') || desde(items, 'creado_en', 'nuevo') || c.abierta_en) }
 }
 
 function textoEstado(e) {
-  // Alguien del personal está anotando el pedido de esta mesa ahora mismo.
-  const anota = (e.c?.atienden || []).find(p => p.anotando)
-  if (anota && ['atender', 'comiendo', 'cocina'].includes(e.estado)) return `✍️ ${anota.nombre.split(' ')[0]}`
   if (e.estado === 'libre') return 'libre'
   if (e.estado === 'limpiar') return '🧹 limpiar'
-  if (e.estado === 'listo') return '🔔 llevar'
-  if (e.estado === 'llama') return e.llamado === 'cuenta' ? '🧾 cuenta' : e.qr && !e.llamado ? 'QR' : '🙋 llama'
-  if (e.estado === 'cocina') return `🍳${e.cocina} · ${tiempo(e.min ?? 0)}`
-  if (e.estado === 'atender') return `pedir · ${tiempo(e.min)}`
-  return pesosCorto(e.total)
+  const t = tiempo(e.min ?? 0)
+  if (e.estado === 'listo') return `🔔 llevar · ${t}`
+  if (e.estado === 'llama') return `${e.llamado === 'cuenta' ? '🧾 cuenta' : e.qr && !e.llamado ? 'QR' : '🙋 llama'} · ${t}`
+  if (e.estado === 'cocina') return `🍳${e.cocina} · ${t}`
+  if (e.estado === 'atender') return `pedir · ${t}`
+  return <>🍽 {t}<em> {pesosCorto(e.total)}</em></>
 }
+
+// Alguien del personal está anotando el pedido de esta mesa ahora mismo
+// (va aparte para no tapar el reloj).
+const quienAnota = e => (e.c?.atienden || []).find(p => p.anotando)?.nombre.split(' ')[0]
+
+const clasesEstado = e => `e-${e.estado}${e.tarde ? ' tarde' : e.demora ? ' demora' : ''}`
 
 export default function PlanoMesas({ negocioId, mesas, cuentas, llamados, alTocar, alGuardar, esDisco = false, puedeAcomodar = true }) {
   const [vista, setVista] = useState(() => { try { return localStorage.getItem('caja_vista') || 'plano' } catch { return 'plano' } })
@@ -491,7 +513,8 @@ export default function PlanoMesas({ negocioId, mesas, cuentas, llamados, alToca
           {visibles.map(m => {
             const e = estados[m.id]
             return (
-              <button key={m.id} className={`mesa e-${e.estado}`} onClick={() => alTocar(m, e)}>
+              <button key={m.id} className={`mesa ${clasesEstado(e)}`} onClick={() => alTocar(m, e)}>
+                {quienAnota(e) && <span className="mesa-anota">✍️ {quienAnota(e)}</span>}
                 <strong>{m.nombre}</strong>
                 <small>{e.principal ? `con ${nombreDe(e.principal)}` : textoEstado(e)}</small>
               </button>
@@ -543,9 +566,10 @@ export default function PlanoMesas({ negocioId, mesas, cuentas, llamados, alToca
             const estilo = { left: `${f ? f.x : m.pos_x}%`, top: `${f ? f.y : m.pos_y}%`, width: `${m.ancho}%`, height: `${m.alto}%`, '--letras': Math.max(5, ...m.nombre.split(/\s+/).map(w => w.length)), '--sc': sc, '--sr': sr }
             return (
               <button key={m.id} style={estilo}
-                className={`mesa-plano ${m.forma} ${sc * sr > 1 ? 'juntas' : ''} e-${e.estado} ${e.principal ? 'unida' : ''} ${elegida === 'm' + m.id ? 'elegida' : ''} ${f ? 'flotando' : ''}`}
+                className={`mesa-plano ${m.forma} ${sc * sr > 1 ? 'juntas' : ''} ${clasesEstado(e)} ${e.principal ? 'unida' : ''} ${elegida === 'm' + m.id ? 'elegida' : ''} ${f ? 'flotando' : ''}`}
                 onPointerDown={ev => abajo(ev, 'm' + m.id, m)}
                 onClick={() => { if (!editando) alTocar(m, e) }}>
+                {!editando && !e.principal && quienAnota(e) && <span className="mesa-anota">✍️ {quienAnota(e)}</span>}
                 <strong>{m.nombre}</strong>
                 {!editando && <small>{e.principal ? `+ ${nombreDe(e.principal)}` : textoEstado(e)}</small>}
               </button>
