@@ -65,7 +65,7 @@ const RUTAS_MESERO = [
   ['GET', /^\/api\/push\/(clave|estado)$/],
   ['POST', /^\/api\/push\/(suscribir|quitar|probar)$/],
   ['POST', /^\/api\/caja\/cuentas$/],
-  ['POST', /^\/api\/caja\/cuentas\/[^/]+\/(items|comanda|entregar|presencia|enviado|anular)$/],
+  ['POST', /^\/api\/caja\/cuentas\/[^/]+\/(items|comanda|entregar|estado-items|presencia|enviado|anular)$/],
   ['PATCH', /^\/api\/caja\/cuentas\/[^/]+$/],
   ['PUT', /^\/api\/caja\/cuentas\/[^/]+\/domicilio$/],
   ['PATCH', /^\/api\/caja\/items\/[^/]+$/],

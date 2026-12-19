@@ -3,7 +3,7 @@
 // (en el menú QR).
 import { useMemo, useState } from 'react'
 import { Minus, Plus, X } from 'lucide-react'
-import { armar, ingredientesDe, presentacionDe } from '../servicios/platos'
+import { armar, ingredientesDe, presentacionDe, gruposDe } from '../servicios/platos'
 import { pesos } from '../utils/formato'
 
 const NOTAS_RAPIDAS = ['Sin sal', 'Poco picante', 'Bien asado', 'Término medio', 'Aparte la salsa']
@@ -12,9 +12,10 @@ const NOTAS_RAPIDAS = ['Sin sal', 'Poco picante', 'Bien asado', 'Término medio'
 // generales = adiciones de la carta (porción de arroz, huevo…) que se pueden sumar.
 // puestos = cuántos puestos tiene la mesa (para pasar el plato a otra persona).
 // alCambiarPlato = el cliente cambió de opinión: cambiarlo por otro plato.
-export default function ElegirPlato({ plato, inicial = {}, generales = [], publico = false, aviso = null, textoBoton = 'Agregar', puestos = 0, alAgregar, alQuitar, alCambiarPlato, alCerrar }) {
+export default function ElegirPlato({ plato, inicial = {}, generales = [], publico = false, repartir = true, aviso = null, textoBoton = 'Agregar', puestos = 0, alAgregar, alQuitar, alCambiarPlato, alCerrar }) {
   const [presId, setPresId] = useState(inicial.presentacion_id || presentacionDe(plato)?.id || null)
   const [sin, setSin] = useState(inicial.sin || [])
+  const [elegidas, setElegidas] = useState(inicial.elegidas || [])
   const [extras, setExtras] = useState(inicial.extras || [])
   const [adics, setAdics] = useState(inicial.adiciones || [])
   const bebidas = plato.bebidas || []
@@ -23,8 +24,53 @@ export default function ElegirPlato({ plato, inicial = {}, generales = [], publi
   const [cantidad, setCantidad] = useState(inicial.cantidad || 1)
   const [llevar, setLlevar] = useState(!!inicial.llevar)
   const [puesto, setPuesto] = useState(inicial.puesto || null)
-  const linea = useMemo(() => armar(plato, { presentacion_id: presId, sin, extras, adiciones: adics, bebida, llevar }, generales), [plato, presId, sin, extras, adics, bebida, llevar, generales])
+  const linea = useMemo(() => armar(plato, { presentacion_id: presId, elegidas, sin, extras, adiciones: adics, bebida, llevar }, generales), [plato, presId, elegidas, sin, extras, adics, bebida, llevar, generales])
   const aplican = ingredientesDe(plato, presId)
+  const grupos = gruposDe(plato, presId)
+  // Elegir una opción del grupo (reemplaza la que estaba de ese grupo).
+  const elegir = (g, id) => setElegidas(l => [...l.filter(x => !g.opciones.some(o => o.id === x)), id])
+  // Varios del mismo plato y cada persona quiere una bebida (o un sabor)
+  // distinto: se reparte con un contador por opción y al agregar se separa
+  // en una línea por opción. Va con la bebida del día o, si no hay, con el
+  // único grupo de opciones (sabor de la gaseosa…).
+  const objetivo = !repartir ? null
+    : bebidas.length ? { tipo: 'bebida', titulo: publico ? '¿Qué bebidas quieren?' : 'Bebidas del día', opciones: bebidas.map(b => ({ k: b, nombre: b })) }
+    : grupos.length === 1 ? { tipo: 'grupo', titulo: grupos[0].grupo, grupo: grupos[0], opciones: grupos[0].opciones.map(o => ({ k: o.id, nombre: o.nombre, precio: o.precio })) }
+    : null
+  const [reparto, setReparto] = useState({})
+  const enReparto = !!objetivo && cantidad > 1
+  const repartidas = Object.values(reparto).reduce((a, n) => a + n, 0)
+  // Al pasar de 1 a varios, lo que ya estaba elegido cuenta como uno.
+  const cambiarCantidad = n => {
+    if (objetivo && cantidad === 1 && n > 1 && !repartidas) {
+      const actual = objetivo.tipo === 'bebida' ? bebida : elegidas.find(id => objetivo.grupo.opciones.some(o => o.id === id))
+      if (actual != null) setReparto({ [actual]: 1 })
+    }
+    if (objetivo && n === 1 && repartidas) {
+      const [k] = Object.entries(reparto).find(([, c]) => c > 0) || []
+      if (k != null) objetivo.tipo === 'bebida' ? setBebida(k) : elegir(objetivo.grupo, Number(k))
+      setReparto({})
+    }
+    setCantidad(n)
+  }
+  const sumar = (k, d) => {
+    const n = Math.max(0, (reparto[k] || 0) + d)
+    setReparto(r => ({ ...r, [k]: n }))
+    if (d > 0 && repartidas + 1 > cantidad) setCantidad(c => Math.min(50, c + 1))
+  }
+  const lineaCon = k => armar(plato, {
+    presentacion_id: presId, sin, extras, adiciones: adics, llevar,
+    bebida: objetivo?.tipo === 'bebida' ? k : bebida,
+    elegidas: objetivo?.tipo === 'grupo' ? [...elegidas.filter(x => !objetivo.grupo.opciones.some(o => o.id === x)), Number(k)] : elegidas,
+  }, generales)
+  const repartoFalta = enReparto && repartidas !== cantidad
+    ? (repartidas < cantidad ? `Faltan ${cantidad - repartidas} por elegir` : `Elegiste ${repartidas} de ${cantidad}`) : null
+  const falta = enReparto
+    ? (repartoFalta ? null : linea.faltan.filter(g => g !== objetivo.grupo?.grupo)[0] || null)
+    : linea.faltan[0] || (bebidas.length > 0 && !bebida ? 'la bebida' : null)
+  const total = enReparto
+    ? Object.entries(reparto).reduce((a, [k, n]) => a + (n ? lineaCon(k).precio * n : 0), 0)
+    : linea.precio * cantidad
   const quitables = aplican.filter(g => g.tipo === 'quitar')
   const adiciones = aplican.filter(g => g.tipo === 'extra' && g.precio > 0)
   const presentaciones = (plato.presentaciones || []).filter(p => p.precio > 0 || !publico)
@@ -32,8 +78,34 @@ export default function ElegirPlato({ plato, inicial = {}, generales = [], publi
   const notaRapida = n => setNotas(t => (t.toLowerCase().includes(n.toLowerCase()) ? t : t ? `${t}, ${n.toLowerCase()}` : n))
 
   function agregar() {
-    alAgregar({ ...linea, menu_item_id: plato.id, nombre: plato.nombre, notas: notas.trim() || null, cantidad, ...(puestos ? { puesto } : {}) })
+    const base = { menu_item_id: plato.id, nombre: plato.nombre, notas: notas.trim() || null, ...(puestos ? { puesto } : {}) }
+    if (!enReparto) return alAgregar({ ...linea, ...base, cantidad })
+    for (const [k, n] of Object.entries(reparto)) if (n > 0) alAgregar({ ...lineaCon(k), ...base, cantidad: n })
   }
+
+  // Contadores por opción (bebida o sabor) cuando son varios.
+  const Reparto = () => (
+    <>
+      <h3>{objetivo.titulo} <small className={repartoFalta ? 'ep-requerido' : 'ep-listo'}>{repartoFalta || `✓ ${cantidad}`}</small></h3>
+      <div className="ep-reparto">
+        {objetivo.opciones.map(o => {
+          const n = reparto[o.k] || 0
+          return (
+            <div key={o.k} className={`ep-reparto-fila ${n ? 'activo' : ''}`}>
+              <button className="ep-reparto-nombre" onClick={() => sumar(o.k, 1)}>
+                {objetivo.tipo === 'bebida' ? '🥤 ' : ''}{o.nombre}{o.precio > 0 && <small> + {pesos(o.precio)}</small>}
+              </button>
+              <div className="contador">
+                <button onClick={() => sumar(o.k, -1)} disabled={!n} aria-label={`Una ${o.nombre} menos`}><Minus size={16} /></button>
+                <span>{n}</span>
+                <button onClick={() => sumar(o.k, 1)} aria-label={`Una ${o.nombre} más`}><Plus size={16} /></button>
+              </div>
+            </div>
+          )
+        })}
+      </div>
+    </>
+  )
 
   return (
     <div className="hoja-fondo" onClick={alCerrar}>
@@ -55,7 +127,24 @@ export default function ElegirPlato({ plato, inicial = {}, generales = [], publi
           </div>
         )}
 
-        {bebidas.length > 0 && (
+        {enReparto && Reparto()}
+        {grupos.filter(g => !(enReparto && objetivo.tipo === 'grupo' && objetivo.grupo.grupo === g.grupo)).map(g => {
+          const hecho = g.opciones.some(o => elegidas.includes(o.id))
+          return (
+            <div key={g.grupo}>
+              <h3>{publico ? `¿${g.grupo}?` : g.grupo} <small className="ep-requerido">{hecho ? '✓' : 'Elige una'}</small></h3>
+              <div className="ep-ingredientes">
+                {g.opciones.map(o => (
+                  <button key={o.id} className={`ep-ing elegir ${elegidas.includes(o.id) ? 'activo' : ''}`} onClick={() => elegir(g, o.id)}>
+                    {o.nombre}{o.precio > 0 && <small> + {pesos(o.precio)}</small>}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )
+        })}
+
+        {bebidas.length > 0 && !(enReparto && objetivo.tipo === 'bebida') && (
           <>
             <h3>{publico ? '¿Qué bebida quieres?' : 'Bebida del día'} <small className="ep-requerido">{bebida ? '✓' : 'Elige una'}</small></h3>
             <div className="ep-ingredientes">
@@ -125,12 +214,12 @@ export default function ElegirPlato({ plato, inicial = {}, generales = [], publi
 
         <div className="ep-pie">
           <div className="contador grande">
-            <button onClick={() => setCantidad(c => Math.max(1, c - 1))} aria-label="Menos"><Minus size={20} /></button>
+            <button onClick={() => cambiarCantidad(Math.max(1, cantidad - 1))} aria-label="Menos"><Minus size={20} /></button>
             <span>{cantidad}</span>
-            <button onClick={() => setCantidad(c => Math.min(50, c + 1))} aria-label="Más"><Plus size={20} /></button>
+            <button onClick={() => cambiarCantidad(Math.min(50, cantidad + 1))} aria-label="Más"><Plus size={20} /></button>
           </div>
-          <button className="boton primario grande crece" disabled={!(linea.precio > 0) || (bebidas.length > 0 && !bebida)} onClick={agregar}>
-            {bebidas.length > 0 && !bebida ? 'Elige la bebida' : linea.precio > 0 ? `${textoBoton} · ${pesos(linea.precio * cantidad)}` : 'Falta ponerle precio'}
+          <button className="boton primario grande crece" disabled={!(linea.precio > 0 || enReparto) || !!falta || !!repartoFalta} onClick={agregar}>
+            {repartoFalta || (falta ? `Elige ${falta.toLowerCase()}` : linea.precio > 0 || enReparto ? `${textoBoton} · ${pesos(total)}` : 'Falta ponerle precio')}
           </button>
         </div>
         {alCambiarPlato && <button className="boton grande" onClick={alCambiarPlato}>🔄 Cambiar por otro plato</button>}

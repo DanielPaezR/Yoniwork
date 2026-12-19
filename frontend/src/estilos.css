@@ -1575,7 +1575,7 @@ body:has(.carta-tema-noche) { --c-fondo-body: #110f1a; }
 .bebidas-dia h3 { margin: 0 0 4px; }
 .bebidas-dia .chips { margin: 8px 0; }
 .ep-requerido { font-size: 12px; font-weight: 600; color: var(--negativo); margin-left: 6px; }
-.ep-ing.bebida.activo { background: var(--primario); border-color: var(--primario-oscuro); color: var(--primario-texto); }
+.ep-ing.bebida.activo, .ep-ing.elegir.activo { background: var(--primario); border-color: var(--primario-oscuro); color: var(--primario-texto); }
 .ci-bebida { font-weight: 800; color: #0b4a6f; background: #d6eefc; align-self: flex-start; padding: 1px 8px; border-radius: 6px; font-size: .9em; }
 
 /* ---------- cocina: nuevo diseño ---------- */
@@ -1681,3 +1681,20 @@ body:has(.carta-tema-noche) { --c-fondo-body: #110f1a; }
 .cocina-sonido-diag div { margin-top: 4px; }
 .cocina-sonido-cerrar { width: 100%; font: inherit; font-size: 18px; font-weight: 700; padding: 12px; border-radius: 12px; border: 1px solid #3a5876; background: transparent; color: #fff; cursor: pointer; }
 @media (max-width: 560px) { .cocina-sonido-modos { grid-template-columns: 1fr; } }
+
+.grupo-opciones { border: 1px solid var(--borde); border-radius: 12px; padding: 8px 10px 10px; margin: 8px 0; background: var(--superficie-2); }
+.grupo-opciones .grupo-nombre { font-weight: 700; }
+
+/* Estado de cada plato en la cuenta, con sus botones */
+.estado-fila { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; }
+.estado-fila .estado-pill { margin-top: 0; }
+.estado-fila .boton.chico { padding: 4px 10px; font-size: 13px; min-height: 30px; }
+.estado-fila .deshacer { font-size: 12px; color: var(--tenue); text-decoration: underline; }
+
+/* Repartir bebidas o sabores cuando piden varios del mismo plato */
+.ep-reparto { display: flex; flex-direction: column; gap: 6px; }
+.ep-reparto-fila { display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 0; border-radius: 12px; }
+.ep-reparto-fila.activo { background: color-mix(in srgb, var(--primario) 22%, transparent); }
+.ep-reparto-nombre { flex: 1; text-align: left; font: inherit; font-weight: 600; padding: 8px 10px; border: 0; background: none; color: var(--texto); cursor: pointer; }
+.ep-reparto-nombre small { font-weight: 500; color: var(--tenue); }
+.ep-listo { color: var(--positivo); font-weight: 700; }

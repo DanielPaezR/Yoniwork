@@ -113,7 +113,7 @@ export default function MenuPublico() {
       }
       const r = await api('POST', `${ruta}/pedido`, {
         client_uuid: uuid(),
-        items: lineas.map(x => ({ menu_item_id: x.item.id, cantidad: x.cantidad, notas: x.notas, presentacion_id: x.presentacion_id, sin: x.sin, extras: x.extras, adiciones: x.adiciones, bebida: x.bebida })),
+        items: lineas.map(x => ({ menu_item_id: x.item.id, cantidad: x.cantidad, notas: x.notas, presentacion_id: x.presentacion_id, elegidas: x.elegidas, sin: x.sin, extras: x.extras, adiciones: x.adiciones, bebida: x.bebida })),
         ...(dom ? { ...misDatos, entrega, pago: misDatos.pago || 'efectivo', paga_con: (misDatos.pago || 'efectivo') === 'efectivo' ? misDatos.paga_con : null } : {}),
       })
       setCarrito({})

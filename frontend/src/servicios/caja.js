@@ -22,7 +22,7 @@ export function aplicarPendientes(estado, pendientes, negocioId) {
   for (const p of pendientes) {
     if (p.error) continue
     const b = p.cuerpo
-    const m = p.ruta.match(/^\/caja\/cuentas\/([^/]+)\/(items|pagar|anular|comanda|entregar)$/)
+    const m = p.ruta.match(/^\/caja\/cuentas\/([^/]+)\/(items|pagar|anular|comanda|entregar|estado-items)$/)
     if (p.ruta === '/caja/abrir' && esDeAqui(p) && !e.turno) {
       e = { turno: { id: null, local: true, base_inicial: Number(b.base_inicial), abierto_en: new Date(p.creado).toISOString() },
             resumen: vacioResumen(Number(b.base_inicial)), cuentas: [], gastos: [] }
@@ -52,7 +52,16 @@ export function aplicarPendientes(estado, pendientes, negocioId) {
             puesto: l.puesto || null, destino: l.destino || 'cocina', estado: 'pendiente', creado_en: new Date(p.creado).toISOString(), pendiente: true })
         }
       } else if (m[2] === 'entregar') {
-        for (const i of cuenta.items) if (i.estado === 'listo' || (b.todo && i.estado === 'pendiente')) i.estado = 'entregado'
+        for (const i of cuenta.items) {
+          if (b.ids && !b.ids.includes(i.id)) continue
+          if (i.estado === 'listo' || (b.todo && i.estado === 'pendiente')) i.estado = 'entregado'
+        }
+      } else if (m[2] === 'estado-items') {
+        for (const i of cuenta.items) {
+          if (!(b.ids || []).includes(i.id)) continue
+          if (b.estado === 'entregado' && ['pendiente', 'listo'].includes(i.estado)) i.estado = 'entregado'
+          if (b.estado === 'listo' && ['pendiente', 'entregado'].includes(i.estado)) i.estado = 'listo'
+        }
       } else if (m[2] === 'items') {
         if (!cuenta.items.some(i => i.client_uuid === b.client_uuid)) {
           cuenta.items.push({ id: null, client_uuid: b.client_uuid, menu_item_id: b.menu_item_id, nombre: b.nombre,

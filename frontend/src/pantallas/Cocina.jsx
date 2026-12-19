@@ -257,6 +257,7 @@ export default function Cocina() {
                         <span className="ci-texto">
                           <span className="ci-nombre">{i.nombre}{i.puesto ? <small> · P{i.puesto}</small> : null}{i.cambiado_en && <em className="ci-cambio">CAMBIÓ</em>}</span>
                           {i.opciones?.presentacion && <span className="ci-pres">{i.opciones.presentacion}</span>}
+                          {(i.opciones?.elegidas || []).map(e => <span key={e.grupo} className="ci-pres">{e.nombre}</span>)}
                           {(i.opciones?.sin || []).map(s => <span key={s} className="ci-sin">SIN {s.toUpperCase()}</span>)}
                           {(i.opciones?.extras || []).map(e => <span key={e.nombre} className="ci-extra">+ {e.nombre.toUpperCase()}</span>)}
                           {i.opciones?.bebida && <span className="ci-bebida">🥤 {i.opciones.bebida}</span>}

@@ -337,7 +337,7 @@ r.post('/cuentas/:ref/items', h(async (req, res) => {
 // Cómo iba un plato, en corto, para que la cocina vea qué cambió.
 const resumenLinea = i => {
   const op = i.opciones || {};
-  return [`${i.cantidad}× ${i.nombre}`, op.presentacion, ...(op.sin || []).map(x => `sin ${x.toLowerCase()}`),
+  return [`${i.cantidad}× ${i.nombre}`, op.presentacion, ...(op.elegidas || []).map(e => e.nombre.toLowerCase()), ...(op.sin || []).map(x => `sin ${x.toLowerCase()}`),
     ...(op.extras || []).map(e => `+ ${e.nombre.toLowerCase()}`), op.bebida && `🥤 ${op.bebida.toLowerCase()}`,
     op.llevar && 'para llevar', i.notas].filter(Boolean).join(', ').slice(0, 190);
 };
@@ -440,6 +440,24 @@ r.post('/cuentas/:ref/entregar', h(async (req, res) => {
      WHERE cuenta_id = $1 AND estado IN (${req.body.todo ? "'pendiente', 'listo'" : "'listo'"}) AND ($2::int[] IS NULL OR id = ANY($2::int[]))`,
     [cuenta.id, ids]);
   res.json({ entregados: rowCount });
+}));
+
+// Marcar platos desde la cuenta de la mesa (no todo sale al mismo tiempo):
+// estado 'listo' (de la cocina, o deshacer un entregado) o 'entregado'.
+r.post('/cuentas/:ref/estado-items', h(async (req, res) => {
+  const cuenta = await buscarCuenta(pool, req, req.params.ref);
+  if (cuenta.estado !== 'abierta') throw new ErrorNegocio('Esta cuenta ya se cerró');
+  const ids = Array.isArray(req.body.ids) ? req.body.ids.map(Number).filter(Boolean).slice(0, 100) : [];
+  const estado = req.body.estado;
+  if (!ids.length || !['listo', 'entregado'].includes(estado)) throw new ErrorNegocio('Falta qué marcar');
+  const { rowCount } = estado === 'listo'
+    ? await pool.query(
+        `UPDATE cuenta_items SET estado = 'listo', listo_en = COALESCE(listo_en, now()), entregado_en = NULL
+         WHERE cuenta_id = $1 AND id = ANY($2::int[]) AND estado IN ('pendiente', 'entregado') AND menu_item_id IS NOT NULL`, [cuenta.id, ids])
+    : await pool.query(
+        `UPDATE cuenta_items SET estado = 'entregado', entregado_en = now(), listo_en = COALESCE(listo_en, now())
+         WHERE cuenta_id = $1 AND id = ANY($2::int[]) AND estado IN ('pendiente', 'listo')`, [cuenta.id, ids]);
+  res.json({ cambiados: rowCount });
 }));
 
 // Cobrar: pagos = [{ metodo, monto, cuenta_dinero_id? }]. Se puede

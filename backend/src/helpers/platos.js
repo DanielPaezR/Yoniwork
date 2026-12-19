@@ -24,7 +24,7 @@ async function conOpciones(db, items) {
       `SELECT id, item_id, nombre, precio::float AS precio FROM menu_presentaciones
        WHERE item_id = ANY($1::int[]) AND activo ORDER BY orden, id`, [ids]),
     db.query(
-      `SELECT id, item_id, nombre, tipo, precio::float AS precio, presentaciones FROM menu_ingredientes
+      `SELECT id, item_id, nombre, tipo, precio::float AS precio, presentaciones, grupo FROM menu_ingredientes
        WHERE item_id = ANY($1::int[]) AND activo ORDER BY tipo DESC, orden, id`, [ids]),
   ]);
   return items.map(i => ({
@@ -42,11 +42,34 @@ function soloConPrecio(items) {
   return items.map(i => ({
     ...i,
     presentaciones: (i.presentaciones || []).filter(p => p.precio > 0),
-    ingredientes: (i.ingredientes || []).filter(g => g.tipo !== 'extra' || g.precio > 0),
+    ingredientes: (i.ingredientes || []).filter(g => g.tipo !== 'extra' || g.precio > 0), // las opciones pueden no tener recargo
   })).filter(i => (i.presentaciones.length ? true : i.precio > 0));
 }
 
 class ErrorLinea extends Error {}
+
+// Grupos de opciones (Sabor, Proteína…) que aplican: [{ grupo, opciones }].
+function gruposDe(ingredientes, aplica) {
+  const grupos = new Map();
+  for (const g of ingredientes) {
+    if (g.tipo !== 'opcion' || !aplica(g)) continue;
+    const k = (g.grupo || 'Opción').trim();
+    if (!grupos.has(k)) grupos.set(k, []);
+    grupos.get(k).push(g);
+  }
+  return [...grupos].map(([grupo, opciones]) => ({ grupo, opciones }));
+}
+
+// Lo que se eligió de cada grupo (ids). Falta uno → error con el grupo.
+function elegirDeGrupos(grupos, ids, nombre) {
+  const elegidas = [];
+  for (const { grupo, opciones } of grupos) {
+    const o = opciones.find(x => ids.has(x.id));
+    if (!o) throw new ErrorLinea(`Elige ${grupo.toLowerCase()} de ${nombre}`);
+    elegidas.push({ grupo, nombre: o.nombre, precio: o.precio });
+  }
+  return elegidas;
+}
 
 // linea = { menu_item_id, presentacion_id?, sin?: [ids], extras?: [ids], adiciones?: [ids de productos], cantidad?, notas?, puesto? }
 // adiciones = productos de una categoría de adiciones (porción de arroz,
@@ -72,14 +95,28 @@ async function armarLinea(db, negocioId, linea, { publico = false } = {}) {
   const sinIds = ids(linea.sin), extraIds = ids(linea.extras);
   const sin = completo.ingredientes.filter(g => g.tipo === 'quitar' && aplica(g) && sinIds.has(g.id));
   const extras = completo.ingredientes.filter(g => g.tipo === 'extra' && g.precio > 0 && aplica(g) && extraIds.has(g.id));
-  const adIds = [...ids(linea.adiciones)].filter(id => id !== plato.id).slice(0, 20);
-  if (adIds.length && !plato.es_adicion && plato.destino !== 'barra') {
+  // Adiciones de la carta: id, o "id:opción" si la adición tiene opciones
+  // (porción de carne: res, cerdo…).
+  const adPedidas = (Array.isArray(linea.adiciones) ? linea.adiciones : []).slice(0, 20)
+    .map(a => String(a).split(':').map(Number)).filter(([id]) => id && id !== plato.id);
+  if (adPedidas.length && !plato.es_adicion && plato.destino !== 'barra') {
     const { rows } = await db.query(
       `SELECT mi.id, mi.nombre, mi.precio::float AS precio FROM menu_items mi JOIN menu_categorias mc ON mc.id = mi.categoria_id AND mc.adiciones AND mc.activo
        WHERE mi.id = ANY($1::int[]) AND mi.negocio_id = $2 AND mi.activo AND mi.disponible AND mi.precio > 0 ORDER BY mi.orden, mi.nombre`,
-      [adIds, negocioId]);
-    extras.push(...rows);
+      [adPedidas.map(a => a[0]), negocioId]);
+    const conOps = await conOpciones(db, rows);
+    for (const a of conOps) {
+      const grupos = gruposDe(a.ingredientes, g => !g.presentaciones?.length);
+      for (const [id, op] of adPedidas.filter(x => x[0] === a.id)) {
+        if (!grupos.length) { extras.push({ nombre: a.nombre, precio: a.precio }); continue; }
+        const [e] = elegirDeGrupos(grupos.slice(0, 1), new Set([op]), a.nombre);
+        extras.push({ nombre: `${a.nombre} (${e.nombre})`, precio: a.precio + e.precio });
+      }
+    }
   }
+  // Opciones para elegir del plato (sabor, proteína…): una por grupo.
+  const elegidas = elegirDeGrupos(gruposDe(completo.ingredientes, aplica), ids(linea.elegidas), plato.nombre);
+  precio += elegidas.reduce((a, e) => a + e.precio, 0);
   precio += extras.reduce((a, g) => a + g.precio, 0);
   // Bebida del día: si hoy hay bebidas escritas, se elige una.
   let bebida = null;
@@ -89,8 +126,9 @@ async function armarLinea(db, negocioId, linea, { publico = false } = {}) {
   }
 
   const llevar = linea.llevar === true || linea.opciones?.llevar === true;
-  const opciones = presentacion || sin.length || extras.length || bebida || llevar ? {
+  const opciones = presentacion || elegidas.length || sin.length || extras.length || bebida || llevar ? {
     ...(presentacion && completo.presentaciones.length > 1 ? { presentacion: presentacion.nombre } : {}),
+    ...(elegidas.length ? { elegidas } : {}),
     ...(sin.length ? { sin: sin.map(g => g.nombre) } : {}),
     ...(extras.length ? { extras: extras.map(g => ({ nombre: g.nombre, precio: g.precio })) } : {}),
     ...(bebida ? { bebida } : {}),
@@ -119,4 +157,4 @@ async function nuevaComanda(db, { cuentaId, turnoId, usuarioId = null, origen = 
   return c;
 }
 
-module.exports = { bebidasDeHoy, conOpciones, soloConPrecio, armarLinea, ErrorLinea, nuevaComanda };
+module.exports = { gruposDe, bebidasDeHoy, conOpciones, soloConPrecio, armarLinea, ErrorLinea, nuevaComanda };

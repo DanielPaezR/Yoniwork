@@ -3,6 +3,20 @@
 
 export const tieneOpciones = (p, generales = []) => (p.presentaciones?.length || 0) > 1 || (p.ingredientes?.length || 0) > 0 || generales.length > 0 || (p.bebidas?.length || 0) > 0
 
+// Grupos de opciones para elegir una (Sabor, Proteína…) que aplican a la
+// presentación: [{ grupo, opciones: [{ id, nombre, precio }] }].
+export function gruposDe(p, presId) {
+  const pres = presentacionDe(p, presId)
+  const grupos = new Map()
+  for (const g of p.ingredientes || []) {
+    if (g.tipo !== 'opcion' || (g.presentaciones?.length && !(pres && g.presentaciones.includes(pres.id)))) continue
+    const k = (g.grupo || 'Opción').trim()
+    if (!grupos.has(k)) grupos.set(k, [])
+    grupos.get(k).push(g)
+  }
+  return [...grupos].map(([grupo, opciones]) => ({ grupo, opciones }))
+}
+
 // Precio 0 = aún no le ponen precio (no se vende).
 export const sinPrecio = p => (p.presentaciones?.length ? !p.presentaciones.some(x => x.precio > 0) : !(p.precio > 0))
 
@@ -13,7 +27,15 @@ export function generalesDe(p, menu) {
   const cat = cats.find(c => c.id === p.categoria_id)
   if (!cat || cat.adiciones || cat.destino === 'barra') return []
   const deAdiciones = new Set(cats.filter(c => c.adiciones).map(c => c.id))
-  return (menu.items || []).filter(i => deAdiciones.has(i.categoria_id) && i.id !== p.id && i.disponible && i.precio > 0)
+  const lista = []
+  for (const i of menu.items || []) {
+    if (!deAdiciones.has(i.categoria_id) || i.id === p.id || !i.disponible || !(i.precio > 0)) continue
+    // Una adición con opciones (porción de carne: res, cerdo…) sale una vez por opción.
+    const [g] = gruposDe(i)
+    if (!g) { lista.push(i); continue }
+    for (const o of g.opciones) lista.push({ ...i, id: `${i.id}:${o.id}`, nombre: `${i.nombre} (${o.nombre})`, precio: i.precio + o.precio })
+  }
+  return lista
 }
 
 export const presentacionDe = (p, id) => (p.presentaciones?.length ? p.presentaciones.find(x => x.id === id) || p.presentaciones[0] : null)
@@ -34,8 +56,14 @@ export function armar(p, sel = {}, generales = []) {
   const todas = [...extras, ...adiciones]
   const precio = (pres ? pres.precio : p.precio) + todas.reduce((a, g) => a + g.precio, 0)
   const bebida = (p.bebidas || []).find(b => b === sel.bebida) || null
+  // Una opción por grupo (sabor…). faltan = grupos sin elegir.
+  const grupos = gruposDe(p, pres?.id)
+  const elegidasOp = grupos.map(g => g.opciones.find(o => (sel.elegidas || []).includes(o.id))).filter(Boolean)
+  const faltan = grupos.filter(g => !g.opciones.some(o => (sel.elegidas || []).includes(o.id))).map(g => g.grupo)
+  const recargo = elegidasOp.reduce((a, o) => a + o.precio, 0)
   const op = {
     ...(pres && p.presentaciones.length > 1 ? { presentacion: pres.nombre } : {}),
+    ...(elegidasOp.length ? { elegidas: elegidasOp.map(o => ({ grupo: (o.grupo || 'Opción').trim(), nombre: o.nombre, precio: o.precio })) } : {}),
     ...(sin.length ? { sin: sin.map(g => g.nombre) } : {}),
     ...(todas.length ? { extras: todas.map(g => ({ nombre: g.nombre, precio: g.precio })) } : {}),
     ...(bebida ? { bebida } : {}),
@@ -44,7 +72,9 @@ export function armar(p, sel = {}, generales = []) {
   return {
     bebida,
     llevar: !!sel.llevar,
-    precio,
+    precio: precio + recargo,
+    elegidas: elegidasOp.map(o => o.id),
+    faltan,
     presentacion_id: pres?.id || null,
     sin: sin.map(g => g.id),
     extras: extras.map(g => g.id),
@@ -66,7 +96,8 @@ export function eleccionDe(item, p, generales = []) {
     if (propia) extras.push(propia.id)
     else { const g = generales.find(x => igual(x.nombre, e.nombre)); if (g) adiciones.push(g.id) }
   }
-  return { presentacion_id, sin, extras, adiciones, bebida: item.opciones?.bebida || null, llevar: !!item.opciones?.llevar, puesto: item.puesto || null, notas: item.notas || '', cantidad: item.cantidad }
+  const elegidas = (item.opciones?.elegidas || []).map(e => gruposDe(p, presentacion_id).find(g => igual(g.grupo, e.grupo))?.opciones.find(o => igual(o.nombre, e.nombre))?.id).filter(Boolean)
+  return { presentacion_id, elegidas, sin, extras, adiciones, bebida: item.opciones?.bebida || null, llevar: !!item.opciones?.llevar, puesto: item.puesto || null, notas: item.notas || '', cantidad: item.cantidad }
 }
 
 // "Media · sin chicharrón · + huevo"
@@ -74,6 +105,7 @@ export function textoOpciones(op) {
   if (!op) return ''
   return [
     op.presentacion,
+    ...(op.elegidas || []).map(e => e.nombre),
     ...(op.sin || []).map(s => `sin ${s.toLowerCase()}`),
     ...(op.extras || []).map(e => `+ ${e.nombre.toLowerCase()}`),
     op.bebida && `🥤 ${op.bebida.toLowerCase()}`,
@@ -82,7 +114,7 @@ export function textoOpciones(op) {
 }
 
 // Dos líneas iguales (mismo plato, misma forma, mismas notas y puesto) se suman.
-export const claveLinea = l => JSON.stringify([l.menu_item_id, l.presentacion_id || null, [...(l.sin || [])].sort(), [...(l.extras || [])].sort(), [...(l.adiciones || [])].sort(), l.bebida || null, l.notas || '', l.puesto || null, !!(l.llevar || l.opciones?.llevar)])
+export const claveLinea = l => JSON.stringify([l.menu_item_id, l.presentacion_id || null, [...(l.elegidas || [])].sort(), [...(l.sin || [])].sort(), [...(l.extras || [])].sort(), [...(l.adiciones || [])].sort(), l.bebida || null, l.notas || '', l.puesto || null, !!(l.llevar || l.opciones?.llevar)])
 
 // De la descripción de la carta salen los ingredientes que se pueden quitar.
 export function ingredientesDeTexto(t) {

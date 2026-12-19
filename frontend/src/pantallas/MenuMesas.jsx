@@ -96,7 +96,9 @@ function EditorMenu({ negocioId }) {
               <div className="crece"><strong>{i.nombre}</strong>
                 <small>{[!i.disponible && 'Agotado',
                   i.presentaciones?.length > 1 && i.presentaciones.map(p => p.nombre).join(' / '),
-                  i.ingredientes?.length > 0 && `${i.ingredientes.length} ingrediente${i.ingredientes.length === 1 ? '' : 's'}`].filter(Boolean).join(' · ')}</small></div>
+                  ...[...new Set((i.ingredientes || []).filter(g => g.tipo === 'opcion').map(g => g.grupo || 'Opción'))]
+                    .map(gr => `${gr}: ${i.ingredientes.filter(g => g.tipo === 'opcion' && (g.grupo || 'Opción') === gr).length}`),
+                  i.ingredientes?.some(g => g.tipo !== 'opcion') && `${i.ingredientes.filter(g => g.tipo !== 'opcion').length} ingrediente${i.ingredientes.filter(g => g.tipo !== 'opcion').length === 1 ? '' : 's'}`].filter(Boolean).join(' · ')}</small></div>
               <span className={i.precio > 0 ? '' : 'falta-precio'}>{i.precio > 0 ? pesos(i.precio) : 'Falta precio'}</span>
             </button>
           ))}
@@ -126,7 +128,7 @@ function EditarPlato({ plato, categorias, negocioId, alCerrar, alGuardar }) {
   // presentaciones donde aplica (null = en todas).
   const [presentaciones, setPresentaciones] = useState(() => (plato.presentaciones || []).map(p => ({ ...p })))
   const [ingredientes, setIngredientes] = useState(() => (plato.ingredientes || []).map(g => ({
-    nombre: g.nombre, tipo: g.tipo, precio: g.precio,
+    nombre: g.nombre, tipo: g.tipo, precio: g.precio, grupo: g.grupo || '',
     en: g.presentaciones?.length ? g.presentaciones.map(id => (plato.presentaciones || []).findIndex(p => p.id === id)).filter(i => i >= 0) : null,
   })))
   const [nuevoIng, setNuevoIng] = useState('')
@@ -164,7 +166,7 @@ function EditarPlato({ plato, categorias, negocioId, alCerrar, alGuardar }) {
         await pedir('PUT', `/menu/items/${item.id}/opciones`, {
           presentaciones: conPres.map(p => ({ id: p.id, nombre: p.nombre, precio: p.precio })),
           ingredientes: ingredientes.filter(g => g.nombre.trim()).map(g => ({
-            nombre: g.nombre, tipo: g.tipo, precio: g.precio,
+            nombre: g.nombre, tipo: g.tipo, precio: g.precio, grupo: g.grupo,
             presentaciones: g.en ? g.en.map(reindice).filter(i => i >= 0) : null,
           })),
         })
@@ -244,6 +246,10 @@ function EditarPlato({ plato, categorias, negocioId, alCerrar, alGuardar }) {
           <Plus size={14} /> {presentaciones.length ? 'Otra presentación' : 'Tiene varias presentaciones'}
         </button>
 
+        <h3>Opciones para elegir una</h3>
+        <small className="tenue">Ej: el sabor de la gaseosa o del jugo, la proteína de la porción (res, cerdo, pollo). Quien pide tiene que elegir una de cada grupo. El recargo es opcional.</small>
+        <ListaOpciones ingredientes={ingredientes} cambiar={f => cambiarOpciones(() => setIngredientes(f))} />
+
         <h3>Ingredientes que se pueden quitar</h3>
         <small className="tenue">El mesero los toca para pedir "sin cebolla", "sin huevo"…</small>
         <ListaIngredientes tipo="quitar" ingredientes={ingredientes} presentaciones={presentaciones}
@@ -285,6 +291,52 @@ function EditarPlato({ plato, categorias, negocioId, alCerrar, alGuardar }) {
         {!plato.nuevo && <button className="boton peligro grande" onClick={eliminar}>Quitar del menú</button>}
       </div>
     </div>
+  )
+}
+
+// Grupos de opciones (Sabor: mora, lulo…). Van en la misma lista de
+// ingredientes con tipo 'opcion' y el nombre del grupo.
+const SUGERENCIAS_GRUPO = ['Sabor', 'Proteína', 'Término', 'Acompañante']
+function ListaOpciones({ ingredientes, cambiar }) {
+  const grupos = [...new Set(ingredientes.filter(g => g.tipo === 'opcion').map(g => g.grupo ?? ''))]
+  const poner = (k, c) => cambiar(l => l.map((g, j) => (j === k ? { ...g, ...c } : g)))
+  const renombrar = (viejo, nuevo) => cambiar(l => l.map(g => (g.tipo === 'opcion' && (g.grupo ?? '') === viejo ? { ...g, grupo: nuevo } : g)))
+  const otraOpcion = grupo => cambiar(l => {
+    // Se pone justo después de la última del grupo.
+    let k = -1
+    l.forEach((g, j) => { if (g.tipo === 'opcion' && (g.grupo ?? '') === grupo) k = j })
+    const n = [...l]
+    n.splice(k + 1, 0, { nombre: '', tipo: 'opcion', precio: 0, grupo, en: null })
+    return n
+  })
+  const nuevoGrupo = () => {
+    const usado = new Set(grupos.map(g => g.toLowerCase()))
+    const nombre = SUGERENCIAS_GRUPO.find(g => !usado.has(g.toLowerCase())) || `Opción ${grupos.length + 1}`
+    cambiar(l => [...l, { nombre: '', tipo: 'opcion', precio: 0, grupo: nombre, en: null }])
+  }
+  return (
+    <>
+      {grupos.map(grupo => (
+        <div key={grupo} className="grupo-opciones">
+          <div className="fila opcion-fila">
+            <input className="campo crece grupo-nombre" value={grupo} placeholder="Nombre del grupo (ej. Sabor)"
+              onChange={e => renombrar(grupo, e.target.value)} aria-label="Nombre del grupo" />
+            <button className="icono" aria-label="Quitar el grupo" onClick={() => cambiar(l => l.filter(g => !(g.tipo === 'opcion' && (g.grupo ?? '') === grupo)))}><X size={16} /></button>
+          </div>
+          {ingredientes.map((g, k) => (g.tipo !== 'opcion' || (g.grupo ?? '') !== grupo) ? null : (
+            <div key={k} className="fila opcion-fila">
+              <input className="campo crece" value={g.nombre} placeholder={grupo.toLowerCase().startsWith('prote') ? 'Res' : 'Mora'}
+                onChange={e => poner(k, { nombre: e.target.value })} />
+              <input className="campo precio-corto" inputMode="numeric" placeholder="+ $ (opcional)" value={g.precio ? '$ ' + conPuntos(g.precio) : ''}
+                onChange={e => poner(k, { precio: aNumero(e.target.value) })} />
+              <button className="icono" aria-label="Quitar opción" onClick={() => cambiar(l => l.filter((_, j) => j !== k))}><X size={16} /></button>
+            </div>
+          ))}
+          <button className="boton chico" onClick={() => otraOpcion(grupo)}><Plus size={14} /> Otra opción</button>
+        </div>
+      ))}
+      <button className="boton chico" onClick={nuevoGrupo}><Plus size={14} /> {grupos.length ? 'Otro grupo' : 'Tiene opciones (sabores, proteína…)'}</button>
+    </>
   )
 }
 

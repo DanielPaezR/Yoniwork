@@ -184,11 +184,12 @@ r.put('/menu/items/:id/opciones', delMenu('menu_items'), async (req, res) => {
     await db.query('UPDATE menu_ingredientes SET activo = false WHERE item_id = $1 AND activo', [itemId]);
     for (const [k, g] of ings.entries()) {
       const en = Array.isArray(g.presentaciones) ? g.presentaciones.map(Number).filter(i => ids[i]).map(i => ids[i]) : [];
-      const tipo = g.tipo === 'extra' ? 'extra' : 'quitar';
+      const tipo = ['extra', 'opcion'].includes(g.tipo) ? g.tipo : 'quitar';
       await db.query(
-        `INSERT INTO menu_ingredientes (item_id, nombre, tipo, precio, presentaciones, orden) VALUES ($1, $2, $3, $4, $5, $6)`,
-        [itemId, g.nombre.trim().slice(0, 60), tipo, tipo === 'extra' ? Math.max(0, Number(g.precio) || 0) : 0,
-         en.length && en.length < ids.length ? en : null, k]);
+        `INSERT INTO menu_ingredientes (item_id, nombre, tipo, precio, presentaciones, orden, grupo) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [itemId, g.nombre.trim().slice(0, 60), tipo, tipo !== 'quitar' ? Math.max(0, Number(g.precio) || 0) : 0,
+         en.length && en.length < ids.length ? en : null, k,
+         tipo === 'opcion' ? String(g.grupo || '').trim().slice(0, 40) || 'Opción' : null]);
     }
     const { rows: [fila] } = await db.query(`SELECT ${SELECT_ITEM} FROM menu_items WHERE id = $1`, [itemId]);
     return (await conOpciones(db, [fila]))[0];
