@@ -20,6 +20,14 @@ export default function MenuMesas({ usuario }) {
   const [cocina, setCocina] = useState(false)
   const id = esAdmin ? negocioId || negocios?.[0]?.id : usuario?.negocio_id
   const esDisco = (todos || []).find(n => n.id === id)?.tipo === 'discoteca'
+  // El mesero solo marca lo que se acabó (y lo que volvió): no cambia precios, platos ni mesas.
+  if (usuario?.rol === 'mesero') return (
+    <>
+      <Cabecera titulo="Agotados" ayuda="menu" alVolver={() => navegar('/mas')} />
+      <p className="tenue pequeño" style={{ margin: '0 4px 10px' }}>Toca un plato para marcarlo agotado o disponible otra vez. Así nadie lo pide (ni en la carta).</p>
+      {id && <EditorMenu negocioId={id} soloAgotados key={'m' + id} />}
+    </>
+  )
 
   return (
     <>
@@ -46,9 +54,14 @@ export default function MenuMesas({ usuario }) {
 
 const avisar = e => alert(e.message === 'Sin conexión' ? 'Necesitas señal para cambiar el menú o las mesas.' : e.message)
 
-function EditorMenu({ negocioId }) {
+function EditorMenu({ negocioId, soloAgotados }) {
   const { datos, recargar } = useDatos(`/menu?negocio_id=${negocioId}`)
   const [editando, setEditando] = useState(null) // plato o { nuevo: true, categoria_id }
+
+  async function cambiarAgotado(i) {
+    if (!confirm(i.disponible ? `¿Se acabó ${i.nombre}? Queda como agotado.` : `¿Volvió ${i.nombre}? Queda disponible.`)) return
+    await pedir('PUT', `/menu/items/${i.id}`, { disponible: !i.disponible }).then(recargar).catch(avisar)
+  }
 
   async function nuevaCategoria() {
     const nombre = prompt('Nombre de la categoría (ej. Entradas, Bebidas, Licores)')
@@ -83,15 +96,15 @@ function EditorMenu({ negocioId }) {
         <section key={g.cat?.id || 'sin'} className="tarjeta">
           <div className="fila-titulo">
             <h3>{g.cat ? g.cat.nombre : 'Sin categoría'}{g.cat ? <span className="tenue"> · {g.cat.destino}</span> : null}</h3>
-            {g.cat && g.cat.destino === 'cocina' && (
+            {!soloAgotados && g.cat && g.cat.destino === 'cocina' && (
               <button className={`chip mini ${g.cat.adiciones ? 'activo' : ''}`} onClick={() => cambiarAdiciones(g.cat)}>
                 {g.cat.adiciones ? '✓ Adiciones de los platos' : 'Usar como adiciones'}
               </button>
             )}
-            {g.cat && <button className="icono" onClick={() => quitarCategoria(g.cat)} aria-label="Quitar categoría"><X size={16} /></button>}
+            {!soloAgotados && g.cat && <button className="icono" onClick={() => quitarCategoria(g.cat)} aria-label="Quitar categoría"><X size={16} /></button>}
           </div>
           {g.items.map(i => (
-            <button key={i.id} className={`movimiento ${i.disponible ? '' : 'anulado-suave'}`} onClick={() => setEditando(i)}>
+            <button key={i.id} className={`movimiento ${i.disponible ? '' : 'anulado-suave'}`} onClick={() => soloAgotados ? cambiarAgotado(i) : setEditando(i)}>
               {i.foto_url ? <img className="miniatura" src={i.foto_url} alt="" loading="lazy" /> : <span className="miniatura vacia"><Camera size={16} /></span>}
               <div className="crece"><strong>{i.nombre}</strong>
                 <small>{[!i.disponible && 'Agotado',
@@ -102,12 +115,12 @@ function EditorMenu({ negocioId }) {
               <span className={i.precio > 0 ? '' : 'falta-precio'}>{i.precio > 0 ? pesos(i.precio) : 'Falta precio'}</span>
             </button>
           ))}
-          <button className="boton chico" onClick={() => setEditando({ nuevo: true, categoria_id: g.cat?.id || null })}>
+          {!soloAgotados && <button className="boton chico" onClick={() => setEditando({ nuevo: true, categoria_id: g.cat?.id || null })}>
             <Plus size={14} /> Agregar plato
-          </button>
+          </button>}
         </section>
       ))}
-      <button className="boton grande" onClick={nuevaCategoria}><Plus size={16} /> Nueva categoría</button>
+      {!soloAgotados && <button className="boton grande" onClick={nuevaCategoria}><Plus size={16} /> Nueva categoría</button>}
       {editando && (
         <EditarPlato plato={editando} categorias={datos.categorias} negocioId={negocioId}
           alCerrar={() => setEditando(null)} alGuardar={() => { setEditando(null); recargar() }} />

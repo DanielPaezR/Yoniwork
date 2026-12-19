@@ -799,8 +799,8 @@ textarea.campo { resize: vertical; }
   background: var(--superficie); border-bottom: 1px solid var(--borde);
 }
 .ayuda-cabeza h1 { font-size: 18px; }
-.ayuda-roles { margin: 0; width: 190px; }
-.ayuda-roles .segmento { padding: 6px 4px; font-size: 13px; }
+.ayuda-roles { margin: 0; width: 240px; }
+.ayuda-roles .segmento { padding: 6px 2px; font-size: 12px; }
 .ayuda iframe { flex: 1; width: 100%; border: 0; display: block; }
 .ayuda-mensaje { padding: 24px 16px; text-align: center; }
 .ayuda-boton { color: var(--primario-oscuro); }
@@ -1698,3 +1698,10 @@ body:has(.carta-tema-noche) { --c-fondo-body: #110f1a; }
 .ep-reparto-nombre { flex: 1; text-align: left; font: inherit; font-weight: 600; padding: 8px 10px; border: 0; background: none; color: var(--texto); cursor: pointer; }
 .ep-reparto-nombre small { font-weight: 500; color: var(--tenue); }
 .ep-listo { color: var(--positivo); font-weight: 700; }
+
+/* Servicio (5 %) al cobrar: una casilla que se marca si la mesa dice que sí */
+.servicio-check { display: flex; align-items: center; gap: 10px; padding: 12px; border: 1.5px solid var(--borde); border-radius: 12px; background: var(--superficie); cursor: pointer; }
+.servicio-check input { width: 22px; height: 22px; flex: none; accent-color: var(--primario); }
+.servicio-check strong { display: flex; align-items: center; gap: 6px; }
+.servicio-check small { display: block; }
+.servicio-check:has(input:checked) { border-color: var(--exito, #1d9a60); background: color-mix(in srgb, var(--exito, #1d9a60) 8%, var(--superficie)); }

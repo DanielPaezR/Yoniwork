@@ -19,6 +19,7 @@ const numeroWhatsapp = tel => { const d = String(tel || '').replace(/\D/g, ''); 
 
 export default function Reservas() {
   const esAdmin = sesion.usuario()?.rol === 'admin'
+  const esMesero = sesion.usuario()?.rol === 'mesero' // anota reservas; eventos y anticipos los maneja el encargado
   const { datos: negocios } = useDatos('/negocios')
   const [negocioId, setNegocioId] = useState(() => {
     try { return Number(localStorage.getItem('negocio_reservas')) || negocioCaja() } catch { return negocioCaja() }
@@ -85,12 +86,12 @@ export default function Reservas() {
                 {datos.evento.cobra_cover ? ` · cover ${pesos(datos.evento.cover)}` : ' · sin cover'}
               </small>
             </div>
-            <button className="icono" onClick={() => setHoja({ tipo: 'evento', dato: datos.evento })} aria-label="Editar evento"><Pencil size={18} /></button>
+            {!esMesero && <button className="icono" onClick={() => setHoja({ tipo: 'evento', dato: datos.evento })} aria-label="Editar evento"><Pencil size={18} /></button>}
           </div>
           {datos.evento.descripcion && <p className="evento-desc">{datos.evento.descripcion}</p>}
-          {datos.covers && <p className="tenue">Covers vendidos: <b>{datos.covers.cantidad}</b> · {pesos(datos.covers.total)}</p>}
+          {datos.covers && !esMesero && <p className="tenue">Covers vendidos: <b>{datos.covers.cantidad}</b> · {pesos(datos.covers.total)}</p>}
         </section>
-      ) : datos && (
+      ) : datos && !esMesero && (
         <button className="boton crece evento-nuevo" onClick={() => setHoja({ tipo: 'evento', dato: { nuevo: true, fecha } })}>
           <PartyPopper size={16} /> Crear evento este día
         </button>
@@ -101,7 +102,7 @@ export default function Reservas() {
           <div><small>Reservas</small><strong>{activas.length}</strong></div>
           <div><small>Personas</small><strong>{activas.reduce((a, r) => a + (r.personas || 0), 0)}</strong></div>
           <div><small>Mínimos</small><strong>{pesosCorto(activas.reduce((a, r) => a + r.consumo_minimo, 0))}</strong></div>
-          <div><small>Anticipos</small><strong className="positivo">{pesosCorto(activas.reduce((a, r) => a + r.anticipo, 0))}</strong></div>
+          {!esMesero && <div><small>Anticipos</small><strong className="positivo">{pesosCorto(activas.reduce((a, r) => a + r.anticipo, 0))}</strong></div>}
         </section>
       )}
 
@@ -146,7 +147,7 @@ export default function Reservas() {
 
       {hoja?.tipo === 'evento' && <EditarEvento evento={hoja.dato} negocioId={id} alCerrar={cerrar} alGuardar={guardado} />}
       {hoja?.tipo === 'reserva' && (
-        <EditarReserva reserva={hoja.dato} fecha={fecha} negocio={negocio} mesas={mesas} ocupadas={porMesa} evento={datos?.evento}
+        <EditarReserva sinAnticipo={esMesero} reserva={hoja.dato} fecha={fecha} negocio={negocio} mesas={mesas} ocupadas={porMesa} evento={datos?.evento}
           alCerrar={cerrar} alGuardar={guardado}
           alAbrirCuenta={cuentaId => navegar(`/caja/cuenta/${cuentaId}?negocio=${id}`)} />
       )}
@@ -196,9 +197,9 @@ function EditarEvento({ evento, negocioId, alCerrar, alGuardar }) {
   )
 }
 
-function EditarReserva({ reserva, fecha, negocio, mesas, ocupadas, evento, alCerrar, alGuardar, alAbrirCuenta }) {
+function EditarReserva({ sinAnticipo, reserva, fecha, negocio, mesas, ocupadas, evento, alCerrar, alGuardar, alAbrirCuenta }) {
   const nueva = !!reserva.nuevo
-  const { datos: cuentas } = useDatos('/cuentas')
+  const { datos: cuentas } = useDatos(sinAnticipo ? null : '/cuentas')
   const [f, setF] = useState({
     cliente_nombre: reserva.cliente_nombre || '', cliente_telefono: reserva.cliente_telefono || '',
     personas: reserva.personas || '', hora: reserva.hora || '', mesa_id: reserva.mesa_id || null,
@@ -295,7 +296,7 @@ function EditarReserva({ reserva, fecha, negocio, mesas, ocupadas, evento, alCer
       </Campo>
       <Campo etiqueta="Notas"><input className="campo" value={f.notas} onChange={set('notas')} placeholder="Cumpleaños, botella reservada…" /></Campo>
 
-      {!nueva && (
+      {!nueva && !sinAnticipo && (
         <section className="anticipo">
           <div className="fila-titulo">
             <span>Anticipo recibido</span>

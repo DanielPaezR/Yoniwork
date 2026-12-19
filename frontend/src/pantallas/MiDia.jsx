@@ -29,6 +29,7 @@ export default function MiDia() {
   const navegar = useNavigate()
   const usuario = sesion.usuario()
   const esAdmin = usuario?.rol === 'admin'
+  const esMesero = usuario?.rol === 'mesero' // ve y marca las tareas; lo de plata no
   const { datos: negocios } = useDatos('/negocios')
   const [elegido, setElegido] = useState(null)
   const negocioId = usuario?.negocio_id || elegido || Number(negocioCaja()) || negocios?.[0]?.id || null
@@ -37,7 +38,7 @@ export default function MiDia() {
   const esHoy = fecha === hoy()
   const q = negocioId ? `negocio_id=${negocioId}&fecha=${fecha}` : null
   const tareas = useDatos(q && `/tareas?${q}`)
-  const compras = useDatos(q && `/compras?${q}`)
+  const compras = useDatos(q && !esMesero && `/compras?${q}`)
 
   // Cambios que todavía no confirmó el servidor (para que el toque se vea al instante).
   const [marcas, setMarcas] = useState({})
@@ -107,7 +108,7 @@ export default function MiDia() {
       <section className="tarjeta">
         <div className="fila">
           <h3 className="crece">Tareas {total > 0 && <span className="tenue">· {listas} de {total}</span>}</h3>
-          <button className="boton chico" onClick={() => setEditando(true)}><Pencil size={14} /> Las de todos los días</button>
+          {!esMesero && <button className="boton chico" onClick={() => setEditando(true)}><Pencil size={14} /> Las de todos los días</button>}
         </div>
         {total > 0 && <div className="avance"><i style={{ width: `${(listas / total) * 100}%` }} /></div>}
         {!tareas.datos && <p className="tenue">Cargando…</p>}
@@ -149,8 +150,10 @@ export default function MiDia() {
         </div>
       </section>
 
+      {esMesero && negocio?.tipo !== 'discoteca' && <Link to="/menu-ciclo" className="ciclo-resumen tarjeta"><CalendarRange size={18} /><span className="crece">Ciclo del menú del día</span><ChevronRight size={16} /></Link>}
+
       {/* ---------- compras que paga Yoni ---------- */}
-      {negocio?.tipo !== 'discoteca' && (
+      {!esMesero && negocio?.tipo !== 'discoteca' && (
         <section className="tarjeta">
           <h3>Lo que se trajo {esHoy ? 'hoy' : 'ese día'}</h3>
           <p className="tenue pequeño">Lo paga Yoni, no sale de la caja. Anótalo para saber cuánto se gasta.</p>

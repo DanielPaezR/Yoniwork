@@ -48,10 +48,12 @@ function autenticar(req, res, next) {
   });
 }
 
-// Mesero: solo la caja de su negocio para tomar pedidos y manejar las mesas.
-// No cobra, no abre ni cierra caja, no registra gastos, no ve finanzas,
-// inventario ni personal, y no cambia el menú ni el plano. Se decide aquí,
-// en el servidor, por método y ruta (lo que no está en la lista, no pasa).
+// Mesero: todo lo de su negocio que no es plata. Toma pedidos y maneja las
+// mesas, Pedidos, Mi día (tareas), el menú del día y su ciclo, agotados,
+// reservas, la carta y los premios de los juegos. No cobra, no abre ni cierra
+// caja, no registra gastos ni anticipos, no ve finanzas, inventario, compras
+// ni nómina, y no cambia precios, platos ni el plano. Se decide aquí, en el
+// servidor, por método y ruta (lo que no está en la lista, no pasa).
 const RUTAS_MESERO = [
   ['GET', /^\/api\/auth\/yo$/],
   ['POST', /^\/api\/auth\/clave$/],
@@ -76,6 +78,30 @@ const RUTAS_MESERO = [
   ['GET', /^\/api\/barra$/],
   ['PATCH', /^\/api\/barra\/items\/\d+$/],
   ['POST', /^\/api\/barra\/(entregar-todo|confirmar)$/],
+  // Menú del día (lo que hay hoy, bebidas, enlace de domicilios) y su ciclo.
+  ['GET', /^\/api\/caja\/menu-dia$/],
+  ['PUT', /^\/api\/caja\/menu-dia(\/bebidas)?$/],
+  ['POST', /^\/api\/caja\/domicilios\/enlace$/],
+  ['GET', /^\/api\/menu-ciclo$/],
+  ['PUT', /^\/api\/menu-ciclo$/],
+  ['POST', /^\/api\/menu-ciclo\/repetir$/],
+  // Mi día: las tareas (las compras no).
+  ['GET', /^\/api\/tareas$/],
+  ['POST', /^\/api\/tareas$/],
+  ['POST', /^\/api\/tareas\/rutina\/\d+$/],
+  ['PATCH', /^\/api\/tareas\/[^/]+$/],
+  ['POST', /^\/api\/tareas\/[^/]+\/quitar$/],
+  // Agotados: la ruta solo le deja cambiar "disponible".
+  ['PUT', /^\/api\/menu\/items\/\d+$/],
+  // Reservas (sin eventos ni anticipos).
+  ['GET', /^\/api\/(eventos|reservas)$/],
+  ['POST', /^\/api\/reservas$/],
+  ['PUT', /^\/api\/reservas\/\d+$/],
+  ['POST', /^\/api\/reservas\/\d+\/llegada$/],
+  // La carta (ver y compartir) y los premios de los juegos.
+  ['GET', /^\/api\/carta$/],
+  ['GET', /^\/api\/juegos\/admin$/],
+  ['POST', /^\/api\/juegos\/admin\/canjear$/],
 ];
 function permitidoMesero(req) {
   if (!req.usuario.negocio_id) return false;

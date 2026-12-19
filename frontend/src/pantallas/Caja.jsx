@@ -126,7 +126,7 @@ export default function Caja({ usuario }) {
             <div><small>Efectivo en caja</small><strong>{pesosCorto(e.resumen.efectivo_esperado)}</strong>
               <em className="tenue">base {pesosCorto(e.resumen.base)}</em></div>
           </section>
-          {e.resumen.propinas?.total > 0 && <p className="propinas-hoy">💛 Propinas del turno: <b>{pesosCorto(e.resumen.propinas.total)}</b>{e.resumen.propinas.efectivo > 0 ? ` · ${pesosCorto(e.resumen.propinas.efectivo)} en efectivo para repartir` : ''}</p>}
+          {e.resumen.propinas?.total > 0 && <p className="propinas-hoy">💛 Servicio del turno: <b>{pesosCorto(e.resumen.propinas.total)}</b>{e.resumen.propinas.efectivo > 0 ? ` · ${pesosCorto(e.resumen.propinas.efectivo)} en efectivo para repartir` : ''}</p>}
 
           {porConfirmar > 0 && (
             <Link to="/barra" className="aviso aviso-link"><QrCode size={15} /> {porConfirmar} pedido{porConfirmar === 1 ? '' : 's'} por QR esperando confirmación</Link>
@@ -135,7 +135,7 @@ export default function Caja({ usuario }) {
 
           <PlanoMesas key={id} negocioId={id} mesas={caja.mesas} cuentas={e.cuentas} llamados={e.llamados} alTocar={abrirCuenta} alGuardar={caja.recargar} esDisco={negocio?.tipo === 'discoteca'} puedeAcomodar={!esMesero} />
 
-          {negocio?.tipo !== 'discoteca' && <Domicilios negocioId={id} negocio={negocio} cuentas={e.cuentas} recargar={caja.recargar} conMenuDia={!esMesero} />}
+          {negocio?.tipo !== 'discoteca' && <Domicilios negocioId={id} negocio={negocio} cuentas={e.cuentas} recargar={caja.recargar} />}
 
           {e.cuentas.filter(c => !c.mesa_id && c.tipo !== 'domicilio').length > 0 && (
             <section className="tarjeta">

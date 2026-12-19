@@ -58,8 +58,8 @@ publico.post('/menu/:token/salas/:codigo/jugar', ...sala(req => salas.jugar(pool
 publico.post('/menu/:token/salas/:codigo/revancha', ...sala(req => salas.revancha(pool, req.negocio.id, req.params.codigo, req.body?.token)));
 
 // ---------- administración (/api/juegos) ----------
-// Premio y moderación: Yoni o el encargado de ese negocio. Entregar un
-// premio (canjear): cualquiera del negocio.
+// Premio y moderación: Yoni o el encargado de ese negocio. Ver y entregar
+// un premio (canjear): cualquiera del negocio.
 const admin = express.Router();
 admin.use(autenticar);
 function negocio(req, res, soloEncargado = true) {
@@ -74,7 +74,7 @@ function negocio(req, res, soloEncargado = true) {
 }
 
 admin.get('/admin', async (req, res) => {
-  const id = negocio(req, res); if (!id) return;
+  const id = negocio(req, res, false); if (!id) return; // verlo: cualquiera del negocio (el mesero entrega premios)
   const [premio, recientes, ganadores, { rows: [n] }] = await Promise.all([
     juegos.leerPremio(pool, id), juegos.puntajesRecientes(pool, id), juegos.ganadores(pool, id),
     pool.query('SELECT premio_juegos, juegos_activos FROM negocios WHERE id = $1', [id]),

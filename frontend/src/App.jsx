@@ -45,7 +45,7 @@ function esenciales(usuario) {
     return [...base, '/caja/turnos?estado=cerrado', '/pedidos/por-pagar', '/nomina', '/inicio', '/avisos', `/agenda?desde=${d}&hasta=${h}`, '/listas']
   }
   const n = usuario.negocio_id
-  if (usuario.rol === 'mesero') return ['/negocios', ...rutasEsenciales(n)]
+  if (usuario.rol === 'mesero') return ['/negocios', ...rutasEsenciales(n), `/tareas?negocio_id=${n}&fecha=${hoy()}`]
   // Personal solo para la encargada de la discoteca (si no es, el servidor dice que no y no pasa nada).
   return [...base, ...rutasEsenciales(n), `/proveedores?negocio_id=${n}`, `/insumos?negocio_id=${n}`, `/pedidos?negocio_id=${n}`,
     `/empleados?negocio_id=${n}`, semana(n), `/nomina?negocio_id=${n}`, `/tareas?negocio_id=${n}&fecha=${hoy()}`, `/compras?negocio_id=${n}&fecha=${hoy()}`]
@@ -79,8 +79,8 @@ export default function App() {
   if (publico) return <Routes><Route path="/m/:token" element={<MenuPublico />} /><Route path="/l/:token" element={<ListaPublica />} /><Route path="/k/:token" element={<Cocina />} /><Route path="/d/:token" element={<MenuPublico />} /><Route path="/carta/:token" element={<MenuPublico />} /></Routes>
   if (!usuario) return <Login alEntrar={setUsuario} />
   const esAdmin = usuario.rol === 'admin'
-  // El mesero ve la caja y Pedidos: toma pedidos, maneja las mesas y marca
-  // listo / entregado (no cobra).
+  // El mesero tiene todo lo que no es plata: caja (sin cobrar), Pedidos,
+  // Mi día, menú del día, agotados, reservas y la carta.
   if (usuario.rol === 'mesero') return (
     <div className="app">
       <main className="contenido">
@@ -89,6 +89,11 @@ export default function App() {
           <Route path="/caja" element={<Caja usuario={usuario} />} />
           <Route path="/caja/cuenta/:ref" element={<Cuenta />} />
           <Route path="/barra" element={<Barra />} />
+          <Route path="/dia" element={<MiDia />} />
+          <Route path="/menu-ciclo" element={<CicloMenu />} />
+          <Route path="/menu" element={<MenuMesas usuario={usuario} />} />
+          <Route path="/carta" element={<CartaJuegos usuario={usuario} />} />
+          <Route path="/reservas" element={<Reservas />} />
           <Route path="/mas" element={<Mas usuario={usuario} />} />
           <Route path="/ayuda" element={<Ayuda />} />
           <Route path="*" element={<Navigate to="/" replace />} />
@@ -98,6 +103,7 @@ export default function App() {
         <NavLink to="/" end><Store size={22} /><span>Caja</span></NavLink>
         <NavLink to="/barra" className="con-insignia"><BellRing size={22} /><span>Pedidos</span>
           {nAvisos > 0 && <b className="insignia-nav">{nAvisos}</b>}</NavLink>
+        <NavLink to="/dia"><ListChecks size={22} /><span>Mi día</span></NavLink>
         <NavLink to="/mas"><LayoutGrid size={22} /><span>Más</span></NavLink>
       </nav>
     </div>

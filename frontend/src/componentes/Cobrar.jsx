@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { X, Banknote, CreditCard, Smartphone, HeartHandshake } from 'lucide-react'
 import { useDatos, escribir } from '../servicios/api'
 import { refCuenta } from '../servicios/caja'
@@ -32,8 +32,11 @@ export default function Cobrar({ negocioId, cuenta, titulo, total, anticipo = 0,
   const suma = montos.efectivo + montos.transferencia + montos.tarjeta
   const falta = aPagar - suma
   const destinoFinal = destino || cuentaNegocio
-  // Sugerida: 10 % de lo consumido, redondeada a $100.
-  const sugerida = Math.round((total - descuento) * 0.1 / 100) * 100
+  // Servicio: se le pregunta a la mesa al cobrar; si dice que sí, es el 5 %
+  // de lo consumido (redondeado a $100) y va para el equipo como propina.
+  const servicio = Math.round((total - descuento) * 0.05 / 100) * 100
+  const [conServicio, setConServicio] = useState(false)
+  useEffect(() => { if (conServicio) setPropina(servicio) }, [servicio, conServicio])
   const principal = METODOS.reduce((a, m) => (montos[m.id] > (montos[a] || 0) ? m.id : a), 'efectivo')
   const metodoPropina = propinaMetodo || principal
   const vueltas = recibido > 0 ? recibido - montos.efectivo - (metodoPropina === 'efectivo' ? propina : 0) : 0
@@ -58,7 +61,7 @@ export default function Cobrar({ negocioId, cuenta, titulo, total, anticipo = 0,
       await escribir(`/caja/cuentas/${refCuenta(cuenta)}/pagar`, {
         pagos, descuento, fecha: new Date().toISOString(),
         propina: propina > 0 ? { monto: propina, metodo: metodoPropina, cuenta_dinero_id: metodoPropina === 'transferencia' ? destinoFinal : null } : null,
-      }, { descripcion: `Cobro ${titulo} ${pesos(aPagar)}${propina > 0 ? ` + propina ${pesos(propina)}` : ''}` })
+      }, { descripcion: `Cobro ${titulo} ${pesos(aPagar)}${propina > 0 ? ` + servicio ${pesos(propina)}` : ''}` })
       alCobrar()
     } catch (e) {
       setError(e.message)
@@ -120,16 +123,16 @@ export default function Cobrar({ negocioId, cuenta, titulo, total, anticipo = 0,
         )}
 
         <div className="propina">
-          <h3><HeartHandshake size={18} /> Propina <small className="tenue">(voluntaria, va para el equipo)</small></h3>
-          <div className="chips">
-            <button className={`chip ${propina === 0 ? 'activo' : ''}`} onClick={() => setPropina(0)}>Sin propina</button>
-            {sugerida > 0 && <button className={`chip ${propina === sugerida ? 'activo' : ''}`} onClick={() => setPropina(sugerida)}>10 % · {pesos(sugerida)}</button>}
-            <input className="campo propina-otra" inputMode="numeric" placeholder="Otra" value={propina && propina !== sugerida ? conPuntos(propina) : ''}
-              onChange={e => setPropina(aNumero(e.target.value))} />
-          </div>
+          <label className="servicio-check">
+            <input type="checkbox" checked={conServicio} disabled={servicio <= 0}
+              onChange={e => { setConServicio(e.target.checked); setPropina(e.target.checked ? servicio : 0) }} />
+            <span className="crece"><strong><HeartHandshake size={16} /> ¿Desea agregar el servicio?</strong>
+              <small className="tenue">Pregúntale a la mesa. Es el 5 % de la cuenta y va para el equipo.</small></span>
+            <b>{pesos(servicio)}</b>
+          </label>
           {propina > 0 && (
             <div className="chips">
-              <span className="tenue pequeño">La dejaron en</span>
+              <span className="tenue pequeño">El servicio lo pagan en</span>
               {METODOS.map(m => (
                 <button key={m.id} className={`chip mini ${metodoPropina === m.id ? 'activo' : ''}`} onClick={() => setPropinaMetodo(m.id)}>{m.nombre}</button>
               ))}
@@ -155,7 +158,7 @@ export default function Cobrar({ negocioId, cuenta, titulo, total, anticipo = 0,
         )}
         {error && <p className="error">{error}</p>}
         <button className="boton exito grande" onClick={cobrar} disabled={enviando || Math.abs(falta) > 0.5}>
-          {enviando ? 'Cobrando…' : `Cobrar ${pesos(aPagar)}${propina > 0 ? ` + propina ${pesos(propina)}` : ''}`}
+          {enviando ? 'Cobrando…' : `Cobrar ${pesos(aPagar)}${propina > 0 ? ` + servicio ${pesos(propina)}` : ''}`}
         </button>
       </div>
     </div>

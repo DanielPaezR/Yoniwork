@@ -2,25 +2,28 @@
 // paso en el tutorial de cada rol; si un rol no tiene ese paso, no sale el "?".
 import { sesion } from './api'
 
-export const rolTutorial = () => (sesion.usuario()?.rol === 'admin' ? 'yoni' : 'enc')
+// Cada rol ve su tutorial: Yoni el suyo (y puede abrir los otros), el
+// encargado el de encargados y el mesero el de meseros.
+export const rolTutorial = () => ({ admin: 'yoni', mesero: 'mesero' })[sesion.usuario()?.rol] || 'enc'
 
 const PASOS = {
   inicio: { yoni: 'inicio' },
   agenda: { yoni: 'agenda' },
-  caja: { yoni: 'caja-yoni', enc: 'caja' },
-  cuenta: { yoni: 'cuenta', enc: 'cuenta' },
+  caja: { yoni: 'caja-yoni', enc: 'caja', mesero: 'm-caja' },
+  cuenta: { yoni: 'cuenta', enc: 'cuenta', mesero: 'cuenta' },
   finanzas: { yoni: 'finanzas' },
-  menu: { yoni: 'menu' },
+  menu: { yoni: 'menu', enc: 'menu-opciones', mesero: 'agotados' },
   qr: { yoni: 'qr' },
   usuarios: { yoni: 'usuarios' },
   personal: { yoni: 'cronograma', enc: 'l-cronograma' },
   proveedores: { yoni: 'proveedores', enc: 'proveedores' },
   'pedido-proveedor': { yoni: 'sugerencia', enc: 'sugerencia' },
   conteo: { yoni: 'conteo', enc: 'conteo' },
-  reservas: { yoni: 'reservas', enc: 'reservas' },
-  barra: { yoni: 'pedidos', enc: 'pedidos' },
+  reservas: { yoni: 'reservas', enc: 'reservas', mesero: 'reservas' },
+  barra: { yoni: 'pedidos', enc: 'pedidos', mesero: 'pedidos' },
+  midia: { yoni: 'midia', enc: 'midia', mesero: 'midia' },
   avisos: { yoni: 'avisos', enc: 'l-avisos' },
-  mas: { yoni: 'mas', enc: 'l-mas' },
+  mas: { yoni: 'mas', enc: 'l-mas', mesero: 'm-mas' },
 }
 export const pasoDe = pantalla => PASOS[pantalla]?.[rolTutorial()] || null
 

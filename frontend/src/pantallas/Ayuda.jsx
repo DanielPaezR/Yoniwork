@@ -9,7 +9,7 @@ export default function Ayuda() {
   const navegar = useNavigate()
   const [params] = useSearchParams()
   const esAdmin = rolTutorial() === 'yoni'
-  const [rol, setRol] = useState(esAdmin && params.get('rol') === 'enc' ? 'enc' : rolTutorial())
+  const [rol, setRol] = useState(esAdmin && ['enc', 'mesero'].includes(params.get('rol')) ? params.get('rol') : rolTutorial())
   const [url, setUrl] = useState(null)
   const [error, setError] = useState('')
   const ver = params.get('ver')
@@ -33,9 +33,10 @@ export default function Ayuda() {
       <header className="ayuda-cabeza">
         <h1 className="crece">Cómo se usa</h1>
         {esAdmin && (
-          <div className="segmentos dos ayuda-roles">
+          <div className="segmentos ayuda-roles">
             <button className={`segmento ${rol === 'yoni' ? 'activo' : ''}`} onClick={() => setRol('yoni')}>El mío</button>
             <button className={`segmento ${rol === 'enc' ? 'activo' : ''}`} onClick={() => setRol('enc')}>Encargados</button>
+            <button className={`segmento ${rol === 'mesero' ? 'activo' : ''}`} onClick={() => setRol('mesero')}>Meseros</button>
           </div>
         )}
         <button className="icono" onClick={cerrar} aria-label="Cerrar"><X size={22} /></button>

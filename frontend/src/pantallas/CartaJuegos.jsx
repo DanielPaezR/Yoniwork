@@ -27,6 +27,7 @@ const TEMAS = [['mirador', 'Pueblo', 'Verde oliva, madera y sillas de colores'],
 
 export default function CartaJuegos({ usuario }) {
   const esAdmin = usuario.rol === 'admin'
+  const esMesero = usuario.rol === 'mesero' // comparte la carta y canjea premios; el diseño lo cambia el encargado
   const navegar = useNavigate()
   const { datos: negocios } = useDatos('/negocios')
   const [elegido, setElegido] = useState(null)
@@ -105,7 +106,7 @@ export default function CartaJuegos({ usuario }) {
 
           {info.negocio.tipo !== 'discoteca' && <EnlaceDomicilio negocioId={id} nombre={info.negocio.nombre} avisar={avisar} />}
 
-          <section className="tarjeta">
+          {!esMesero && <><section className="tarjeta">
             <h3>Portada y logo</h3>
             <div className="carta-portada-prev" style={info.carta.portada_url ? { backgroundImage: `url(${info.carta.portada_url})` } : undefined}>
               {!info.carta.portada_url && <span><ImagePlus size={28} /> Sin portada</span>}
@@ -150,9 +151,9 @@ export default function CartaJuegos({ usuario }) {
               <small className="tenue">El costo se suma solo a cada domicilio (se puede quitar en la cuenta si ese no se cobra).</small>
             </>}
             <button className="boton primario grande" onClick={guardar} disabled={guardando}>{guardando ? 'Guardando…' : 'Guardar la carta'}</button>
-          </section>
+          </section></>}
 
-          <AdminJuegos negocioId={id} token={info.carta.carta_token} avisar={avisar} />
+          <AdminJuegos soloCanjear={esMesero} negocioId={id} token={info.carta.carta_token} avisar={avisar} />
         </div>
       )}
       {aviso && <div className="publico-aviso" role="status">{aviso}</div>}
@@ -161,7 +162,7 @@ export default function CartaJuegos({ usuario }) {
 }
 
 // Zona de juegos: encender/apagar, premio semanal, entregar premios y moderar el podio.
-function AdminJuegos({ negocioId, token, avisar }) {
+function AdminJuegos({ soloCanjear, negocioId, token, avisar }) {
   const [datos, setDatos] = useState(null)
   const [descripcion, setDescripcion] = useState('')
   const [codigo, setCodigo] = useState('')
@@ -184,16 +185,17 @@ function AdminJuegos({ negocioId, token, avisar }) {
   return (
     <section className="tarjeta">
       <h3><Gamepad2 size={18} /> Zona de juegos</h3>
-      <label className="interruptor">
+      {!soloCanjear && <label className="interruptor">
         <input type="checkbox" checked={datos.juegos_activos}
           onChange={() => accion(() => pedir('PUT', `/juegos/admin/activos?${q}`, { activos: !datos.juegos_activos }), datos.juegos_activos ? 'Juegos apagados' : 'Juegos encendidos')} />
         Mostrar los juegos en la carta
-      </label>
+      </label>}
       <p className="tenue">Memoria, culebrita, atrapa la fruta, toque rápido, cálculo, tres en raya (también entre dos celulares), dominó, reloj de ajedrez, anotador de cartas, tiro al blanco y ping pong. Salen en la carta mientras esperan el pedido.</p>
       {datos.juegos_activos && <a className="boton" href={`/carta/${token}/juegos`} target="_blank" rel="noreferrer"><Eye size={16} /> Ver los juegos</a>}
 
       <h4>🎁 Premio para el campeón de la semana</h4>
       <p className="tenue">Quien quede primero en el podio semanal de cada juego gana. En su celular le sale un código que muestra en caja.</p>
+      {soloCanjear ? <p>{premio.activo ? <>Premio de esta semana: <b>{premio.descripcion}</b></> : 'No hay premio activo.'}</p> : <>
       <input className="campo" maxLength={120} placeholder="Ej. Un jugo natural gratis" value={descripcion} onChange={e => setDescripcion(e.target.value)} />
       <div className="botones-carta">
         {premio.activo
@@ -204,6 +206,7 @@ function AdminJuegos({ negocioId, token, avisar }) {
           : <button className="boton primario" disabled={!descripcion.trim()} onClick={() => accion(() => pedir('PUT', `/juegos/admin/premio?${q}`, { activo: true, descripcion }), 'Premio activado')}>Activar premio</button>}
       </div>
       {premio.activo && <p className="etiqueta verde">Activo: los clientes lo ven en la zona de juegos</p>}
+      </>}
 
       <h4>🎟️ Entregar un premio</h4>
       <form className="fila" onSubmit={async e => {
@@ -224,6 +227,7 @@ function AdminJuegos({ negocioId, token, avisar }) {
         </div>
       ))}
 
+      {!soloCanjear && <>
       <h4>🛡️ Moderar el podio</h4>
       {recientes.length === 0 ? <p className="tenue">Todavía nadie ha guardado puntajes.</p> : lista.map(p => (
         <div key={p.id} className={`fila-negocio ${p.oculto ? 'tenue' : ''}`}>
@@ -238,6 +242,7 @@ function AdminJuegos({ negocioId, token, avisar }) {
         </div>
       ))}
       {recientes.length > 12 && <button className="boton" onClick={() => setVerTodos(v => !v)}>{verTodos ? 'Ver menos' : `Ver los ${recientes.length}`}</button>}
+      </>}
     </section>
   )
 }
