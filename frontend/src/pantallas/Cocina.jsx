@@ -114,8 +114,18 @@ export default function Cocina() {
   const deshacer = c => accion(c.clave, async () => { for (const i of c.items.filter(x => x.estado !== 'anulado')) await api('POST', `/cocina/${token}/items/${i.id}`, { estado: 'pendiente' }) })
 
   const cambiarLetra = d => { const v = Math.min(1.8, Math.max(0.7, Math.round((letra + d) * 10) / 10)); setLetra(v); guardar('cocina_letra', v) }
-  const cambiarSonido = async () => { const v = !sonido; setSonido(v); guardar('cocina_sonido', v ? '1' : '0'); if (v) { await desbloquearSonido(); sonar() } }
-  const empezar = async () => { setEmpezado(true); await desbloquearSonido(); if (sonido) sonar() }
+  const cambiarSonido = () => { const v = !sonido; setSonido(v); guardar('cocina_sonido', v ? '1' : '0'); if (v) { desbloquearSonido(); sonar() } }
+  // desbloquearSonido va primero y sin esperar: tiene que pasar dentro del toque.
+  const empezar = () => { desbloquearSonido(); setEmpezado(true); if (sonido) sonar() }
+  const [prueba, setPrueba] = useState('')
+  const probar = async () => {
+    desbloquearSonido()
+    if (!sonido) { setSonido(true); guardar('cocina_sonido', '1') }
+    const ok = await sonarTimbre()
+    setBloqueado(!ok)
+    setPrueba(ok ? '¿Sonó? Si no se oyó, sube el volumen del televisor (y que no esté en silencio).' : 'El navegador no dejó sonar. Toca "Probar sonido" otra vez.')
+    setTimeout(() => setPrueba(''), 7000)
+  }
   const pantallaCompleta = () => { try { document.documentElement.requestFullscreen?.() } catch {} }
 
   if (error) return <div className="cocina cocina-error"><h1>😕</h1><p>{error}</p></div>
@@ -148,11 +158,13 @@ export default function Cocina() {
         <button onClick={() => cambiarLetra(-0.1)} aria-label="Letra más pequeña"><ZoomOut size={20} /></button>
         <button onClick={() => cambiarLetra(0.1)} aria-label="Letra más grande"><ZoomIn size={20} /></button>
         <button onClick={cambiarSonido} aria-label={sonido ? 'Silenciar' : 'Activar sonido'}>{sonido ? <Volume2 size={20} /> : <VolumeX size={20} />}</button>
+        <button className="cocina-probar" onClick={probar}><BellRing size={18} /> Probar sonido</button>
         <button onClick={pantallaCompleta} aria-label="Pantalla completa"><Maximize size={20} /></button>
       </header>
+      {prueba && <div className="cocina-prueba">{prueba}</div>}
 
       {empezado && sonido && bloqueado && (
-        <button className="cocina-aviso amarillo" onClick={async () => { await desbloquearSonido(); sonar() }}>
+        <button className="cocina-aviso amarillo" onClick={() => { desbloquearSonido(); sonar() }}>
           <VolumeX size={22} /> El sonido está bloqueado. Toca aquí para activarlo.
         </button>
       )}

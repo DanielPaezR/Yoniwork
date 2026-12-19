@@ -45,6 +45,7 @@ function esenciales(usuario) {
     return [...base, '/caja/turnos?estado=cerrado', '/pedidos/por-pagar', '/nomina', '/inicio', '/avisos', `/agenda?desde=${d}&hasta=${h}`, '/listas']
   }
   const n = usuario.negocio_id
+  if (usuario.rol === 'mesero') return ['/negocios', ...rutasEsenciales(n)]
   // Personal solo para la encargada de la discoteca (si no es, el servidor dice que no y no pasa nada).
   return [...base, ...rutasEsenciales(n), `/proveedores?negocio_id=${n}`, `/insumos?negocio_id=${n}`, `/pedidos?negocio_id=${n}`,
     `/empleados?negocio_id=${n}`, semana(n), `/nomina?negocio_id=${n}`, `/tareas?negocio_id=${n}&fecha=${hoy()}`, `/compras?negocio_id=${n}&fecha=${hoy()}`]
@@ -56,7 +57,7 @@ export default function App() {
   const ubicacion = useLocation()
   const publico = /^\/([mlkd]|carta)\//.test(ubicacion.pathname)
   // Insignia de Pedidos: pedidos por QR sin confirmar y mesas llamando.
-  const { datos: avisosBarra } = useSondeo(usuario?.negocio_id && !publico ? `/barra/resumen?negocio_id=${usuario.negocio_id}` : null, 15000)
+  const { datos: avisosBarra } = useSondeo(usuario?.negocio_id && !publico && usuario?.rol !== 'mesero' ? `/barra/resumen?negocio_id=${usuario.negocio_id}` : null, 15000)
   const nAvisos = (avisosBarra?.nuevos || 0) + (avisosBarra?.llamados || 0)
 
   useEffect(() => {
@@ -78,6 +79,25 @@ export default function App() {
   if (publico) return <Routes><Route path="/m/:token" element={<MenuPublico />} /><Route path="/l/:token" element={<ListaPublica />} /><Route path="/k/:token" element={<Cocina />} /><Route path="/d/:token" element={<MenuPublico />} /><Route path="/carta/:token" element={<MenuPublico />} /></Routes>
   if (!usuario) return <Login alEntrar={setUsuario} />
   const esAdmin = usuario.rol === 'admin'
+  // El mesero solo ve la caja: tomar pedidos y manejar las mesas (no cobra).
+  if (usuario.rol === 'mesero') return (
+    <div className="app">
+      <main className="contenido">
+        <Routes>
+          <Route path="/" element={<Caja usuario={usuario} />} />
+          <Route path="/caja" element={<Caja usuario={usuario} />} />
+          <Route path="/caja/cuenta/:ref" element={<Cuenta />} />
+          <Route path="/mas" element={<Mas usuario={usuario} />} />
+          <Route path="/ayuda" element={<Ayuda />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </main>
+      <nav className="barra-nav">
+        <NavLink to="/" end><Store size={22} /><span>Caja</span></NavLink>
+        <NavLink to="/mas"><LayoutGrid size={22} /><span>Más</span></NavLink>
+      </nav>
+    </div>
+  )
 
   return (
     <div className="app">

@@ -90,7 +90,7 @@ export function aplicarPendientes(estado, pendientes, negocioId) {
       e = { turno: null, base_sugerida: e.turno.base_inicial, cerrado_local: true }
     }
   }
-  if (e.resumen) {
+  if (e.resumen?.por_metodo) { // el mesero no recibe la plata del turno
     e.resumen.efectivo_esperado = e.resumen.base + e.resumen.por_metodo.efectivo - e.resumen.gastos_total
     e.resumen.cuentas_abiertas = e.cuentas.length
     e.resumen.cuentas_abiertas_total = e.cuentas.reduce((a, c) => a + totalDe(c), 0)

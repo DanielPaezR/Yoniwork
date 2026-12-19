@@ -1648,3 +1648,8 @@ body:has(.carta-tema-noche) { --c-fondo-body: #110f1a; }
 .comanda-item.anulado { opacity: .6; cursor: default; }
 .comanda-item.anulado .ci-nombre { text-decoration: line-through; }
 .ci-quitado { display: block; color: #c0392b; font-weight: 800; font-size: 0.8em; }
+.cobra-encargado { text-align: right; line-height: 1.2; }
+.cocina-cabecera .cocina-probar { width: auto; padding: 0 12px; gap: 6px; display: inline-flex; align-items: center; font-weight: 700; }
+.cocina-prueba { margin: 8px 12px 0; padding: 10px 14px; border-radius: 10px; background: #fff4cf; color: #5a3e00; font-weight: 600; }
+.hoja-qr.una { grid-template-columns: minmax(0, 260px); justify-content: center; }
+.aviso.positivo-fondo { background: #e9f7ef; border: 1px solid #b9e4c9; color: #1c5a35; padding: 10px 12px; border-radius: 10px; margin-top: 10px; }

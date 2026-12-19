@@ -32,6 +32,8 @@ r.post('/usuarios', autenticar, requiereRol('admin'), async (req, res) => {
   const { nombre, usuario, password, rol, negocio_id } = req.body || {};
   if (!nombre || !usuario || !password || !rol) return res.status(400).json({ error: 'Faltan datos' });
   if (String(password).length < 6) return res.status(400).json({ error: 'La contraseña debe tener al menos 6 caracteres' });
+  if (!['admin', 'encargado', 'mesero'].includes(rol)) return res.status(400).json({ error: 'Rol inválido' });
+  if (rol !== 'admin' && !negocio_id) return res.status(400).json({ error: 'Elige el negocio' });
   try {
     const hash = await bcrypt.hash(password, 10);
     const { rows } = await pool.query(

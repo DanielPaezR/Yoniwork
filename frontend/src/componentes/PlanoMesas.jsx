@@ -179,7 +179,7 @@ function textoEstado(e) {
   return pesosCorto(e.total)
 }
 
-export default function PlanoMesas({ negocioId, mesas, cuentas, llamados, alTocar, alGuardar, esDisco = false }) {
+export default function PlanoMesas({ negocioId, mesas, cuentas, llamados, alTocar, alGuardar, esDisco = false, puedeAcomodar = true }) {
   const [vista, setVista] = useState(() => { try { return localStorage.getItem('caja_vista') || 'plano' } catch { return 'plano' } })
   const [editando, setEditando] = useState(null) // { mesas, elementos, g, zonas, modo, pincel, zonasNuevas } mientras se acomoda
   const [elegida, setElegida] = useState(null) // 'm<id>' o 'e<clave>'
@@ -624,7 +624,7 @@ export default function PlanoMesas({ negocioId, mesas, cuentas, llamados, alToca
       ) : vista === 'plano' && (
         <div className="plano-pie">
           <small className="tenue">Toca una mesa para tomar el pedido o cobrar.</small>
-          <button className="boton chico" onClick={empezar}><Move size={14} /> Acomodar</button>
+          {puedeAcomodar && <button className="boton chico" onClick={empezar}><Move size={14} /> Acomodar</button>}
         </div>
       )}
     </section>

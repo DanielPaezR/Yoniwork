@@ -26,7 +26,7 @@ export function estadoDomicilio(c) {
   return { clase: 'listo', texto: '🔔 Listo para enviar' }
 }
 
-export default function Domicilios({ negocioId, negocio, cuentas, recargar }) {
+export default function Domicilios({ negocioId, negocio, cuentas, recargar, conMenuDia = true }) {
   const navegar = useNavigate()
   const [hoja, setHoja] = useState(null)
   const doms = cuentas.filter(c => c.tipo === 'domicilio')
@@ -35,7 +35,7 @@ export default function Domicilios({ negocioId, negocio, cuentas, recargar }) {
     <section className="tarjeta domicilios">
       <div className="fila-titulo">
         <h3><Bike size={16} /> Domicilios{doms.length ? ` · ${doms.length}` : ''}</h3>
-        <button className="boton chico" onClick={() => setHoja('menu')}><ClipboardList size={14} /> Menú del día</button>
+        {conMenuDia && <button className="boton chico" onClick={() => setHoja('menu')}><ClipboardList size={14} /> Menú del día</button>}
       </div>
       {doms.length === 0 && <p className="tenue pequeño">Cuando escriban por WhatsApp, anótalo aquí o mándales el menú con el enlace para que pidan solos.</p>}
       {doms.map(c => {

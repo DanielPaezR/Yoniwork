@@ -18,6 +18,7 @@ import { AvisoClave } from '../componentes/CambiarClave'
 
 export default function Caja({ usuario }) {
   const esAdmin = usuario.rol === 'admin'
+  const esMesero = usuario.rol === 'mesero'
   const { datos: negocios } = useDatos('/negocios')
   const [negocioId, setNegocioId] = useState(negocioCaja() || null)
   const id = negocioId || negocios?.[0]?.id || null
@@ -112,11 +113,12 @@ export default function Caja({ usuario }) {
       {caja.cargando && <p className="tenue">Cargando…</p>}
       {caja.error && !e && <p className="error">{caja.error}</p>}
 
-      {e && !e.turno && <AbrirCaja negocioId={id} baseSugerida={e.base_sugerida} cerradoLocal={e.cerrado_local} alAbrir={caja.recargar} />}
+      {e && !e.turno && esMesero && <section className="tarjeta abrir-caja"><h2>La caja está cerrada</h2><p className="tenue">Cuando el encargado la abra, aquí aparecen las mesas para tomar pedidos.</p></section>}
+      {e && !e.turno && !esMesero && <AbrirCaja negocioId={id} baseSugerida={e.base_sugerida} cerradoLocal={e.cerrado_local} alAbrir={caja.recargar} />}
 
       {e?.turno && (
         <>
-          <section className="tarjeta periodo">
+          {!esMesero && <><section className="tarjeta periodo">
             <div><small>Vendido</small><strong>{pesosCorto(e.resumen.ventas_total)}</strong>
               <em className="tenue">{e.resumen.cuentas_pagadas} cuenta{e.resumen.cuentas_pagadas === 1 ? '' : 's'}</em></div>
             <div><small>Abierto en mesas</small><strong>{pesosCorto(e.resumen.cuentas_abiertas_total)}</strong>
@@ -128,12 +130,12 @@ export default function Caja({ usuario }) {
 
           {porConfirmar > 0 && (
             <Link to="/barra" className="aviso aviso-link"><QrCode size={15} /> {porConfirmar} pedido{porConfirmar === 1 ? '' : 's'} por QR esperando confirmación</Link>
-          )}
+          )}</>}
           {e.evento && <p className="evento-hoy">🎉 Hoy: <b>{e.evento.nombre}</b>{e.evento.cobra_cover ? ` · cover ${pesosCorto(e.evento.cover)}` : ''}</p>}
 
-          <PlanoMesas key={id} negocioId={id} mesas={caja.mesas} cuentas={e.cuentas} llamados={e.llamados} alTocar={abrirCuenta} alGuardar={caja.recargar} esDisco={negocio?.tipo === 'discoteca'} />
+          <PlanoMesas key={id} negocioId={id} mesas={caja.mesas} cuentas={e.cuentas} llamados={e.llamados} alTocar={abrirCuenta} alGuardar={caja.recargar} esDisco={negocio?.tipo === 'discoteca'} puedeAcomodar={!esMesero} />
 
-          {negocio?.tipo !== 'discoteca' && <Domicilios negocioId={id} negocio={negocio} cuentas={e.cuentas} recargar={caja.recargar} />}
+          {negocio?.tipo !== 'discoteca' && <Domicilios negocioId={id} negocio={negocio} cuentas={e.cuentas} recargar={caja.recargar} conMenuDia={!esMesero} />}
 
           {e.cuentas.filter(c => !c.mesa_id && c.tipo !== 'domicilio').length > 0 && (
             <section className="tarjeta">
@@ -151,11 +153,11 @@ export default function Caja({ usuario }) {
           <div className="acciones-rapidas">
             {negocio?.tipo === 'discoteca' && <button className="accion" onClick={() => abrirCuenta(null)}><ShoppingBag /> Venta en barra</button>}
             {negocio?.tipo !== 'discoteca' && <button className="accion" onClick={() => abrirCuenta(null, null, { llevar: true })}><ShoppingBag /> Para llevar</button>}
-            {e.evento?.cobra_cover && <button className="accion cover" onClick={venderCover}><Ticket /> Cover</button>}
-            <button className="accion egreso" onClick={() => setHoja('gasto')}><Receipt /> Gasto de caja</button>
+            {e.evento?.cobra_cover && !esMesero && <button className="accion cover" onClick={venderCover}><Ticket /> Cover</button>}
+            {!esMesero && <button className="accion egreso" onClick={() => setHoja('gasto')}><Receipt /> Gasto de caja</button>}
           </div>
 
-          {e.gastos.length > 0 && (
+          {!esMesero && e.gastos.length > 0 && (
             <section className="tarjeta">
               <h3>Gastos de caja · {pesos(e.resumen.gastos_total)}</h3>
               {e.gastos.map(g => (
@@ -179,7 +181,7 @@ export default function Caja({ usuario }) {
             </section>
           )}
 
-          <button className="boton grande" onClick={() => setHoja('cerrar')}><Lock size={16} /> Cerrar caja y entregar cuentas</button>
+          {!esMesero && <button className="boton grande" onClick={() => setHoja('cerrar')}><Lock size={16} /> Cerrar caja y entregar cuentas</button>}
           <p className="tenue centrado">Abierta {fechaHora(e.turno.abierto_en)}</p>
         </>
       )}

@@ -23,7 +23,7 @@ export default function Mas({ usuario }) {
     { a: '/avisos', icono: Bell, titulo: 'Avisos y notificaciones', sub: 'Lo pendiente y las notificaciones de este celular' },
     { a: '/ayuda', icono: GraduationCap, titulo: 'Cómo se usa', sub: esAdmin ? 'El tutorial con todas las pantallas (el tuyo y el de los encargados)' : 'El tutorial con todas las pantallas' },
     esAdmin && { a: '/usuarios', icono: UserCog, titulo: 'Usuarios', sub: 'Accesos de los encargados y contraseñas' },
-  ].filter(Boolean)
+  ].filter(Boolean).filter(o => usuario.rol !== 'mesero' || o.a === '/ayuda')
   return (
     <>
       <Cabecera titulo="Más" ayuda="mas" />

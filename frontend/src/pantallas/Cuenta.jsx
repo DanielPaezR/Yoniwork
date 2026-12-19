@@ -30,7 +30,8 @@ export default function Cuenta() {
   const navegar = useNavigate()
   const [buscar, setBuscar] = useState('')
   const [categoria, setCategoria] = useState(null)
-  const [cobrando, setCobrando] = useState(params.get('cobrar') === '1')
+  const esMesero = sesion.usuario()?.rol === 'mesero' // toma pedidos pero no cobra
+  const [cobrando, setCobrando] = useState(params.get('cobrar') === '1' && !esMesero)
   const [puesto, setPuesto] = useState(null)
   const [puestos, setPuestos] = useState(2)
   const [eligiendo, setEligiendo] = useState(null) // { plato, linea? }
@@ -255,7 +256,7 @@ export default function Cuenta() {
     <>
       <Cabecera titulo={titulo} ayuda="cuenta" alVolver={() => navegar('/caja')}>
         {cuenta.mesa_id && <button className="icono" onClick={() => setHojaMesa(true)} aria-label="Juntar o cambiar de mesa"><Combine size={20} /></button>}
-        <button className="icono" onClick={anular} aria-label="Anular cuenta"><Trash2 size={20} /></button>
+        {(!esMesero || !cuenta.items.length) && <button className="icono" onClick={anular} aria-label="Anular cuenta"><Trash2 size={20} /></button>}
       </Cabecera>
 
       {esDomicilio && <DatosDomicilio cuenta={cuenta} total={total} alGuardar={caja.recargar} />}
@@ -297,7 +298,7 @@ export default function Cuenta() {
           </div>
           {faltaMinimo > 0
             ? <div className="fila"><span className="crece aviso-texto">Faltan {pesos(faltaMinimo)} para el consumo mínimo</span>
-                <button className="boton chico" onClick={completarMinimo}>Cobrar el mínimo</button></div>
+                {!esMesero && <button className="boton chico" onClick={completarMinimo}>Cobrar el mínimo</button>}</div>
             : cuenta.consumo_minimo > 0 && <small className="positivo">Consumo mínimo cumplido ✓</small>}
         </section>
       )}
@@ -412,7 +413,9 @@ export default function Cuenta() {
       ) : (
         <div className="barra-cobro">
           <div><small>{anticipo > 0 ? `Total · menos anticipo ${pesosCorto(anticipo)}` : 'Total'}</small><strong>{pesos(Math.max(0, total - anticipo))}</strong></div>
-          <button className="boton exito" disabled={!total} onClick={abrirCobro}><Wallet size={18} /> Cobrar</button>
+          {esMesero
+            ? <small className="tenue cobra-encargado">Para cobrar,<br />avísale al encargado</small>
+            : <button className="boton exito" disabled={!total} onClick={abrirCobro}><Wallet size={18} /> Cobrar</button>}
         </div>
       )}
 

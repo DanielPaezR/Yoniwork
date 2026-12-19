@@ -206,9 +206,12 @@ r.get('/estado', h(async (req, res) => {
      WHERE negocio_id = $1 AND activo AND fecha = (now() AT TIME ZONE 'America/Bogota' - interval '6 hours')::date
      ORDER BY id LIMIT 1`, [negocioId]);
   for (const c of cuentas.rows || cuentas) c.atienden = quienesEstan(c.id);
+  // El mesero no ve plata del turno (ventas, efectivo, gastos).
+  const deMesero = req.usuario.rol === 'mesero';
   res.json({
     turno: { id: turno.id, abierto_en: turno.abierto_en, base_inicial: Number(turno.base_inicial) },
-    resumen, cuentas, gastos: gastos.rows, evento: evento || null, llamados,
+    resumen: deMesero ? { platos_top: resumen.platos_top.map(({ nombre, cantidad }) => ({ nombre, cantidad })), cuentas_abiertas: resumen.cuentas_abiertas } : resumen,
+    cuentas, gastos: deMesero ? [] : gastos.rows, evento: evento || null, llamados,
   });
 }));
 
@@ -497,6 +500,10 @@ r.post('/cuentas/:ref/anular', h(async (req, res) => {
   const cuenta = await buscarCuenta(pool, req, req.params.ref);
   if (cuenta.estado === 'anulada') return res.json({ ok: true });
   if (cuenta.estado !== 'abierta') throw new ErrorNegocio('Esa cuenta ya se cobró');
+  // El mesero solo quita cuentas vacías (abiertas por error); con platos, el encargado.
+  if (req.usuario.rol === 'mesero' && (await totalCuenta(pool, cuenta.id)) > 0) {
+    throw new ErrorNegocio('Esta cuenta tiene platos: pídele al encargado que la anule', 403);
+  }
   await pool.query(`UPDATE cuentas_mesa SET estado = 'anulada', cerrada_en = now() WHERE id = $1`, [cuenta.id]);
   res.json({ ok: true });
 }));

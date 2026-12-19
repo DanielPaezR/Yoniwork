@@ -19,7 +19,7 @@ export default function Usuarios() {
   async function crear(e) {
     e.preventDefault()
     setError(''); setOk('')
-    if (form.rol === 'encargado' && !form.negocio_id) return setError('Elige el negocio del encargado')
+    if (form.rol !== 'admin' && !form.negocio_id) return setError(`Elige el negocio del ${form.rol}`)
     try {
       await pedir('POST', '/auth/usuarios', form)
       setOk(`Listo: ${form.nombre} entra con el usuario "${form.usuario.trim().toLowerCase()}"`)
@@ -38,7 +38,7 @@ export default function Usuarios() {
         {(usuarios || []).map(u => (
           <button key={u.id} className={`fila-negocio fila-boton ${u.activo ? '' : 'inactivo'}`} onClick={() => setElegido(u)}>
             <div className="crece"><strong>{u.nombre}</strong> <small className="tenue">{u.usuario}</small></div>
-            <span className="chip">{!u.activo ? 'Sin acceso' : u.rol === 'admin' ? 'Admin' : `Encargado · ${negocio(u.negocio_id)}`}</span>
+            <span className="chip">{!u.activo ? 'Sin acceso' : u.rol === 'admin' ? 'Admin' : `${u.rol === 'mesero' ? 'Mesero' : 'Encargado'} · ${negocio(u.negocio_id)}`}</span>
           </button>
         ))}
       </section>
@@ -49,9 +49,11 @@ export default function Usuarios() {
         <input className="campo" placeholder="Contraseña (mínimo 6)" value={form.password} onChange={campo('password')} minLength={6} required />
         <div className="chips">
           <button type="button" className={`chip ${form.rol === 'encargado' ? 'activo' : ''}`} onClick={() => setForm(f => ({ ...f, rol: 'encargado' }))}>Encargado</button>
+          <button type="button" className={`chip ${form.rol === 'mesero' ? 'activo' : ''}`} onClick={() => setForm(f => ({ ...f, rol: 'mesero' }))}>Mesero</button>
           <button type="button" className={`chip ${form.rol === 'admin' ? 'activo' : ''}`} onClick={() => setForm(f => ({ ...f, rol: 'admin', negocio_id: null }))}>Admin</button>
         </div>
-        {form.rol === 'encargado' && (
+        {form.rol === 'mesero' && <p className="tenue pequeño">El mesero solo entra a la caja: abre mesas, toma y cambia pedidos, ve lo que sale de la cocina y marca mesas limpias. No cobra, no abre ni cierra la caja y no ve plata.</p>}
+        {form.rol !== 'admin' && (
           <div className="chips">
             {(negocios || []).map(n => (
               <button type="button" key={n.id} className={`chip cuenta ${form.negocio_id === n.id ? 'activo' : ''}`} style={{ '--color': n.color }}
