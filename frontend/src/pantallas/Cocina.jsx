@@ -3,7 +3,7 @@
 // cuadro por comanda, y un toque para marcar lo que ya salió.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router-dom'
-import { Check, Undo2, Volume2, VolumeX, ZoomIn, ZoomOut, Maximize, BellRing, Bike, QrCode, UserRound } from 'lucide-react'
+import { Check, Undo2, Volume2, VolumeX, ZoomIn, ZoomOut, Maximize, BellRing, Bike, QrCode, UserRound, Pencil } from 'lucide-react'
 import { desbloquearSonido, sonarTimbre } from '../servicios/sonido'
 import { textoOpciones } from '../servicios/platos'
 
@@ -34,6 +34,8 @@ export default function Cocina() {
   // Comandas nuevas: suena UN tono al llegar y quedan marcadas como "NUEVO"
   // hasta que alguien las toque (o pasa un minuto).
   const [nuevas, setNuevas] = useState([])
+  const [cambios, setCambios] = useState([]) // comandas que el personal cambió
+  const [ocultas, setOcultas] = useState([]) // canceladas que ya vieron
   const [bloqueado, setBloqueado] = useState(false)
   const sonar = useCallback(async () => setBloqueado(!(await sonarTimbre())), [])
   const bloqueo = useRef(null)
@@ -56,29 +58,38 @@ export default function Cocina() {
     return () => { clearInterval(t); clearInterval(r) }
   }, [cargar])
 
-  // Suena cuando entra una comanda nueva.
+  // Suena (un tono) cuando entra una comanda nueva o el personal cambia una.
   useEffect(() => {
     if (!datos) return
     const abiertas = datos.comandas.filter(c => !c.listo)
-    const claves = new Set(abiertas.map(c => c.clave + ':' + c.items.length))
+    // Firma de cada comanda: si cambia algo (otro plato, cantidad, se quitó…), cambia.
+    const firma = c => [c.items.length, c.para_llevar, ...c.items.map(i => `${i.id}:${i.estado === 'anulado' ? 'x' : i.cantidad}:${i.cambiado_en || ''}`)].join('|')
+    const actuales = new Map(abiertas.map(c => [c.clave, firma(c)]))
     if (vistos.current) {
-      const llegaron = abiertas.filter(c => !vistos.current.has(c.clave + ':' + c.items.length)).map(c => c.clave)
-      if (llegaron.length) {
-        setNuevas(n => [...new Set([...n, ...llegaron])])
-        if (sonido) sonar()
+      const llegaron = abiertas.filter(c => !vistos.current.has(c.clave)).map(c => c.clave)
+      const cambiaron = abiertas.filter(c => vistos.current.has(c.clave) && vistos.current.get(c.clave) !== actuales.get(c.clave)).map(c => c.clave)
+      if (llegaron.length) setNuevas(n => [...new Set([...n, ...llegaron])])
+      if (cambiaron.length) {
+        setCambios(n => [...new Set([...n, ...cambiaron])])
+        setOcultas(o => o.filter(k => !cambiaron.includes(k)))
       }
+      if ((llegaron.length || cambiaron.length) && sonido) sonar()
     }
-    vistos.current = claves
+    vistos.current = actuales
     // Las que ya salieron dejan de contar como nuevas.
     setNuevas(n => n.filter(k => abiertas.some(c => c.clave === k)))
+    setCambios(n => n.filter(k => abiertas.some(c => c.clave === k)))
   }, [datos, sonido, sonar])
 
   useEffect(() => {
-    if (!nuevas.length) return
-    const t = setTimeout(() => setNuevas([]), 60000)
+    if (!nuevas.length && !cambios.length) return
+    const t = setTimeout(() => { setNuevas([]); setCambios([]) }, 60000)
     return () => clearTimeout(t)
-  }, [nuevas])
-  const visto = clave => setNuevas(n => clave ? n.filter(k => k !== clave) : [])
+  }, [nuevas, cambios])
+  const visto = clave => {
+    setNuevas(n => clave ? n.filter(k => k !== clave) : [])
+    setCambios(n => clave ? n.filter(k => k !== clave) : [])
+  }
 
   // Que la pantalla no se apague mientras está abierta.
   useEffect(() => {
@@ -100,7 +111,7 @@ export default function Cocina() {
   }
   const marcar = (item, estado) => accion('i' + item.id, () => api('POST', `/cocina/${token}/items/${item.id}`, { estado }))
   const todoListo = c => accion(c.clave, () => api('POST', `/cocina/${token}/comandas/${c.clave}/listo`))
-  const deshacer = c => accion(c.clave, async () => { for (const i of c.items) await api('POST', `/cocina/${token}/items/${i.id}`, { estado: 'pendiente' }) })
+  const deshacer = c => accion(c.clave, async () => { for (const i of c.items.filter(x => x.estado !== 'anulado')) await api('POST', `/cocina/${token}/items/${i.id}`, { estado: 'pendiente' }) })
 
   const cambiarLetra = d => { const v = Math.min(1.8, Math.max(0.7, Math.round((letra + d) * 10) / 10)); setLetra(v); guardar('cocina_letra', v) }
   const cambiarSonido = async () => { const v = !sonido; setSonido(v); guardar('cocina_sonido', v ? '1' : '0'); if (v) { await desbloquearSonido(); sonar() } }
@@ -111,9 +122,9 @@ export default function Cocina() {
   if (!datos) return <div className="cocina cocina-error"><p>Cargando la cocina…</p></div>
 
   const minutos = f => Math.max(0, Math.floor((Date.now() + desfase - new Date(f)) / 60000))
-  const pendientes = datos.comandas.filter(c => !c.listo)
+  const pendientes = datos.comandas.filter(c => !c.listo && !(c.cancelada && ocultas.includes(c.clave)))
   const listas = datos.comandas.filter(c => c.listo).slice(-6).reverse()
-  const tarde = pendientes.filter(c => minutos(c.creado_en) >= 25).length
+  const tarde = pendientes.filter(c => !c.cancelada && minutos(c.creado_en) >= 25).length
   const nombreDe = c => c.domicilio ? (c.nombre || 'Domicilio') : c.mesa ? (/^\d+$/.test(c.mesa) ? `Mesa ${c.mesa}` : c.mesa) : c.nombre || 'Para llevar'
 
   return (
@@ -152,6 +163,13 @@ export default function Cocina() {
           <small>Toca para ocultar</small>
         </button>
       )}
+      {cambios.filter(k => !nuevas.includes(k)).length > 0 && (
+        <button className="cocina-aviso cambio" onClick={() => visto()}>
+          <Pencil size={24} className="campana" />
+          <span>¡Cambiaron un pedido! {cambios.filter(k => !nuevas.includes(k)).map(k => pendientes.find(c => c.clave === k)).filter(Boolean).map(nombreDe).join(' · ')}</span>
+          <small>Toca para ocultar</small>
+        </button>
+      )}
 
       {pendientes.length === 0 && <div className="cocina-vacia"><span>🍳</span>Sin pedidos por ahora<small>Cuando llegue uno suena el timbre</small></div>}
 
@@ -159,10 +177,11 @@ export default function Cocina() {
         {pendientes.map(c => {
           const m = minutos(c.creado_en)
           const hechos = c.items.filter(i => i.estado === 'listo').length
+          const vivos = x => x.items.filter(i => i.estado !== 'anulado')
           const Icono = c.domicilio ? Bike : c.origen === 'qr' ? QrCode : UserRound
           return (
-            <section key={c.clave} onClick={() => nuevas.includes(c.clave) && visto(c.clave)}
-              className={`comanda ${m >= 25 ? 'tarde' : m >= 15 ? 'demora' : ''} ${nuevas.includes(c.clave) ? 'nueva' : ''}`}>
+            <section key={c.clave} onClick={() => (nuevas.includes(c.clave) || cambios.includes(c.clave)) && visto(c.clave)}
+              className={`comanda ${c.cancelada ? 'cancelada' : m >= 25 ? 'tarde' : m >= 15 ? 'demora' : ''} ${nuevas.includes(c.clave) ? 'nueva' : ''} ${cambios.includes(c.clave) ? 'cambiada' : ''}`}>
               <div className="comanda-cabeza">
                 <Icono size={22} className="comanda-icono" />
                 <div className="crece">
@@ -171,11 +190,17 @@ export default function Cocina() {
                 </div>
                 <span className="comanda-min">{m < 60 ? <><b>{m}</b> min</> : <><b>{Math.floor(m / 60)}</b> h {m % 60 ? `${m % 60} min` : ''}</>}</span>
               </div>
-              {nuevas.includes(c.clave) && <span className="comanda-nueva">NUEVO</span>}
-              <div className="comanda-avance"><i style={{ width: `${(hechos / c.items.length) * 100}%` }} /></div>
+              {nuevas.includes(c.clave) ? <span className="comanda-nueva">NUEVO</span> : cambios.includes(c.clave) && <span className="comanda-nueva cambio">CAMBIÓ</span>}
+              {c.para_llevar && !c.cancelada && <div className="comanda-llevar">{c.domicilio ? (c.recogen ? '🛍️ EMPACAR · LO RECOGEN' : '🛵 EMPACAR PARA DOMICILIO') : '🥡 TODO PARA LLEVAR'}</div>}
+              {c.cancelada && <div className="comanda-llevar cancelada">✕ CANCELARON ESTE PEDIDO</div>}
+              <div className="comanda-avance"><i style={{ width: `${(hechos / Math.max(1, vivos(c).length)) * 100}%` }} /></div>
               <ul>
                 {c.items.map(i => {
                   const listo = i.estado === 'listo'
+                  if (i.estado === 'anulado') return (
+                    <li key={i.id}><div className="comanda-item anulado"><b className="ci-cant">{i.cantidad}</b>
+                      <span className="ci-texto"><span className="ci-nombre">{i.nombre}</span><span className="ci-quitado">QUITARON ESTE PLATO</span></span></div></li>
+                  )
                   return (
                     <li key={i.id}>
                       <button className={`comanda-item ${listo ? 'listo' : ''}`} disabled={ocupado['i' + i.id]}
@@ -187,6 +212,8 @@ export default function Cocina() {
                           {(i.opciones?.sin || []).map(s => <span key={s} className="ci-sin">SIN {s.toUpperCase()}</span>)}
                           {(i.opciones?.extras || []).map(e => <span key={e.nombre} className="ci-extra">+ {e.nombre.toUpperCase()}</span>)}
                           {i.opciones?.bebida && <span className="ci-bebida">🥤 {i.opciones.bebida}</span>}
+                          {i.opciones?.llevar && !c.para_llevar && <span className="ci-llevar">🥡 PARA LLEVAR</span>}
+                          {i.cambiado_en && i.cambio && <span className="ci-antes">{i.cambio}</span>}
                           {i.notas && <span className="ci-nota">{i.notas}</span>}
                         </span>
                         {listo && <Check className="ci-check" size={28} />}
@@ -195,7 +222,9 @@ export default function Cocina() {
                   )
                 })}
               </ul>
-              <button className="comanda-listo" disabled={ocupado[c.clave]} onClick={() => todoListo(c)}><Check size={22} /> Todo listo {hechos > 0 && hechos < c.items.length ? `(${hechos}/${c.items.length})` : ''}</button>
+              {c.cancelada
+                ? <button className="comanda-listo" onClick={() => setOcultas(o => [...o, c.clave])}>Entendido, quitar</button>
+                : <button className="comanda-listo" disabled={ocupado[c.clave]} onClick={() => todoListo(c)}><Check size={22} /> Todo listo {hechos > 0 && hechos < vivos(c).length ? `(${hechos}/${vivos(c).length})` : ''}</button>}
             </section>
           )
         })}

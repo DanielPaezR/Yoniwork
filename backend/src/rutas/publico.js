@@ -42,7 +42,7 @@ function uuidLinea(base, i) {
 async function mesaPorToken(db, token, bloquear = false) {
   if (typeof token !== 'string' || !/^[0-9a-z]{8,40}$/i.test(token)) return null;
   const { rows: [m] } = await db.query(
-    `SELECT m.id, m.nombre, m.negocio_id, z.nombre AS zona, n.nombre AS negocio, n.tipo, n.color, n.pedidos_qr
+    `SELECT m.id, m.nombre, m.negocio_id, z.nombre AS zona, n.nombre AS negocio, n.tipo, n.color, n.pedidos_qr, n.llamar_qr
      FROM mesas m JOIN negocios n ON n.id = m.negocio_id LEFT JOIN zonas z ON z.id = m.zona_id
      WHERE m.qr_token = $1 AND m.activo AND n.activo ${bloquear ? 'FOR UPDATE OF m' : ''}`, [token]);
   return m || null;
@@ -130,11 +130,12 @@ r.get('/mesa/:token', async (req, res) => {
     negocio: { nombre: mesa.negocio, tipo: mesa.tipo, color: mesa.color },
     mesa: { nombre: mesa.nombre, zona: mesa.zona },
     pedidos_qr: mesa.pedidos_qr,
+    llamar_qr: mesa.llamar_qr,
     recibe_pedidos: recibe,
     evento: evento.rows[0] || null,
     carta: await disenoCarta(pool, mesa.negocio_id),
     ...(await cartaConPrecio(cats.rows, items.rows)),
-    cuenta: recibe ? await cuentaDeMesa(pool, mesa.id) : null,
+    cuenta: recibe || (mesa.llamar_qr && turno) ? await cuentaDeMesa(pool, mesa.id) : null,
   });
 });
 
@@ -195,7 +196,7 @@ r.post('/mesa/:token/llamar', async (req, res) => {
   const motivo = req.body.motivo === 'cuenta' ? 'cuenta' : 'mesero';
   const mesa = await mesaPorToken(pool, req.params.token);
   if (!mesa) return res.status(404).json({ error: 'Mesa no encontrada' });
-  if (!mesa.pedidos_qr) return res.status(400).json({ error: 'Llama al mesero con la mano 🙂' });
+  if (!mesa.llamar_qr) return res.status(400).json({ error: 'Llama al mesero con la mano 🙂' });
   if (!permitido('l:' + req.params.token, 6, 10 * 60000)) return res.status(429).json({ error: 'Ya avisamos, ya vamos 🙏' });
   const { rows: [ya] } = await pool.query(
     `SELECT id FROM llamados WHERE mesa_id = $1 AND motivo = $2 AND atendido_en IS NULL`, [mesa.id, motivo]);

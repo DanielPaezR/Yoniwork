@@ -1620,3 +1620,31 @@ body:has(.carta-tema-noche) { --c-fondo-body: #110f1a; }
 .resumen-domicilio { margin: 12px 0 4px; padding: 10px 14px; border-radius: 14px; background: var(--fondo); }
 .resumen-domicilio > div { display: flex; justify-content: space-between; padding: 3px 0; font-size: 15px; }
 .resumen-domicilio .total { border-top: 1px dashed var(--borde); margin-top: 4px; padding-top: 7px; font-size: 17px; }
+
+/* ---------- Para llevar, cambios y varios meseros ---------- */
+.ep-llevar { width: 100%; margin: 12px 0 4px; padding: 12px; border-radius: 12px; border: 1.5px dashed #c9d6e2; background: #fff; font-weight: 600; color: #4a6072; text-align: left; }
+.ep-llevar.activo { border-style: solid; border-color: #e0a100; background: #fff4cf; color: #6b4b00; }
+.chip.llevar.activo { background: #ffe8a3; border-color: #e0a100; color: #6b4b00; }
+.llevar-todo { display: block; margin: 2px auto 10px; }
+.aviso.llevar-cuenta { display: block; width: 100%; text-align: left; background: #fff4cf; border: 1px solid #ffe08a; }
+.aviso.otro-mesero { background: #e7f4fd; border: 1px solid #8fcdf3; color: #17324a; }
+.aviso.reemplazo { display: flex; align-items: center; gap: 8px; justify-content: space-between; background: #fff4cf; position: sticky; top: 8px; z-index: 5; }
+.atiende { margin: -4px 0 8px; }
+.tag-cambio { display: inline-block; margin-top: 3px; font-size: 0.75rem; color: #9a5b00; background: #fff1d6; border-radius: 6px; padding: 1px 6px; }
+.contador.mini { display: inline-flex; align-items: center; gap: 4px; }
+.contador.mini button { width: 26px; height: 26px; border-radius: 8px; border: 1px solid #d5e2ec; background: #fff; font-weight: 700; padding: 0; }
+.contador.mini b { min-width: 16px; text-align: center; }
+
+/* Cocina */
+.cocina-aviso.cambio { background: #ffb347; color: #3b2200; }
+.comanda.cambiada { outline: 4px solid #ff9f1a; }
+.comanda-nueva.cambio { background: #ff9f1a; }
+.comanda-llevar { margin: 6px 10px 0; padding: 6px 10px; border-radius: 8px; background: #ffe8a3; color: #5a3e00; font-weight: 800; letter-spacing: .02em; font-size: calc(0.95rem * var(--letra, 1)); }
+.comanda-llevar.cancelada { background: #ffd6d6; color: #8a1c1c; }
+.comanda.cancelada { opacity: .75; }
+.comanda.cancelada .comanda-cabeza { background: #8a8f96 !important; }
+.ci-llevar { display: inline-block; background: #ffe8a3; color: #5a3e00; font-weight: 800; border-radius: 6px; padding: 0 6px; margin-right: 4px; }
+.ci-antes { display: block; font-size: 0.8em; color: #9a5b00; font-style: italic; }
+.comanda-item.anulado { opacity: .6; cursor: default; }
+.comanda-item.anulado .ci-nombre { text-decoration: line-through; }
+.ci-quitado { display: block; color: #c0392b; font-weight: 800; font-size: 0.8em; }

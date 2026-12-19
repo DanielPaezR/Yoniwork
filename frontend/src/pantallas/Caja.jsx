@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { Link } from 'react-router-dom'
 import { Plus, Receipt, Lock, ShoppingBag, Clock, Ticket, QrCode } from 'lucide-react'
 import Cabecera from '../componentes/Cabecera'
-import { useDatos, escribir, uuid } from '../servicios/api'
+import { useDatos, escribir, uuid, pedir } from '../servicios/api'
 import { useCaja, refCuenta, totalDe, negocioCaja } from '../servicios/caja'
 import { pesos, pesosCorto, aNumero, conPuntos, hace, fechaHora } from '../utils/formato'
 import GastoCaja from '../componentes/GastoCaja'
@@ -40,20 +40,30 @@ export default function Caja({ usuario }) {
 
   const e = caja.estado
 
-  async function abrirCuenta(mesa, estado) {
+  const mesaDe = (cuentas, mesa) => cuentas.find(c => c.mesa_id === mesa.id || (c.mesas_unidas || []).includes(mesa.id))
+  async function abrirCuenta(mesa, estado, { llevar = false } = {}) {
     if (estado?.estado === 'limpiar') return setPorLimpiar(mesa)
-    const existente = e.cuentas.find(c => mesa ? c.mesa_id === mesa.id || (c.mesas_unidas || []).includes(mesa.id) : false)
+    const existente = mesa ? mesaDe(e.cuentas, mesa) : null
     if (existente) return navegar(`/caja/cuenta/${refCuenta(existente)}?negocio=${id}`)
-    const cuerpo = { negocio_id: id, mesa_id: mesa?.id || null, client_uuid: uuid() }
+    const cuerpo = { negocio_id: id, mesa_id: mesa?.id || null, client_uuid: uuid(), ...(llevar ? { para_llevar: true } : {}) }
     if (!mesa) {
-      const nombre = prompt('¿A nombre de quién? (barra, para llevar…)', 'Barra')
+      const nombre = prompt(llevar ? '¿A nombre de quién es el pedido para llevar?' : '¿A nombre de quién? (barra, para llevar…)', llevar ? '' : 'Barra')
       if (nombre === null) return
-      cuerpo.nombre = nombre || 'Barra'
+      cuerpo.nombre = nombre || (llevar ? 'Para llevar' : 'Barra')
     }
     try {
       await escribir('/caja/cuentas', cuerpo, { descripcion: `Abrir cuenta ${mesa ? 'mesa ' + mesa.nombre : cuerpo.nombre}` })
       navegar(`/caja/cuenta/${cuerpo.client_uuid}?negocio=${id}`)
     } catch (err) {
+      // Otro mesero la abrió un momento antes: se va a esa misma cuenta.
+      if (err.estado === 409 && mesa) {
+        try {
+          const est = await pedir('GET', `/caja/estado?negocio_id=${id}`)
+          const suya = mesaDe(est.cuentas || [], mesa)
+          caja.recargar()
+          if (suya) { alert(`${err.message}. Te llevo a esa cuenta para que no se pida doble.`); return navegar(`/caja/cuenta/${refCuenta(suya)}?negocio=${id}`) }
+        } catch {}
+      }
       alert(err.message)
       caja.recargar()
     }
@@ -127,11 +137,11 @@ export default function Caja({ usuario }) {
 
           {e.cuentas.filter(c => !c.mesa_id && c.tipo !== 'domicilio').length > 0 && (
             <section className="tarjeta">
-              <h3>Cuentas sin mesa</h3>
+              <h3>Barra y para llevar</h3>
               {e.cuentas.filter(c => !c.mesa_id && c.tipo !== 'domicilio').map(c => (
                 <button key={refCuenta(c)} className="movimiento" onClick={() => navegar(`/caja/cuenta/${refCuenta(c)}?negocio=${id}`)}>
-                  <span className="icono-mov"><ShoppingBag size={16} /></span>
-                  <div className="crece"><strong>{c.nombre || 'Sin nombre'}</strong><small>{c.items.length} platos · {fechaHora(c.abierta_en)}</small></div>
+                  <span className="icono-mov">{c.para_llevar ? '🥡' : <ShoppingBag size={16} />}</span>
+                  <div className="crece"><strong>{c.nombre || 'Sin nombre'}</strong><small>{c.para_llevar ? 'Para llevar · ' : ''}{c.items.length} platos · {fechaHora(c.abierta_en)}{c.atienden?.length ? ` · 👥 ${c.atienden.map(p => p.nombre.split(' ')[0]).join(', ')}` : ''}</small></div>
                   <span>{pesos(totalDe(c))}</span>
                 </button>
               ))}
@@ -140,6 +150,7 @@ export default function Caja({ usuario }) {
 
           <div className="acciones-rapidas">
             {negocio?.tipo === 'discoteca' && <button className="accion" onClick={() => abrirCuenta(null)}><ShoppingBag /> Venta en barra</button>}
+            {negocio?.tipo !== 'discoteca' && <button className="accion" onClick={() => abrirCuenta(null, null, { llevar: true })}><ShoppingBag /> Para llevar</button>}
             {e.evento?.cobra_cover && <button className="accion cover" onClick={venderCover}><Ticket /> Cover</button>}
             <button className="accion egreso" onClick={() => setHoja('gasto')}><Receipt /> Gasto de caja</button>
           </div>

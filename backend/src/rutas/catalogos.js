@@ -23,10 +23,13 @@ r.post('/negocios', requiereRol('admin'), async (req, res) => {
   res.status(201).json(rows[0]);
 });
 
-// Ajustes del negocio que Yoni puede cambiar (por ahora: pedidos por QR).
+// Ajustes del negocio que Yoni puede cambiar: pedidos por QR y llamar al mesero.
 r.patch('/negocios/:id', requiereRol('admin'), async (req, res) => {
-  if (typeof req.body?.pedidos_qr !== 'boolean') return res.status(400).json({ error: 'Nada que cambiar' });
-  const { rows } = await pool.query('UPDATE negocios SET pedidos_qr = $2 WHERE id = $1 RETURNING *', [req.params.id, req.body.pedidos_qr]);
+  const { pedidos_qr, llamar_qr } = req.body || {};
+  if (typeof pedidos_qr !== 'boolean' && typeof llamar_qr !== 'boolean') return res.status(400).json({ error: 'Nada que cambiar' });
+  const { rows } = await pool.query(
+    'UPDATE negocios SET pedidos_qr = COALESCE($2, pedidos_qr), llamar_qr = COALESCE($3, llamar_qr) WHERE id = $1 RETURNING *',
+    [req.params.id, typeof pedidos_qr === 'boolean' ? pedidos_qr : null, typeof llamar_qr === 'boolean' ? llamar_qr : null]);
   if (!rows[0]) return res.status(404).json({ error: 'No existe' });
   res.json(rows[0]);
 });

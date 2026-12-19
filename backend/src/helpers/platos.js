@@ -88,11 +88,13 @@ async function armarLinea(db, negocioId, linea, { publico = false } = {}) {
     if (!bebida) throw new ErrorLinea(`Elige la bebida del día de ${plato.nombre}`);
   }
 
-  const opciones = presentacion || sin.length || extras.length || bebida ? {
+  const llevar = linea.llevar === true || linea.opciones?.llevar === true;
+  const opciones = presentacion || sin.length || extras.length || bebida || llevar ? {
     ...(presentacion && completo.presentaciones.length > 1 ? { presentacion: presentacion.nombre } : {}),
     ...(sin.length ? { sin: sin.map(g => g.nombre) } : {}),
     ...(extras.length ? { extras: extras.map(g => ({ nombre: g.nombre, precio: g.precio })) } : {}),
     ...(bebida ? { bebida } : {}),
+    ...(llevar ? { llevar: true } : {}),
   } : null;
   const puesto = Math.floor(Number(linea.puesto));
   return {

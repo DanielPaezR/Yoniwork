@@ -93,8 +93,8 @@ export default function CartaJuegos({ usuario }) {
       {!info ? <p className="tenue centrado">Cargando…</p> : (
         <div className="carta-admin">
           <section className="tarjeta">
-            <h3>Enlace de la carta</h3>
-            <p className="tenue">Para ver el menú y los juegos. Compártelo por WhatsApp, Instagram o ponlo en un afiche. No cambia nunca.</p>
+            <h3>Enlace de la carta · solo para ver</h3>
+            <p className="tenue">Para ver el menú y los juegos, sin pedir. Compártelo por Instagram o ponlo en un afiche. Los QR de las mesas también son solo para ver: el pedido lo toma el mesero. No cambia nunca.</p>
             <code className="enlace-carta">{enlace}</code>
             <div className="botones-carta">
               <a className="boton" href={enlace} target="_blank" rel="noreferrer"><Eye size={16} /> Ver</a>
@@ -102,6 +102,8 @@ export default function CartaJuegos({ usuario }) {
               <button className="boton primario" onClick={compartir}><Share2 size={16} /> Compartir</button>
             </div>
           </section>
+
+          {info.negocio.tipo !== 'discoteca' && <EnlaceDomicilio negocioId={id} nombre={info.negocio.nombre} avisar={avisar} />}
 
           <section className="tarjeta">
             <h3>Portada y logo</h3>
@@ -236,6 +238,31 @@ function AdminJuegos({ negocioId, token, avisar }) {
         </div>
       ))}
       {recientes.length > 12 && <button className="boton" onClick={() => setVerTodos(v => !v)}>{verTodos ? 'Ver menos' : `Ver los ${recientes.length}`}</button>}
+    </section>
+  )
+}
+
+// El otro enlace: el de domicilios, que SÍ recibe pedidos. Es para mandarlo
+// por WhatsApp a quien escribe pidiendo: ve el menú del día, arma su pedido
+// con sus datos y llega "por confirmar" a Pedidos.
+function EnlaceDomicilio({ negocioId, nombre, avisar }) {
+  const [enlace, setEnlace] = useState('')
+  useEffect(() => {
+    pedir('POST', '/caja/domicilios/enlace', { negocio_id: negocioId })
+      .then(r => setEnlace(`${location.origin}/d/${r.token}`)).catch(() => setEnlace(''))
+  }, [negocioId])
+  if (!enlace) return null
+  const texto = `🛵 Haz tu pedido a domicilio en ${nombre}: mira el menú del día y pide aquí 👉 ${enlace}`
+  return (
+    <section className="tarjeta">
+      <h3>🛵 Enlace para pedir a domicilio</h3>
+      <p className="tenue">Este sí recibe pedidos. Mándalo por WhatsApp a quien escribe para pedir: ve el menú del día, elige, deja su dirección y te llega a Pedidos para confirmar. Con el menú del día escrito se manda solo desde Caja → Domicilios → Menú del día.</p>
+      <code className="enlace-carta">{enlace}</code>
+      <div className="botones-carta">
+        <a className="boton" href={enlace} target="_blank" rel="noreferrer"><Eye size={16} /> Ver</a>
+        <button className="boton" onClick={async () => { try { await navigator.clipboard.writeText(enlace); avisar('Enlace copiado') } catch { prompt('Copia el enlace:', enlace) } }}><Copy size={16} /> Copiar</button>
+        <a className="boton whatsapp" href={`https://wa.me/?text=${encodeURIComponent(texto)}`} target="_blank" rel="noreferrer"><Share2 size={16} /> WhatsApp</a>
+      </div>
     </section>
   )
 }

@@ -140,13 +140,16 @@ async function cuentasAbiertas(db, turnoId) {
     `SELECT c.id, c.client_uuid, c.mesa_id, c.nombre, c.abierta_en, c.descuento::float AS descuento,
             c.reserva_id, c.anticipo::float AS anticipo, c.consumo_minimo::float AS consumo_minimo,
             c.mesas_unidas, c.tipo, c.telefono, c.direccion, c.pago_previsto, c.enviado_en, c.origen,
-            c.barrio, c.referencia, c.paga_con::float AS paga_con, c.para_cuando, c.notas_domicilio, c.entrega,
+            c.barrio, c.referencia, c.paga_con::float AS paga_con, c.para_cuando, c.notas_domicilio, c.entrega, c.para_llevar,
+            (SELECT u.nombre FROM usuarios u WHERE u.id = c.usuario_id) AS abierta_por,
+            (SELECT u.nombre FROM comandas k2 JOIN usuarios u ON u.id = k2.usuario_id WHERE k2.cuenta_id = c.id ORDER BY k2.id DESC LIMIT 1) AS ultimo_por,
             (SELECT COUNT(*) FROM cuenta_items x WHERE x.cuenta_id = c.id AND x.estado = 'por_confirmar')::int AS por_confirmar,
             COALESCE(json_agg(json_build_object(
               'id', i.id, 'client_uuid', i.client_uuid, 'menu_item_id', i.menu_item_id, 'nombre', i.nombre,
               'precio', i.precio::float, 'cantidad', i.cantidad, 'notas', i.notas, 'creado_en', i.creado_en,
               'estado', i.estado, 'opciones', i.opciones, 'puesto', i.puesto, 'presentacion_id', i.presentacion_id,
-              'comanda', k.numero, 'listo_en', i.listo_en, 'destino', COALESCE(mc.destino, 'cocina')
+              'comanda', k.numero, 'listo_en', i.listo_en, 'destino', COALESCE(mc.destino, 'cocina'),
+              'cambiado_en', i.cambiado_en, 'cambio', i.cambio
             ) ORDER BY i.id) FILTER (WHERE i.id IS NOT NULL), '[]') AS items
      FROM cuentas_mesa c
      LEFT JOIN cuenta_items i ON i.cuenta_id = c.id AND i.estado NOT IN ('anulado', 'por_confirmar')
@@ -157,6 +160,22 @@ async function cuentasAbiertas(db, turnoId) {
      GROUP BY c.id ORDER BY c.abierta_en`, [turnoId]
   );
   return rows;
+}
+
+// ---------- quién está en cada cuenta ----------
+// Cuando varios meseros atienden, cada celular avisa cada pocos segundos qué
+// cuenta tiene abierta y si está anotando algo sin enviar. Así todos ven que
+// esa mesa ya la están atendiendo y no se toma el pedido dos veces.
+// Vive en memoria: si el servidor se reinicia, se vuelve a llenar sola.
+const presencia = new Map(); // cuenta_id → Map(usuario_id → { nombre, anotando, en })
+const VIGENCIA = 30000;
+function quienesEstan(cuentaId) {
+  const m = presencia.get(cuentaId);
+  if (!m) return [];
+  const ahora = Date.now();
+  for (const [u, p] of m) if (ahora - p.en > VIGENCIA) m.delete(u);
+  if (!m.size) presencia.delete(cuentaId);
+  return [...m.entries()].map(([usuario_id, p]) => ({ usuario_id, nombre: p.nombre, anotando: p.anotando }));
 }
 
 // ---------- estado de la caja ----------
@@ -186,6 +205,7 @@ r.get('/estado', h(async (req, res) => {
     `SELECT id, nombre, cobra_cover, cover::float AS cover FROM eventos
      WHERE negocio_id = $1 AND activo AND fecha = (now() AT TIME ZONE 'America/Bogota' - interval '6 hours')::date
      ORDER BY id LIMIT 1`, [negocioId]);
+  for (const c of cuentas.rows || cuentas) c.atienden = quienesEstan(c.id);
   res.json({
     turno: { id: turno.id, abierto_en: turno.abierto_en, base_inicial: Number(turno.base_inicial) },
     resumen, cuentas, gastos: gastos.rows, evento: evento || null, llamados,
@@ -253,19 +273,21 @@ r.post('/cuentas', h(async (req, res) => {
   if (mesa_id && !domicilio) {
     // Una mesa no puede tener dos cuentas abiertas a la vez (ni estar juntada a otra).
     const { rows } = await pool.query(
-      `SELECT id, client_uuid FROM cuentas_mesa WHERE (mesa_id = $1 OR $1 = ANY(mesas_unidas)) AND estado = 'abierta'`, [mesa_id]);
-    if (rows[0] && rows[0].client_uuid !== uuid) throw new ErrorNegocio('Esa mesa ya tiene una cuenta abierta', 409);
+      `SELECT c.id, c.client_uuid, u.nombre FROM cuentas_mesa c LEFT JOIN usuarios u ON u.id = c.usuario_id
+       WHERE (c.mesa_id = $1 OR $1 = ANY(c.mesas_unidas)) AND c.estado = 'abierta'`, [mesa_id]);
+    if (rows[0] && rows[0].client_uuid !== uuid) throw new ErrorNegocio(`Esa mesa ya la está atendiendo ${rows[0].nombre || 'otra persona'}`, 409);
   }
   const texto = (v, n) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, n) : null);
   const { rows } = await pool.query(
     `INSERT INTO cuentas_mesa (negocio_id, turno_caja_id, mesa_id, nombre, usuario_id, client_uuid, tipo, telefono, direccion, pago_previsto, origen,
-       barrio, referencia, paga_con, para_cuando, notas_domicilio, entrega)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, COALESCE($17, 'domicilio')) ON CONFLICT (client_uuid) DO NOTHING RETURNING id, client_uuid`,
+       barrio, referencia, paga_con, para_cuando, notas_domicilio, entrega, para_llevar)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, COALESCE($17, 'domicilio'), $18) ON CONFLICT (client_uuid) DO NOTHING RETURNING id, client_uuid`,
     [negocioId, turno.id, domicilio ? null : mesa_id || null, texto(nombre, 60), req.usuario.id, uuid,
      domicilio ? 'domicilio' : mesa_id ? 'mesa' : 'barra', domicilio ? dom.telefono : null,
      domicilio ? dom.direccion : null, domicilio ? dom.pago_previsto : null,
      domicilio ? 'whatsapp' : null,
-     dom.barrio ?? null, dom.referencia ?? null, dom.paga_con ?? null, dom.para_cuando ?? null, dom.notas_domicilio ?? null, dom.entrega ?? null]
+     dom.barrio ?? null, dom.referencia ?? null, dom.paga_con ?? null, dom.para_cuando ?? null, dom.notas_domicilio ?? null, dom.entrega ?? null,
+     !domicilio && req.body.para_llevar === true]
   );
   if (rows[0]) {
     if (domicilio && dom.entrega === 'domicilio' && req.body.cobrar_envio !== false) await agregarEnvio(pool, rows[0].id, await costoEnvio(pool, negocioId));
@@ -309,45 +331,73 @@ r.post('/cuentas/:ref/items', h(async (req, res) => {
   res.status(rows[0] ? 201 : 200).json(rows[0] || { duplicado: true });
 }));
 
-// Cambiar la cantidad de un plato (0 = quitarlo), o cómo va el plato aunque
-// ya esté en la cocina (linea = { presentacion_id, sin, extras, adiciones, notas }):
-// se recalcula el precio y la cocina lo ve marcado "CAMBIÓ".
+// Cómo iba un plato, en corto, para que la cocina vea qué cambió.
+const resumenLinea = i => {
+  const op = i.opciones || {};
+  return [`${i.cantidad}× ${i.nombre}`, op.presentacion, ...(op.sin || []).map(x => `sin ${x.toLowerCase()}`),
+    ...(op.extras || []).map(e => `+ ${e.nombre.toLowerCase()}`), op.bebida && `🥤 ${op.bebida.toLowerCase()}`,
+    op.llevar && 'para llevar', i.notas].filter(Boolean).join(', ').slice(0, 190);
+};
+
+// Cambiar un plato ya pedido (el cliente cambió de opinión). Lo puede hacer
+// cualquiera del personal mientras la cuenta esté abierta:
+//  - { cantidad }: más o menos (0 = quitarlo).
+//  - { linea: { menu_item_id?, presentacion_id, sin, extras, adiciones, bebida, notas, puesto?, llevar? }, cantidad? }:
+//    cómo va el plato, para quién, o cambiarlo por otro plato del menú.
+// Si ya estaba en la cocina, la cocina lo ve marcado CAMBIÓ con lo que era
+// antes (y suena); si se quita, lo ve tachado un rato.
 // :ref = id o client_uuid del plato.
 r.patch('/items/:ref', h(async (req, res) => {
   const porUuid = UUID_RE.test(req.params.ref);
   const { rows: [item] } = await pool.query(
-    `SELECT i.id, i.menu_item_id, i.estado AS estado_item, i.puesto, i.comanda_id, c.negocio_id, c.estado
+    `SELECT i.id, i.menu_item_id, i.nombre, i.cantidad, i.opciones, i.notas, i.estado AS estado_item, i.puesto, i.comanda_id,
+            c.negocio_id, c.estado
      FROM cuenta_items i JOIN cuentas_mesa c ON c.id = i.cuenta_id
      WHERE i.${porUuid ? 'client_uuid' : 'id'} = $1`, [req.params.ref]);
   if (!item) throw new ErrorNegocio('Ese plato ya no está en la cuenta', 404);
   if (!puedeVerNegocio(req.usuario, item.negocio_id)) throw new ErrorNegocio('Sin acceso', 403);
   if (item.estado !== 'abierta') throw new ErrorNegocio('La cuenta ya está cerrada');
+  const enCocina = ['pendiente', 'listo'].includes(item.estado_item);
+  const antes = `Antes: ${resumenLinea(item)}`;
+
   if (req.body.linea && typeof req.body.linea === 'object') {
     if (!item.menu_item_id) throw new ErrorNegocio('Ese cobro no se puede cambiar');
     if (item.estado_item === 'anulado') throw new ErrorNegocio('Ese plato ya se quitó');
     if (item.estado_item === 'entregado') throw new ErrorNegocio('Ese plato ya se entregó: quítalo y pide el nuevo');
-    const l = await armarLinea(pool, item.negocio_id, { ...req.body.linea, menu_item_id: item.menu_item_id, puesto: item.puesto });
-    const cantidad = Math.floor(Number(req.body.cantidad));
+    const pedido = req.body.linea;
+    const puesto = 'puesto' in pedido ? pedido.puesto : item.puesto;
+    const l = await armarLinea(pool, item.negocio_id, {
+      ...pedido, menu_item_id: Number(pedido.menu_item_id) || item.menu_item_id, puesto,
+      cantidad: Math.floor(Number(req.body.cantidad)) || item.cantidad,
+    });
     // Si ya estaba listo y cambió, vuelve a la cocina.
     await pool.query(
-      `UPDATE cuenta_items SET precio = $2, presentacion_id = $3, opciones = $4, notas = $5,
-         cantidad = CASE WHEN $6 > 0 THEN $6 ELSE cantidad END,
+      `UPDATE cuenta_items SET menu_item_id = $2, nombre = $3, precio = $4, presentacion_id = $5, opciones = $6, notas = $7,
+         cantidad = $8, puesto = $9,
          estado = CASE WHEN estado = 'listo' THEN 'pendiente' ELSE estado END,
          listo_en = CASE WHEN estado = 'listo' THEN NULL ELSE listo_en END,
-         cambiado_en = CASE WHEN comanda_id IS NOT NULL OR estado IN ('pendiente', 'listo') THEN now() ELSE cambiado_en END
+         cambiado_en = CASE WHEN $10 THEN now() ELSE cambiado_en END,
+         cambio = CASE WHEN $10 THEN $11 ELSE cambio END
        WHERE id = $1`,
-      [item.id, l.precio, l.presentacion_id, l.opciones ? JSON.stringify(l.opciones) : null, l.notas,
-       Math.min(50, cantidad > 0 ? cantidad : 0)]);
+      [item.id, l.menu_item_id, l.nombre, l.precio, l.presentacion_id, l.opciones ? JSON.stringify(l.opciones) : null, l.notas,
+       l.cantidad, l.puesto, enCocina || !!item.comanda_id && item.estado_item !== 'entregado', antes]);
     return res.json({ ok: true, precio: l.precio });
   }
   const cantidad = Math.floor(Number(req.body.cantidad));
   if (!(cantidad >= 0)) throw new ErrorNegocio('Cantidad inválida');
-  await pool.query(
-    cantidad === 0
-      ? `UPDATE cuenta_items SET estado = 'anulado' WHERE id = $1`
-      : `UPDATE cuenta_items SET cantidad = $2 WHERE id = $1`,
-    cantidad === 0 ? [item.id] : [item.id, cantidad]
-  );
+  if (cantidad === 0) {
+    await pool.query(
+      `UPDATE cuenta_items SET estado = 'anulado', anulado_en = CASE WHEN estado IN ('pendiente', 'listo') THEN now() END WHERE id = $1`, [item.id]);
+  } else if (cantidad !== item.cantidad) {
+    // Si piden más de algo que ya estaba listo, lo nuevo hay que prepararlo.
+    await pool.query(
+      `UPDATE cuenta_items SET cantidad = $2,
+         estado = CASE WHEN estado = 'listo' AND $2 > cantidad THEN 'pendiente' ELSE estado END,
+         listo_en = CASE WHEN estado = 'listo' AND $2 > cantidad THEN NULL ELSE listo_en END,
+         cambiado_en = CASE WHEN $3 THEN now() ELSE cambiado_en END,
+         cambio = CASE WHEN $3 THEN $4 ELSE cambio END
+       WHERE id = $1`, [item.id, cantidad, enCocina, antes]);
+  }
   res.json({ ok: true });
 }));
 
@@ -451,7 +501,7 @@ r.post('/cuentas/:ref/anular', h(async (req, res) => {
   res.json({ ok: true });
 }));
 
-// Mover la cuenta a otra mesa o cambiarle el nombre.
+// Mover la cuenta a otra mesa, cambiarle el nombre o pasarla a "para llevar".
 r.patch('/cuentas/:ref', h(async (req, res) => {
   const cuenta = await buscarCuenta(pool, req, req.params.ref);
   if (cuenta.estado !== 'abierta') throw new ErrorNegocio('La cuenta ya está cerrada');
@@ -472,13 +522,21 @@ r.patch('/cuentas/:ref', h(async (req, res) => {
        mesas_unidas = COALESCE($4::int[], mesas_unidas),
        telefono = CASE WHEN $5::boolean THEN $6 ELSE telefono END,
        direccion = CASE WHEN $7::boolean THEN $8 ELSE direccion END,
-       pago_previsto = CASE WHEN $9::boolean THEN $10 ELSE pago_previsto END
+       pago_previsto = CASE WHEN $9::boolean THEN $10 ELSE pago_previsto END,
+       para_llevar = COALESCE($11, para_llevar)
      WHERE id = $1`,
     [cuenta.id, req.body.mesa_id || null, req.body.nombre?.trim() || null,
      unidas ? unidas.filter(id => id !== principal) : null,
      req.body.telefono !== undefined, texto(req.body.telefono, 30) ?? null,
      req.body.direccion !== undefined, texto(req.body.direccion, 200) ?? null,
-     req.body.pago_previsto !== undefined, texto(req.body.pago_previsto, 15) ?? null]);
+     req.body.pago_previsto !== undefined, texto(req.body.pago_previsto, 15) ?? null,
+     typeof req.body.para_llevar === 'boolean' ? req.body.para_llevar : null]);
+  // Cambió a "para llevar" (o al revés): la cocina lo ve en lo que tiene pendiente.
+  if (typeof req.body.para_llevar === 'boolean' && req.body.para_llevar !== cuenta.para_llevar) {
+    await pool.query(
+      `UPDATE cuenta_items SET cambiado_en = now(), cambio = $2 WHERE cuenta_id = $1 AND estado IN ('pendiente', 'listo') AND menu_item_id IS NOT NULL`,
+      [cuenta.id, req.body.para_llevar ? 'Ahora es TODO PARA LLEVAR' : 'Ya no es para llevar: lo comen aquí']);
+  }
   if (req.body.mesa_id || unidas) {
     await pool.query('UPDATE mesas SET por_limpiar = false WHERE id = ANY($1::int[])', [[principal, ...(unidas || [])]]);
   }
@@ -505,6 +563,16 @@ r.put('/cuentas/:ref/domicilio', h(async (req, res) => {
     }
   }
   res.json({ ok: true });
+}));
+
+// { anotando: n } = cuántos platos lleva anotados sin enviar; { salir: true } al irse.
+r.post('/cuentas/:ref/presencia', h(async (req, res) => {
+  const cuenta = await buscarCuenta(pool, req, req.params.ref);
+  if (!presencia.has(cuenta.id)) presencia.set(cuenta.id, new Map());
+  if (req.body.salir) presencia.get(cuenta.id).delete(req.usuario.id);
+  else presencia.get(cuenta.id).set(req.usuario.id, { nombre: req.usuario.nombre, anotando: Math.max(0, Math.min(99, Number(req.body.anotando) || 0)), en: Date.now() });
+  if (presencia.size > 500) presencia.clear();
+  res.json({ atienden: quienesEstan(cuenta.id).filter(p => p.usuario_id !== req.usuario.id) });
 }));
 
 r.post('/cuentas/:ref/enviado', h(async (req, res) => {

@@ -6,11 +6,13 @@ import { Minus, Plus, X } from 'lucide-react'
 import { armar, ingredientesDe, presentacionDe } from '../servicios/platos'
 import { pesos } from '../utils/formato'
 
-const NOTAS_RAPIDAS = ['Para llevar', 'Sin sal', 'Poco picante', 'Bien asado', 'Término medio', 'Aparte la salsa']
+const NOTAS_RAPIDAS = ['Sin sal', 'Poco picante', 'Bien asado', 'Término medio', 'Aparte la salsa']
 
-// inicial = { presentacion_id, sin, extras, adiciones, notas, cantidad } (al editar)
+// inicial = { presentacion_id, sin, extras, adiciones, notas, cantidad, llevar, puesto } (al editar)
 // generales = adiciones de la carta (porción de arroz, huevo…) que se pueden sumar.
-export default function ElegirPlato({ plato, inicial = {}, generales = [], publico = false, aviso = null, textoBoton = 'Agregar', alAgregar, alQuitar, alCerrar }) {
+// puestos = cuántos puestos tiene la mesa (para pasar el plato a otra persona).
+// alCambiarPlato = el cliente cambió de opinión: cambiarlo por otro plato.
+export default function ElegirPlato({ plato, inicial = {}, generales = [], publico = false, aviso = null, textoBoton = 'Agregar', puestos = 0, alAgregar, alQuitar, alCambiarPlato, alCerrar }) {
   const [presId, setPresId] = useState(inicial.presentacion_id || presentacionDe(plato)?.id || null)
   const [sin, setSin] = useState(inicial.sin || [])
   const [extras, setExtras] = useState(inicial.extras || [])
@@ -19,7 +21,9 @@ export default function ElegirPlato({ plato, inicial = {}, generales = [], publi
   const [bebida, setBebida] = useState(bebidas.includes(inicial.bebida) ? inicial.bebida : null)
   const [notas, setNotas] = useState(inicial.notas || '')
   const [cantidad, setCantidad] = useState(inicial.cantidad || 1)
-  const linea = useMemo(() => armar(plato, { presentacion_id: presId, sin, extras, adiciones: adics, bebida }, generales), [plato, presId, sin, extras, adics, bebida, generales])
+  const [llevar, setLlevar] = useState(!!inicial.llevar)
+  const [puesto, setPuesto] = useState(inicial.puesto || null)
+  const linea = useMemo(() => armar(plato, { presentacion_id: presId, sin, extras, adiciones: adics, bebida, llevar }, generales), [plato, presId, sin, extras, adics, bebida, llevar, generales])
   const aplican = ingredientesDe(plato, presId)
   const quitables = aplican.filter(g => g.tipo === 'quitar')
   const adiciones = aplican.filter(g => g.tipo === 'extra' && g.precio > 0)
@@ -28,7 +32,7 @@ export default function ElegirPlato({ plato, inicial = {}, generales = [], publi
   const notaRapida = n => setNotas(t => (t.toLowerCase().includes(n.toLowerCase()) ? t : t ? `${t}, ${n.toLowerCase()}` : n))
 
   function agregar() {
-    alAgregar({ ...linea, menu_item_id: plato.id, nombre: plato.nombre, notas: notas.trim() || null, cantidad })
+    alAgregar({ ...linea, menu_item_id: plato.id, nombre: plato.nombre, notas: notas.trim() || null, cantidad, ...(puestos ? { puesto } : {}) })
   }
 
   return (
@@ -93,6 +97,23 @@ export default function ElegirPlato({ plato, inicial = {}, generales = [], publi
           </>
         )}
 
+        {!publico && (
+          <>
+            <button className={`ep-llevar ${llevar ? 'activo' : ''}`} onClick={() => setLlevar(v => !v)}>
+              🥡 {llevar ? 'Para llevar (empacar)' : 'Para comer aquí · tocar si es para llevar'}
+            </button>
+            {puestos > 0 && (
+              <div className="chips">
+                <span className="tenue pequeño">Para:</span>
+                <button className={`chip mini ${!puesto ? 'activo' : ''}`} onClick={() => setPuesto(null)}>La mesa</button>
+                {Array.from({ length: puestos }, (_, k) => k + 1).map(n => (
+                  <button key={n} className={`chip mini ${puesto === n ? 'activo' : ''}`} onClick={() => setPuesto(n)}>Puesto {n}</button>
+                ))}
+              </div>
+            )}
+          </>
+        )}
+
         <h3>Notas</h3>
         {!publico && (
           <div className="chips desplazable">
@@ -112,6 +133,7 @@ export default function ElegirPlato({ plato, inicial = {}, generales = [], publi
             {bebidas.length > 0 && !bebida ? 'Elige la bebida' : linea.precio > 0 ? `${textoBoton} · ${pesos(linea.precio * cantidad)}` : 'Falta ponerle precio'}
           </button>
         </div>
+        {alCambiarPlato && <button className="boton grande" onClick={alCambiarPlato}>🔄 Cambiar por otro plato</button>}
         {alQuitar && <button className="boton peligro grande" onClick={alQuitar}>Quitar del pedido</button>}
       </div>
     </div>

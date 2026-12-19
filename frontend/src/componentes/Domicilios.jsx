@@ -101,6 +101,9 @@ function CamposDomicilio({ f, cambiar, porTelefono }) {
 }
 
 function NuevoDomicilio({ negocioId, alCerrar, alCrear }) {
+  const { datos: carta } = useDatos(`/carta?negocio_id=${negocioId}`)
+  const costo = Number(carta?.carta?.domicilio_costo) || 0
+  const [cobrarEnvio, setCobrarEnvio] = useState(true)
   const [f, setF] = useState({ entrega: 'domicilio', nombre: '', telefono: '', direccion: '', barrio: '', referencia: '', pago_previsto: 'efectivo', paga_con: '', para_cuando: 'Lo antes posible', notas_domicilio: '' })
   const [enviando, setEnviando] = useState(false)
   const cambiar = (k, v) => setF(x => ({ ...x, [k]: v }))
@@ -113,11 +116,13 @@ function NuevoDomicilio({ negocioId, alCerrar, alCrear }) {
   }
   async function crear() {
     if (!f.nombre.trim() && !f.telefono.trim()) return alert('Escribe el nombre o el celular')
-    if (f.entrega !== 'recoger' && !f.direccion.trim() && !confirm('No tiene dirección. ¿Anotarlo así y completarla después?')) return
+    const tel = f.telefono.replace(/\D/g, '')
+    if (tel && tel.length < 10 && !confirm('El celular tiene menos de 10 números. ¿Seguir así?')) return
+    if (f.entrega !== 'recoger' && (!f.direccion.trim() || !f.barrio.trim()) && !confirm(`Falta ${!f.direccion.trim() ? 'la dirección' : 'el barrio'}. ¿Anotarlo así y completarlo después?`)) return
     setEnviando(true)
     const client_uuid = uuid()
     try {
-      await escribir('/caja/cuentas', { negocio_id: negocioId, tipo: 'domicilio', ...f, client_uuid }, { descripcion: `Domicilio ${f.nombre || f.telefono}` })
+      await escribir('/caja/cuentas', { negocio_id: negocioId, tipo: 'domicilio', ...f, cobrar_envio: cobrarEnvio, client_uuid }, { descripcion: `Domicilio ${f.nombre || f.telefono}` })
       const tel = f.telefono.replace(/\D/g, '')
       if (tel) { try { localStorage.setItem('clientes_domicilio', JSON.stringify({ ...conocidos, [tel]: { nombre: f.nombre, direccion: f.direccion, barrio: f.barrio, referencia: f.referencia } })) } catch {} }
       alCrear(client_uuid)
@@ -126,7 +131,12 @@ function NuevoDomicilio({ negocioId, alCerrar, alCrear }) {
   return (
     <Hoja titulo="Nuevo domicilio" alCerrar={alCerrar}>
       <CamposDomicilio f={f} cambiar={cambiar} porTelefono={porTelefono} />
-      <button className="boton primario grande" disabled={enviando} onClick={crear}>Anotar el pedido</button>
+      {f.entrega !== 'recoger' && (costo > 0
+        ? <label className="interruptor"><input type="checkbox" checked={cobrarEnvio} onChange={e => setCobrarEnvio(e.target.checked)} /> Cobrar el domicilio ({pesos(costo)})</label>
+        : <small className="tenue">El domicilio no tiene costo. Se pone en Más → Carta y juegos → Domicilios.</small>)}
+      {carta?.carta?.domicilio_zona && f.entrega !== 'recoger' && <small className="tenue">Llevan a: {carta.carta.domicilio_zona}{carta.carta.domicilio_tiempo ? ` · ${carta.carta.domicilio_tiempo}` : ''}</small>}
+      <button className="boton primario grande" disabled={enviando} onClick={crear}>Anotar y elegir los platos</button>
+      <p className="tenue pequeño centrado">Todo se puede corregir después en la cuenta del domicilio (✏️ Editar).</p>
     </Hoja>
   )
 }

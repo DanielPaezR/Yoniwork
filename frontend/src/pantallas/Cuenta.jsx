@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import Cabecera from '../componentes/Cabecera'
 import { useNavigate, useParams, useSearchParams, Link } from 'react-router-dom'
 import { Minus, Plus, Search, Clock, Trash2, Wallet, CalendarHeart, QrCode, ChefHat, Send, Check, Maximize2, X, Pencil, Combine, Bike, Bell, Receipt } from 'lucide-react'
-import { escribir, uuid, pedir } from '../servicios/api'
+import { escribir, uuid, pedir, sesion } from '../servicios/api'
 import { useCaja, refCuenta, refItem, totalDe } from '../servicios/caja'
 import { tieneOpciones, textoOpciones, claveLinea, generalesDe, sinPrecio, eleccionDe } from '../servicios/platos'
 import { pesos, pesosCorto } from '../utils/formato'
@@ -38,6 +38,9 @@ export default function Cuenta() {
   const [enviada, setEnviada] = useState(null) // comanda recién enviada, para mostrarla en grande
   const [enviando, setEnviando] = useState(false)
   const [hojaMesa, setHojaMesa] = useState(false)
+  const [llevarModo, setLlevarModo] = useState(false) // lo que se anote va para llevar
+  const [reemplazo, setReemplazo] = useState(null) // plato ya pedido que se va a cambiar por otro
+  const [otros, setOtros] = useState(null) // otros del personal en esta misma cuenta
 
   // La cuenta se refresca sola para ver lo que la cocina marca como listo.
   useEffect(() => {
@@ -46,6 +49,22 @@ export default function Cuenta() {
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const cuenta = caja.estado?.cuentas?.find(c => c.client_uuid === ref || String(c.id) === ref)
+
+  // Avisa a los demás que esta cuenta la está atendiendo alguien (y si está
+  // anotando algo sin enviar), para que no tomen el pedido dos veces.
+  const anotando = borrador.reduce((a, l) => a + l.cantidad, 0)
+  const refPresencia = cuenta && !cuenta.pendiente ? (cuenta.client_uuid || cuenta.id) : null
+  useEffect(() => {
+    if (!refPresencia) return
+    const avisar = () => document.visibilityState === 'visible' &&
+      pedir('POST', `/caja/cuentas/${refPresencia}/presencia`, { anotando }).then(r => setOtros(r.atienden)).catch(() => {})
+    avisar()
+    const t = setInterval(avisar, 10000)
+    return () => clearInterval(t)
+  }, [refPresencia, anotando])
+  useEffect(() => () => { if (refPresencia) pedir('POST', `/caja/cuentas/${refPresencia}/presencia`, { salir: true }).catch(() => {}) }, [refPresencia])
+  const yo = sesion.usuario()?.id
+  const conmigo = (otros ?? (cuenta?.atienden || []).filter(p => p.usuario_id !== yo))
   const mesa = caja.mesas?.mesas.find(m => m.id === cuenta?.mesa_id)
   const unidas = (cuenta?.mesas_unidas || []).map(id => caja.mesas?.mesas.find(m => m.id === id)?.nombre).filter(Boolean)
   const esDomicilio = cuenta?.tipo === 'domicilio'
@@ -104,8 +123,9 @@ export default function Cuenta() {
       menu_item_id: plato.id, nombre: plato.nombre, precio: linea?.precio ?? plato.precio,
       presentacion_id: linea?.presentacion_id || null, sin: linea?.sin || [], extras: linea?.extras || [], adiciones: linea?.adiciones || [], bebida: linea?.bebida || null,
       opciones: linea?.opciones || null, notas: linea?.notas || null, cantidad: linea?.cantidad || 1,
-      puesto, destino: destinoDe(plato),
+      puesto, destino: destinoDe(plato), llevar: linea ? !!linea.llevar : llevarModo,
     }
+    if (l.llevar && !l.opciones?.llevar) l.opciones = { ...(l.opciones || {}), llevar: true }
     if (!conCocina) {
       const igual = !l.opciones && !l.notas && cuenta.items.find(i => i.menu_item_id === plato.id && !i.notas && !i.opciones)
       try {
@@ -130,7 +150,15 @@ export default function Cuenta() {
   function tocarPlato(p) {
     if (!p.disponible) return
     if (sinPrecio(p)) return alert(`A ${p.nombre} aún no le han puesto precio. Se pone en Más → Menú y mesas.`)
-    if (tieneOpciones(p, generalesDe(p, caja.menu))) setEligiendo({ plato: p })
+    if (reemplazo) {
+      // Cambiar un plato ya pedido por este.
+      const r = reemplazo
+      setReemplazo(null)
+      const base = { cantidad: r.cantidad, puesto: r.puesto || null, llevar: !!r.opciones?.llevar, notas: r.notas || '' }
+      if (tieneOpciones(p, generalesDe(p, caja.menu))) return setEligiendo({ plato: p, enviado: r, linea: base, nuevo: true })
+      return guardarEnviado(r, { ...base, menu_item_id: p.id, sin: [], extras: [], adiciones: [] })
+    }
+    if (tieneOpciones(p, generalesDe(p, caja.menu))) setEligiendo({ plato: p, linea: llevarModo ? { llevar: true } : undefined, nuevoConModo: true })
     else anotar(p)
   }
 
@@ -142,7 +170,7 @@ export default function Cuenta() {
     const cuerpo = {
       client_uuid: uuid(),
       items: borrador.map(l => ({
-        client_uuid: l.clave, menu_item_id: l.menu_item_id, presentacion_id: l.presentacion_id, sin: l.sin, extras: l.extras, adiciones: l.adiciones, bebida: l.bebida,
+        client_uuid: l.clave, menu_item_id: l.menu_item_id, presentacion_id: l.presentacion_id, sin: l.sin, extras: l.extras, adiciones: l.adiciones, bebida: l.bebida, llevar: !!l.llevar,
         cantidad: l.cantidad, notas: l.notas, puesto: l.puesto,
         // Para verlo al instante aunque no haya señal:
         nombre: l.nombre, precio: l.precio, opciones: l.opciones, destino: l.destino,
@@ -176,12 +204,19 @@ export default function Cuenta() {
     setEligiendo({ plato, enviado: i, linea: eleccionDe(i, plato, generales) })
   }
   async function guardarEnviado(i, l) {
-    const linea = { presentacion_id: l.presentacion_id, sin: l.sin, extras: l.extras, adiciones: l.adiciones, bebida: l.bebida, notas: l.notas }
+    const linea = { menu_item_id: l.menu_item_id || i.menu_item_id, presentacion_id: l.presentacion_id, sin: l.sin, extras: l.extras, adiciones: l.adiciones,
+      bebida: l.bebida, notas: l.notas, llevar: !!l.llevar, ...('puesto' in l ? { puesto: l.puesto } : {}) }
     try {
       await escribir(`/caja/items/${refItem(i)}`, { linea, cantidad: l.cantidad },
-        { metodo: 'PATCH', descripcion: `${titulo}: cambio en ${i.nombre}` })
+        { metodo: 'PATCH', descripcion: linea.menu_item_id !== i.menu_item_id ? `${titulo}: ${i.nombre} cambiado por otro plato` : `${titulo}: cambio en ${i.nombre}` })
     } catch (e) { alert(e.message) }
     setEligiendo(null)
+    caja.recargar()
+  }
+
+  async function todoParaLlevar() {
+    const v = !cuenta.para_llevar
+    try { await escribir(`/caja/cuentas/${refC}`, { para_llevar: v }, { metodo: 'PATCH', descripcion: `${titulo}: ${v ? 'todo para llevar' : 'para comer aquí'}` }) } catch (e) { alert(e.message) }
     caja.recargar()
   }
 
@@ -224,6 +259,18 @@ export default function Cuenta() {
       </Cabecera>
 
       {esDomicilio && <DatosDomicilio cuenta={cuenta} total={total} alGuardar={caja.recargar} />}
+      {conmigo.length > 0 && (
+        <p className="aviso otro-mesero">👥 {conmigo.map(p => p.nombre.split(' ')[0]).join(' y ')} también {conmigo.length === 1 ? 'tiene' : 'tienen'} abierta esta cuenta
+          {conmigo.some(p => p.anotando) ? ` y está${conmigo.length === 1 ? '' : 'n'} anotando ${conmigo.reduce((a, p) => a + p.anotando, 0)} cosa${conmigo.reduce((a, p) => a + p.anotando, 0) === 1 ? '' : 's'} sin enviar. Pónganse de acuerdo para no pedir doble.` : '.'}</p>
+      )}
+      {!esDomicilio && (cuenta.abierta_por || cuenta.ultimo_por) && (
+        <p className="tenue pequeño atiende">Abrió {cuenta.abierta_por?.split(' ')[0] || '—'}{cuenta.ultimo_por && cuenta.ultimo_por !== cuenta.abierta_por ? ` · último pedido: ${cuenta.ultimo_por.split(' ')[0]}` : ''}</p>
+      )}
+      {!esDomicilio && cuenta.para_llevar && <button className="aviso llevar-cuenta" onClick={todoParaLlevar}>🥡 <b>Todo es para llevar</b> · tocar si lo comen aquí</button>}
+      {reemplazo && (
+        <div className="aviso reemplazo">🔄 Toca abajo el plato nuevo para cambiar <b>{reemplazo.nombre}</b>
+          <button className="boton chico" onClick={() => setReemplazo(null)}>Cancelar</button></div>
+      )}
       {esDomicilio && cuenta.items.some(i => i.menu_item_id) && !cuenta.enviado_en && (
         <button className="boton grande enviar-domicilio" onClick={async () => {
           try { await escribir(`/caja/cuentas/${refC}/enviado`, {}, { descripcion: `${titulo}: salió` }) } catch (e) { alert(e.message) }
@@ -282,6 +329,7 @@ export default function Cuenta() {
                     </button>
                   ) : <strong>{i.cantidad > 1 && <b>{i.cantidad}× </b>}{i.nombre}</strong>}
                   {(i.opciones || i.notas) && <small className="opciones-item">{[textoOpciones(i.opciones), i.notas].filter(Boolean).join(' · ')}</small>}
+                  {i.cambiado_en && i.estado !== 'entregado' && <small className="tag-cambio" title={i.cambio || ''}>✏️ Cambió{i.cambio ? ` · ${i.cambio.replace(/^Antes: /, 'antes ')}` : ''}</small>}
                   <Estado item={i} alEntregar={() => i.id && entregar([i.id])} />
                 </div>
                 <div className="contador">
@@ -322,7 +370,11 @@ export default function Cuenta() {
           <button key={n} className={`chip puesto-chip ${puesto === n ? 'activo' : ''}`} onClick={() => setPuesto(n)}>{n}</button>
         ))}
         <button className="chip" onClick={() => { setPuestos(puestoMax + 1); setPuesto(puestoMax + 1) }} aria-label="Otro puesto"><Plus size={14} /></button>
+        <button className={`chip llevar ${llevarModo ? 'activo' : ''}`} onClick={() => setLlevarModo(v => !v)}>🥡 {llevarModo ? 'Para llevar ✓' : 'Llevar'}</button>
       </div>
+      {!esDomicilio && !cuenta.para_llevar && (
+        <button className="texto-boton tenue pequeño llevar-todo" onClick={todoParaLlevar}>🥡 ¿Todo es para llevar? Toca aquí</button>
+      )}
 
       <div className="buscador">
         <Search size={16} />
@@ -366,14 +418,17 @@ export default function Cuenta() {
 
       {eligiendo && (
         <ElegirPlato plato={eligiendo.plato} inicial={eligiendo.linea} generales={generalesDe(eligiendo.plato, caja.menu)}
-          textoBoton={eligiendo.enviado ? 'Guardar cambio' : eligiendo.linea ? 'Guardar' : 'Agregar'}
-          aviso={eligiendo.enviado && eligiendo.enviado.estado !== 'entregado' && eligiendo.enviado.destino === 'cocina' ? 'Ya está en la cocina: le saldrá marcado CAMBIÓ.' : null}
-          alQuitar={eligiendo.enviado ? () => { setEligiendo(null); cambiar(eligiendo.enviado, 0) }
+          textoBoton={eligiendo.enviado ? (eligiendo.nuevo ? 'Cambiar' : 'Guardar cambio') : eligiendo.linea && !eligiendo.nuevoConModo ? 'Guardar' : 'Agregar'}
+          puestos={eligiendo.enviado && !esDomicilio ? puestoMax : 0}
+          aviso={eligiendo.enviado && eligiendo.enviado.estado !== 'entregado' && eligiendo.enviado.destino === 'cocina'
+            ? (eligiendo.nuevo ? `Cambia ${eligiendo.enviado.nombre} por ${eligiendo.plato.nombre}. ` : '') + 'Ya está en la cocina: le saldrá marcado CAMBIÓ.' : null}
+          alCambiarPlato={eligiendo.enviado && !eligiendo.nuevo ? () => { setReemplazo(eligiendo.enviado); setEligiendo(null) } : null}
+          alQuitar={eligiendo.nuevo || eligiendo.nuevoConModo ? null : eligiendo.enviado ? () => { setEligiendo(null); cambiar(eligiendo.enviado, 0) }
             : eligiendo.linea ? () => { cambiarLinea(eligiendo.linea.clave, { cantidad: 0 }); setEligiendo(null) } : null}
           alCerrar={() => setEligiendo(null)}
           alAgregar={l => {
             if (eligiendo.enviado) return guardarEnviado(eligiendo.enviado, l)
-            if (eligiendo.linea) {
+            if (eligiendo.linea && !eligiendo.nuevoConModo) {
               setBorrador(bs => bs.map(b => (b.clave === eligiendo.linea.clave ? { ...b, ...l, clave: b.clave, puesto: b.puesto } : b)))
             } else anotar(eligiendo.plato, l)
             setEligiendo(null)

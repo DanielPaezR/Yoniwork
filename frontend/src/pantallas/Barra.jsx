@@ -76,7 +76,8 @@ export default function Barra() {
         </section>
       ))}
 
-      {nuevos.length > 0 && <h3 className="titulo-seccion"><QrCode size={15} /> Nuevos por QR</h3>}
+      {nuevos.length > 0 && <h3 className="titulo-seccion"><QrCode size={15} /> Nuevos por confirmar</h3>}
+      {nuevos.length > 0 && <p className="tenue pequeño">Si el cliente cambió algo, corrige las cantidades o quita platos antes de confirmar. Después se editan en la cuenta.</p>}
       {nuevos.map(g => (
         <section key={g.cuenta_id} className="tarjeta pedido-qr">
           <div className="fila-titulo">
@@ -89,7 +90,11 @@ export default function Barra() {
           {g.domicilio && (g.pago || g.para_cuando || g.notas_dom) && <small className="tenue">{[g.pago && `Paga con ${g.pago}${g.paga_con ? ` de ${g.paga_con.toLocaleString('es-CO')}` : ''}`, g.para_cuando, g.notas_dom].filter(Boolean).join(' · ')}</small>}
           {g.items.map(i => (
             <div key={i.id} className="linea-pedido">
-              <b>{i.cantidad}×</b>
+              <div className="contador mini">
+                <button aria-label="Menos" disabled={ocupado || i.cantidad <= 1} onClick={() => accion(() => pedir('PATCH', `/caja/items/${i.id}`, { cantidad: i.cantidad - 1 }))}>−</button>
+                <b>{i.cantidad}</b>
+                <button aria-label="Más" disabled={ocupado} onClick={() => accion(() => pedir('PATCH', `/caja/items/${i.id}`, { cantidad: i.cantidad + 1 }))}>+</button>
+              </div>
               <div className="crece">{i.nombre}{i.opciones && <small className="opciones-item">{textoOpciones(i.opciones)}</small>}{i.notas && <small className="nota-pedido">{i.notas}</small>}</div>
               <span className="tenue">{pesos(i.precio * i.cantidad)}</span>
               <button className="icono" aria-label={`Quitar ${i.nombre}`} disabled={ocupado}

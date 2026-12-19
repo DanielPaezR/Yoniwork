@@ -25,8 +25,9 @@ export default function CodigosQR() {
     return () => { vivo = false }
   }, [mesas])
 
-  async function alternarPedidos() {
-    try { await pedir('PATCH', `/negocios/${id}`, { pedidos_qr: !negocio.pedidos_qr }); recargar() }
+  async function alternar(campo) {
+    if (campo === 'pedidos_qr' && !negocio.pedidos_qr && !confirm('¿Seguro? Yoni prefiere que en el local los pedidos los tome el mesero. Los clientes de domicilio piden por el enlace de domicilios.')) return
+    try { await pedir('PATCH', `/negocios/${id}`, { [campo]: !negocio[campo] }); recargar() }
     catch (e) { alert(e.message === 'Sin conexión' ? 'Necesitas señal.' : e.message) }
   }
 
@@ -37,14 +38,18 @@ export default function CodigosQR() {
         {negocio && (
           <section className="tarjeta">
             <label className="interruptor">
-              <input type="checkbox" checked={!!negocio.pedidos_qr} onChange={alternarPedidos} />
-              En {negocio.nombre} los clientes pueden pedir desde el QR
+              <input type="checkbox" checked={!!negocio.pedidos_qr} onChange={() => alternar('pedidos_qr')} />
+              En {negocio.nombre} los clientes pueden pedir desde el QR de la mesa
             </label>
             <small className="tenue">
               {negocio.pedidos_qr
-                ? 'Los pedidos llegan a la pantalla Pedidos "por confirmar"; el mesero los confirma y se cargan a la cuenta de la mesa. También pueden llamar al mesero o pedir la cuenta.'
-                : 'El QR solo muestra la carta con precios. Los pedidos se hacen al mesero.'}
+                ? 'Los pedidos llegan a la pantalla Pedidos "por confirmar"; el mesero los confirma y se cargan a la cuenta de la mesa.'
+                : 'Apagado: el QR solo muestra la carta con precios y los pedidos los toma el mesero. Los domicilios se piden por el enlace de domicilios (Caja → Domicilios → Menú del día).'}
             </small>
+            <label className="interruptor">
+              <input type="checkbox" checked={!!negocio.llamar_qr} onChange={() => alternar('llamar_qr')} />
+              Desde el QR pueden llamar al mesero y pedir la cuenta
+            </label>
           </section>
         )}
         <button className="boton primario grande" onClick={() => window.print()} disabled={!mesas?.mesas.length}><Printer size={18} /> Imprimir todos</button>

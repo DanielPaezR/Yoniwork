@@ -253,7 +253,7 @@ export default function MenuPublico() {
       {sinCategoria.length > 0 && <section className="carta-grupo"><h2>Otros</h2>{sinCategoria.map(tarjetaItem)}</section>}
       {datos.items.length === 0 && <p className="tenue centrado">La carta se está actualizando.{soloVer ? '' : ' Pregúntale al mesero.'}</p>}
 
-      {datos.pedidos_qr && !dom && (
+      {datos.llamar_qr && !dom && !soloVer && (
         <div className="publico-llamar">
           <button className="boton" onClick={() => llamar('mesero')}><Bell size={16} /> Llamar al mesero</button>
           <button className="boton" onClick={() => llamar('cuenta')}><Receipt size={16} /> Pedir la cuenta</button>

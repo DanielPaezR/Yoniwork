@@ -39,9 +39,11 @@ export function armar(p, sel = {}, generales = []) {
     ...(sin.length ? { sin: sin.map(g => g.nombre) } : {}),
     ...(todas.length ? { extras: todas.map(g => ({ nombre: g.nombre, precio: g.precio })) } : {}),
     ...(bebida ? { bebida } : {}),
+    ...(sel.llevar ? { llevar: true } : {}),
   }
   return {
     bebida,
+    llevar: !!sel.llevar,
     precio,
     presentacion_id: pres?.id || null,
     sin: sin.map(g => g.id),
@@ -64,7 +66,7 @@ export function eleccionDe(item, p, generales = []) {
     if (propia) extras.push(propia.id)
     else { const g = generales.find(x => igual(x.nombre, e.nombre)); if (g) adiciones.push(g.id) }
   }
-  return { presentacion_id, sin, extras, adiciones, bebida: item.opciones?.bebida || null, notas: item.notas || '', cantidad: item.cantidad }
+  return { presentacion_id, sin, extras, adiciones, bebida: item.opciones?.bebida || null, llevar: !!item.opciones?.llevar, puesto: item.puesto || null, notas: item.notas || '', cantidad: item.cantidad }
 }
 
 // "Media · sin chicharrón · + huevo"
@@ -75,11 +77,12 @@ export function textoOpciones(op) {
     ...(op.sin || []).map(s => `sin ${s.toLowerCase()}`),
     ...(op.extras || []).map(e => `+ ${e.nombre.toLowerCase()}`),
     op.bebida && `🥤 ${op.bebida.toLowerCase()}`,
+    op.llevar && '🥡 para llevar',
   ].filter(Boolean).join(' · ')
 }
 
 // Dos líneas iguales (mismo plato, misma forma, mismas notas y puesto) se suman.
-export const claveLinea = l => JSON.stringify([l.menu_item_id, l.presentacion_id || null, [...(l.sin || [])].sort(), [...(l.extras || [])].sort(), [...(l.adiciones || [])].sort(), l.bebida || null, l.notas || '', l.puesto || null])
+export const claveLinea = l => JSON.stringify([l.menu_item_id, l.presentacion_id || null, [...(l.sin || [])].sort(), [...(l.extras || [])].sort(), [...(l.adiciones || [])].sort(), l.bebida || null, l.notas || '', l.puesto || null, !!(l.llevar || l.opciones?.llevar)])
 
 // De la descripción de la carta salen los ingredientes que se pueden quitar.
 export function ingredientesDeTexto(t) {

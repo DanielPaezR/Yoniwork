@@ -21,7 +21,7 @@ const HORAS_OLVIDADA = 16;
 const diaNegocio = () => new Date(Date.now() - 11 * 3600000).toISOString().slice(0, 10);
 
 async function negociosDe(usuario) {
-  const { rows } = await pool.query('SELECT id, nombre, color, tipo, pedidos_qr FROM negocios WHERE activo ORDER BY id');
+  const { rows } = await pool.query('SELECT id, nombre, color, tipo, pedidos_qr, llamar_qr FROM negocios WHERE activo ORDER BY id');
   return rows.filter(n => puedeVerNegocio(usuario, n.id));
 }
 

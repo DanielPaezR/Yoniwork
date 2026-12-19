@@ -167,6 +167,9 @@ export function estadoMesa(m, cuentas, llamados = []) {
 }
 
 function textoEstado(e) {
+  // Alguien del personal está anotando el pedido de esta mesa ahora mismo.
+  const anota = (e.c?.atienden || []).find(p => p.anotando)
+  if (anota && ['atender', 'comiendo', 'cocina'].includes(e.estado)) return `✍️ ${anota.nombre.split(' ')[0]}`
   if (e.estado === 'libre') return 'libre'
   if (e.estado === 'limpiar') return '🧹 limpiar'
   if (e.estado === 'listo') return '🔔 llevar'
