@@ -40,6 +40,23 @@ export const sesion = {
   },
 }
 
+// Si a la persona le cambiaron el rol o el negocio, el servidor manda un
+// token nuevo: se guarda y la app vuelve a cargar con lo que ahora le toca.
+function revisarTokenNuevo(resp) {
+  const nuevo = resp.headers.get('X-Token-Nuevo')
+  if (!nuevo || nuevo === sesion.token()) return
+  try {
+    const datos = JSON.parse(atob(nuevo.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')))
+    const antes = sesion.usuario() || {}
+    sesion.guardar(nuevo, { ...antes, nombre: datos.nombre, rol: datos.rol, negocio_id: datos.negocio_id })
+    clear(cacheStore).catch(() => {})
+    if (antes.rol !== datos.rol || antes.negocio_id !== datos.negocio_id) {
+      alert(datos.rol === 'admin' ? 'Ahora tienes acceso de administrador.' : `Te cambiaron el acceso: ahora eres ${datos.rol}.`)
+      window.location.replace('/')
+    }
+  } catch { /* token raro: se ignora */ }
+}
+
 // ---------- HTTP ----------
 export async function pedir(metodo, ruta, cuerpo) {
   let resp
@@ -56,6 +73,7 @@ export async function pedir(metodo, ruta, cuerpo) {
     throw new ErrorRed('Sin conexión')
   }
   const datos = await resp.json().catch(() => ({}))
+  revisarTokenNuevo(resp)
   if (resp.status === 401 && ruta !== '/auth/login') sesion.cerrar()
   if (!resp.ok) throw new ErrorApi(datos.error || 'Algo salió mal', resp.status)
   return datos

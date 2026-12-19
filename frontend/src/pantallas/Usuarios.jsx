@@ -3,7 +3,7 @@ import Cabecera from '../componentes/Cabecera'
 import { useNavigate } from 'react-router-dom'
 import { UserPlus, KeyRound } from 'lucide-react'
 import { Hoja } from '../componentes/InventarioHojas'
-import { useDatos, pedir } from '../servicios/api'
+import { useDatos, pedir, sesion } from '../servicios/api'
 
 // Yoni crea los accesos de los encargados (Sebastián y Laura).
 export default function Usuarios() {
@@ -65,15 +65,35 @@ export default function Usuarios() {
         {ok && <p className="positivo">{ok}</p>}
         <button className="boton primario grande"><UserPlus size={16} /> Crear acceso</button>
       </form>
-      {elegido && <EditarAcceso u={elegido} alCerrar={() => setElegido(null)} alGuardar={() => { setElegido(null); recargar() }} />}
+      {elegido && <EditarAcceso u={elegido} negocios={negocios || []} alCerrar={() => setElegido(null)} alGuardar={() => { setElegido(null); recargar() }} />}
     </>
   )
 }
 
 // Ponerle contraseña nueva a quien la olvidó, o quitarle / devolverle el acceso.
-function EditarAcceso({ u, alCerrar, alGuardar }) {
+const ROLES = [
+  ['encargado', 'Encargado', 'Maneja la caja de su negocio: cobra, abre y cierra, gastos, mesas, menú del día e inventario.'],
+  ['mesero', 'Mesero', 'Solo la caja: abre mesas, toma y cambia pedidos y marca mesas limpias. No cobra ni ve plata.'],
+  ['admin', 'Admin', 'Ve y maneja todo, en todos los negocios, igual que Yoni.'],
+]
+const nombreRol = r => ROLES.find(x => x[0] === r)?.[1] || r
+
+function EditarAcceso({ u, negocios, alCerrar, alGuardar }) {
   const [clave, setClave] = useState('')
   const [aviso, setAviso] = useState('')
+  const [rol, setRol] = useState(u.rol)
+  const [negocioId, setNegocioId] = useState(u.negocio_id)
+  const [errorRol, setErrorRol] = useState('')
+  const soyYo = sesion.usuario()?.id === u.id
+  const cambio = rol !== u.rol || (rol !== 'admin' && negocioId !== u.negocio_id)
+  async function guardarRol() {
+    setErrorRol('')
+    if (rol !== 'admin' && !negocioId) return setErrorRol('Elige el negocio')
+    const neg = negocios.find(n => n.id === negocioId)?.nombre
+    if (!confirm(`¿Cambiar a ${u.nombre} a ${nombreRol(rol)}${rol !== 'admin' ? ` de ${neg}` : ''}? Le cambia en su celular en menos de un minuto.`)) return
+    try { await pedir('PATCH', `/auth/usuarios/${u.id}`, { rol, negocio_id: rol === 'admin' ? null : negocioId }); alGuardar() }
+    catch (err) { setErrorRol(err.message) }
+  }
   async function ponerClave(e) {
     e.preventDefault()
     try { await pedir('POST', `/auth/usuarios/${u.id}/clave`, { nueva: clave }); setAviso(`Listo: ${u.nombre} entra con "${clave}" y la app le pedirá cambiarla.`); setClave('') }
@@ -86,6 +106,28 @@ function EditarAcceso({ u, alCerrar, alGuardar }) {
   return (
     <Hoja titulo={u.nombre} alCerrar={alCerrar}>
       <p className="tenue">Entra con <b>{u.usuario}</b></p>
+      {!soyYo && (
+        <div className="editar-rol">
+          <h4>Rol</h4>
+          <div className="chips">
+            {ROLES.map(([k, t]) => (
+              <button type="button" key={k} className={`chip ${rol === k ? 'activo' : ''}`} onClick={() => setRol(k)}>{t}</button>
+            ))}
+          </div>
+          <p className="tenue pequeño">{ROLES.find(x => x[0] === rol)?.[2]}</p>
+          {rol !== 'admin' && (
+            <div className="chips">
+              {negocios.map(n => (
+                <button type="button" key={n.id} className={`chip cuenta ${negocioId === n.id ? 'activo' : ''}`} style={{ '--color': n.color }}
+                  onClick={() => setNegocioId(n.id)}>{n.nombre}</button>
+              ))}
+            </div>
+          )}
+          {errorRol && <p className="error">{errorRol}</p>}
+          {cambio && <button className="boton primario grande" onClick={guardarRol}>Guardar el cambio de rol</button>}
+        </div>
+      )}
+      <h4>Contraseña</h4>
       <form onSubmit={ponerClave}>
         <input className="campo" placeholder="Contraseña nueva (mínimo 6)" value={clave} minLength={6} onChange={e => setClave(e.target.value)} required />
         <button className="boton primario grande"><KeyRound size={16} /> Ponerle esta contraseña</button>

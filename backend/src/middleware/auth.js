@@ -11,11 +11,35 @@ function firmar(usuario) {
   );
 }
 
+// El token dura 30 días, pero el rol, el negocio y si sigue activo se
+// revisan contra la base (con un caché corto): así un cambio de rol o
+// quitar el acceso aplica de una vez, sin esperar a que el token venza.
+const CACHE_MS = 20 * 1000;
+const cacheUsuarios = new Map(); // id → { u, en }
+const olvidarUsuario = id => cacheUsuarios.delete(Number(id));
+async function usuarioActual(id) {
+  const g = cacheUsuarios.get(id);
+  if (g && Date.now() - g.en < CACHE_MS) return g.u;
+  const { pool } = require('../db');
+  const { rows: [u] } = await pool.query('SELECT id, nombre, rol, negocio_id, activo FROM usuarios WHERE id = $1', [id]);
+  cacheUsuarios.set(id, { u: u || null, en: Date.now() });
+  return u || null;
+}
+
 function autenticar(req, res, next) {
   const token = (req.headers.authorization || '').split(' ')[1];
   if (!token) return res.status(401).json({ error: 'Inicia sesión' });
-  jwt.verify(token, JWT_SECRET, (err, usuario) => {
+  jwt.verify(token, JWT_SECRET, async (err, usuario) => {
     if (err) return res.status(401).json({ error: 'La sesión expiró, vuelve a entrar' });
+    let u;
+    try { u = await usuarioActual(Number(usuario.id)); }
+    catch (e) { return next(e); }
+    if (!u || !u.activo) return res.status(401).json({ error: 'Ya no tienes acceso. Habla con Yoni.' });
+    if (u.rol !== usuario.rol || (u.negocio_id || null) !== (usuario.negocio_id || null) || u.nombre !== usuario.nombre) {
+      // Le cambiaron el rol o el negocio: vale lo de la base y se le manda un token nuevo.
+      usuario = { id: u.id, nombre: u.nombre, rol: u.rol, negocio_id: u.negocio_id };
+      res.set('X-Token-Nuevo', firmar(usuario));
+    }
     req.usuario = usuario;
     if (usuario.rol === 'mesero' && !permitidoMesero(req)) {
       return res.status(403).json({ error: 'Eso lo hace el encargado' });
@@ -63,4 +87,4 @@ function puedeVerNegocio(usuario, negocioId) {
   return usuario.rol === 'admin' || !usuario.negocio_id || Number(usuario.negocio_id) === Number(negocioId);
 }
 
-module.exports = { firmar, autenticar, requiereRol, puedeVerNegocio };
+module.exports = { firmar, autenticar, requiereRol, puedeVerNegocio, olvidarUsuario };

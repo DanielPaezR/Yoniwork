@@ -1660,3 +1660,5 @@ body:has(.carta-tema-noche) { --c-fondo-body: #110f1a; }
 .cocina-prueba { margin: 8px 12px 0; padding: 10px 14px; border-radius: 10px; background: #fff4cf; color: #5a3e00; font-weight: 600; }
 .hoja-qr.una { grid-template-columns: minmax(0, 260px); justify-content: center; }
 .aviso.positivo-fondo { background: #e9f7ef; border: 1px solid #b9e4c9; color: #1c5a35; padding: 10px 12px; border-radius: 10px; margin-top: 10px; }
+.editar-rol { margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid var(--borde); }
+.hoja h4, .editar-rol h4 { margin: 10px 0 6px; font-size: 14px; color: var(--tenue); }

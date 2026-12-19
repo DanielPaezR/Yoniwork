@@ -269,3 +269,7 @@ Todo, menos la recepción de Yoni y la configuración del menú, funciona sin se
 - Blanco: libre. Gris rayado: por limpiar. Amarillo: sentados sin pedir (reloj desde que se abrió). Naranja que late: llaman al mesero, piden la cuenta o hay pedido por QR (reloj desde el llamado). Azul: esperando la comida (🍳 platos en cocina y reloj desde el plato más viejo). Verde que late: comida lista para llevar a la mesa (reloj desde que la cocina la sacó). Lila: ya les entregaron todo (🍽 reloj desde la última entrega y el total).
 - Se pone en rojo (borde y reloj) cuando lleva mucho: lista sin llevar 5 min, llamado sin atender 5 min, sentados sin pedir 10 min, en cocina 25 min (a los 15 el reloj se pone ámbar, igual que en la cocina). Los límites están en TARDE (componentes/PlanoMesas.jsx).
 - Si otro mesero está anotando en esa mesa sale una etiqueta "✍️ nombre" encima, sin tapar el reloj.
+
+## Cambiar el rol de un usuario
+- En Más → Usuarios, tocando a la persona: elegir Encargado, Mesero o Admin y el negocio, y "Guardar el cambio de rol". Nadie se cambia el rol a sí mismo.
+- El servidor ya no confía solo en el token (dura 30 días): revisa rol, negocio y si está activo contra la base, con un caché de 20 s. Si cambió, responde con un token nuevo en la cabecera X-Token-Nuevo; la app lo guarda, avisa y vuelve a cargar con lo que le toca. Quitarle el acceso también corta la sesión abierta de una vez (antes seguía entrando hasta que venciera el token).

@@ -1,7 +1,7 @@
 const express = require('express');
 const bcrypt = require('bcryptjs');
 const { pool } = require('../db');
-const { firmar, autenticar, requiereRol } = require('../middleware/auth');
+const { firmar, autenticar, requiereRol, olvidarUsuario } = require('../middleware/auth');
 
 const r = express.Router();
 
@@ -69,12 +69,27 @@ r.post('/usuarios/:id/clave', autenticar, requiereRol('admin'), async (req, res)
   rowCount ? res.json({ ok: true }) : res.status(404).json({ error: 'No existe' });
 });
 
-// Activar o desactivar un acceso.
+// Activar o desactivar un acceso, o cambiarle el rol y el negocio.
 r.patch('/usuarios/:id', autenticar, requiereRol('admin'), async (req, res) => {
-  if (Number(req.params.id) === req.usuario.id) return res.status(400).json({ error: 'No puedes desactivarte a ti mismo' });
-  const { rows: [u] } = await pool.query('UPDATE usuarios SET activo = $2 WHERE id = $1 RETURNING id, nombre, usuario, rol, negocio_id, activo',
-    [Number(req.params.id) || 0, Boolean(req.body?.activo)]);
-  u ? res.json(u) : res.status(404).json({ error: 'No existe' });
+  const id = Number(req.params.id) || 0;
+  const b = req.body || {};
+  if (id === req.usuario.id) return res.status(400).json({ error: b.rol !== undefined ? 'No puedes cambiar tu propio rol' : 'No puedes desactivarte a ti mismo' });
+  const { rows: [antes] } = await pool.query('SELECT id, rol, negocio_id, activo FROM usuarios WHERE id = $1', [id]);
+  if (!antes) return res.status(404).json({ error: 'No existe' });
+  const rol = b.rol !== undefined ? b.rol : antes.rol;
+  if (!['admin', 'encargado', 'mesero'].includes(rol)) return res.status(400).json({ error: 'Rol inválido' });
+  let negocio = rol === 'admin' ? null : (b.negocio_id !== undefined ? Number(b.negocio_id) || null : antes.negocio_id);
+  if (rol !== 'admin' && !negocio) return res.status(400).json({ error: 'Elige el negocio' });
+  if (negocio) {
+    const { rowCount } = await pool.query('SELECT 1 FROM negocios WHERE id = $1', [negocio]);
+    if (!rowCount) return res.status(400).json({ error: 'Ese negocio no existe' });
+  }
+  const activo = b.activo !== undefined ? Boolean(b.activo) : antes.activo;
+  const { rows: [u] } = await pool.query(
+    'UPDATE usuarios SET activo = $2, rol = $3, negocio_id = $4 WHERE id = $1 RETURNING id, nombre, usuario, rol, negocio_id, activo',
+    [id, activo, rol, negocio]);
+  olvidarUsuario(id);
+  res.json(u);
 });
 
 module.exports = r;
