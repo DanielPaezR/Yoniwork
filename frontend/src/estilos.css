@@ -1592,14 +1592,13 @@ body:has(.carta-tema-noche) { --c-fondo-body: #110f1a; }
 
 /* ---------- plano con el aspecto de la discoteca (La Estación) ----------
    Como el local en las fotos: piso de baldosa de barro en cuadros, paredes
-   crema, mesitas cuadradas de pino con sillas negras de metal (y algunas
-   blancas de madera gastada), cojines de cuero vinotinto, barra de ladrillo
+   crema, mesitas cuadradas con sillas negras de metal, cojines de cuero vinotinto, barra de ladrillo
    con su tapa de madera y sillas altas, puertas verdes, el mural de la calle
    colonial, la pantalla, y arriba a la izquierda la tarima de madera con su
-   escalera; debajo de la tarima, el baño. El centro de cada mesa sigue con
-   el color de su estado. */
+   escalera; debajo de la tarima, el baño. Las mesas no llevan madera: su
+   color es el de su estado (libre, ocupada, llamando…). */
 .plano.tema-disco {
-  --e-libre: #ecd3a6; --e-libre-b: #2a211b;
+  --e-libre: #fffaf1; --e-libre-b: #2a211b;
   border: 6px solid #eadfb4; box-shadow: inset 0 0 0 1px #c9b98a;
   background:
     radial-gradient(ellipse 60% 40% at 15% 100%, rgba(255, 240, 200, .22), transparent 70%),
@@ -1609,18 +1608,14 @@ body:has(.carta-tema-noche) { --c-fondo-body: #110f1a; }
   color: #3a2a1e;
 }
 .plano.tema-disco.editando { border-color: #7a5a2a; }
-/* Mesitas de pino con base negra y sus sillas negras de metal alrededor. */
+/* Mesitas con sus sillas negras de metal alrededor; el centro va con el color del estado. */
 .tema-disco .mesa-plano { border-width: 3px; color: #2a1a10; box-shadow: 0 3px 6px rgba(30, 8, 0, .4); }
-.tema-disco .mesa-plano.e-libre { background: repeating-linear-gradient(90deg, #efd6a8 0 8px, #e6c993 8px 9px, #edd2a0 9px 15px); border-color: #2a211b; }
 .tema-disco .mesa-plano.e-libre small { color: #6b4a2a; }
 .tema-disco .mesa-plano strong { color: #2a1a10; }
 .tema-disco .mesa-plano::after { content: ''; position: absolute; inset: -8px -8px; z-index: -1; pointer-events: none;
   background:
     linear-gradient(#1b1b1b 0 0) 50% 0 / 34% 7px no-repeat, linear-gradient(#1b1b1b 0 0) 50% 100% / 34% 7px no-repeat,
     linear-gradient(#1b1b1b 0 0) 0 50% / 7px 34% no-repeat, linear-gradient(#1b1b1b 0 0) 100% 50% / 7px 34% no-repeat; }
-/* Algunas son de madera blanca gastada. */
-.tema-disco .mesa-plano.cuadrada.e-libre:nth-of-type(4n+3) { background: radial-gradient(circle at 30% 40%, rgba(120,100,80,.18) 0 8%, transparent 9%), radial-gradient(circle at 70% 70%, rgba(120,100,80,.15) 0 6%, transparent 7%), repeating-linear-gradient(90deg, #f3efe6 0 10px, #e2ddd2 10px 11px); border-color: #b9b2a4; }
-.tema-disco .mesa-plano.e-limpiar { background: repeating-linear-gradient(135deg, #e6d3b0 0 6px, #fff 6px 12px); }
 .tema-disco .mesa-plano.elegida { outline-color: #2d7a45; }
 /* Cojines: banca de cuero vinotinto acolchada contra la pared. */
 .tema-disco .mesa-plano.sofa { border-top-color: #6d1f26; border-top-width: 11px; }
