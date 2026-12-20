@@ -522,7 +522,7 @@ export default function PlanoMesas({ negocioId, mesas, cuentas, llamados, alToca
           })}
         </div>
       ) : (visibles.length > 0 || editando) && (
-        <div ref={plano} className={`plano ${editando ? 'editando' : ''}`} style={{ aspectRatio: `${g.columnas} / ${g.filas}` }}
+        <div ref={plano} className={`plano ${editando ? 'editando' : ''} ${esDisco ? 'tema-disco' : ''}`} style={{ aspectRatio: `${g.columnas} / ${g.filas}` }}
           onPointerMove={mover} onPointerUp={soltar} onPointerCancel={soltar}
           onClick={ev => { if (editando && ev.target === plano.current) setElegida(null) }}>
           {[...pintadas].map(([k, id]) => {
@@ -554,6 +554,7 @@ export default function PlanoMesas({ negocioId, mesas, cuentas, llamados, alToca
             const vertical = e.alto / asp > e.ancho * 1.4
             return (
               <div key={e.clave} style={estilo} className={`elemento el-${e.tipo} ${vertical ? 'vertical' : ''} ${elegida === 'e' + e.clave ? 'elegida' : ''}`}
+                data-nombre={(e.etiqueta || '').toLowerCase()}
                 onPointerDown={ev => abajo(ev, 'e' + e.clave, e)}>
                 <span>{t.icono && <i>{t.icono}</i>}{e.etiqueta}</span>
               </div>

@@ -1705,3 +1705,57 @@ body:has(.carta-tema-noche) { --c-fondo-body: #110f1a; }
 .servicio-check strong { display: flex; align-items: center; gap: 6px; }
 .servicio-check small { display: block; }
 .servicio-check:has(input:checked) { border-color: var(--exito, #1d9a60); background: color-mix(in srgb, var(--exito, #1d9a60) 8%, var(--superficie)); }
+
+/* ---------- plano con el aspecto de la discoteca (La Estación) ----------
+   Piso oscuro con luces de colores, cojines de terciopelo, barra de madera
+   con sus sillas altas, puertas verdes, mural y pantalla encendida. Los
+   colores de estado de las mesas se mantienen para que se lean igual. */
+.plano.tema-disco {
+  --e-libre: #2b2140; --e-libre-b: #6f5aa3;
+  border-color: #3a2d55;
+  background:
+    radial-gradient(ellipse 55% 35% at 30% 55%, rgba(214, 70, 255, .20), transparent 70%),
+    radial-gradient(ellipse 50% 30% at 70% 25%, rgba(40, 200, 255, .16), transparent 70%),
+    radial-gradient(ellipse 45% 25% at 60% 85%, rgba(255, 80, 150, .12), transparent 70%),
+    repeating-linear-gradient(0deg, rgba(255,255,255,.025) 0 1px, transparent 1px 28px),
+    repeating-linear-gradient(90deg, rgba(255,255,255,.025) 0 1px, transparent 1px 28px),
+    #17111f;
+  color: #efe8ff;
+}
+.plano.tema-disco.editando { border-color: #c77dff; }
+.tema-disco .mesa-plano { color: #17324a; box-shadow: 0 2px 8px rgba(0,0,0,.45); }
+.tema-disco .mesa-plano.e-libre { color: #f1eaff; box-shadow: 0 0 0 1px rgba(150,120,220,.25), 0 0 12px rgba(160,110,255,.18); }
+.tema-disco .mesa-plano.e-libre small { color: #b9a9d6; }
+.tema-disco .mesa-plano.e-limpiar { background: repeating-linear-gradient(135deg, #3a3348 0 6px, #2a2338 6px 12px); color: #e6def5; }
+.tema-disco .mesa-plano.e-limpiar small { color: #c8bce0; }
+.tema-disco .mesa-plano.elegida { outline-color: #c77dff; }
+/* Cojines fijos: respaldo de terciopelo. */
+.tema-disco .mesa-plano.sofa { border-top-color: #b43bd8; border-top-width: 9px; }
+.tema-disco .mesa-plano.sofa.e-libre { background: linear-gradient(180deg, #3d2558, #2b2140 55%); }
+.tema-disco .mesa-plano.sofa::after { content: ''; position: absolute; top: -9px; left: 12%; right: 12%; height: 9px; pointer-events: none;
+  background: repeating-linear-gradient(90deg, rgba(255,255,255,.16) 0 1.5px, transparent 1.5px 25%); }
+/* Cosas del salón */
+.tema-disco .elemento { color: #cbbde6; }
+.tema-disco .el-texto { color: #9d8fbb; letter-spacing: .02em; }
+.tema-disco .el-pared { background: repeating-linear-gradient(90deg, #4a2f2a 0 10px, #3a2420 10px 11px); }
+.tema-disco .el-barra { color: #fff3df; font-weight: 700; letter-spacing: .04em; border: 1.5px solid #3b2414;
+  background: repeating-linear-gradient(0deg, #6b4428 0 5px, #5d3a22 5px 9px, #74492b 9px 12px); box-shadow: 0 0 14px rgba(255,170,60,.35); }
+.tema-disco .el-barra.vertical { background: repeating-linear-gradient(90deg, #6b4428 0 5px, #5d3a22 5px 9px, #74492b 9px 12px); }
+/* Sillas altas a lo largo de la barra, del lado del salón. */
+.tema-disco .el-barra::after { content: ''; position: absolute; pointer-events: none;
+  left: 6%; right: 6%; top: 100%; height: 12px; margin-top: 3px;
+  background: radial-gradient(circle, #d9a35b 3.5px, #3b2414 4.5px, transparent 5px) 0 50% / 20px 12px repeat-x; }
+.tema-disco .el-barra.vertical::after { left: auto; right: 100%; top: 6%; bottom: 6%; width: 12px; height: auto; margin: 0 3px 0 0;
+  background: radial-gradient(circle, #d9a35b 3.5px, #3b2414 4.5px, transparent 5px) 50% 0 / 12px 20px repeat-y; }
+.tema-disco .el-puerta { border-color: #5f6f86; color: #b8c4d6; }
+.tema-disco .el-puerta[data-nombre*="puerta"] { border: 0; background: linear-gradient(90deg, #1f6b3c, #2d8a50); color: #d8ffe6; border-radius: 3px; box-shadow: 0 0 8px rgba(60,200,120,.3); }
+.tema-disco .el-ventana { background: repeating-linear-gradient(90deg, #22344a 0 14px, #2e4560 14px 16px); border-color: #4c6a8c; color: #a9c6e6; }
+.tema-disco .el-cuadro { border: 0; color: #fff; font-weight: 700; text-shadow: 0 1px 2px rgba(0,0,0,.6);
+  background: linear-gradient(160deg, #ff5fa2, #ffb347 30%, #ffe66d 45%, #4fd1c5 65%, #6c63ff 85%); }
+.tema-disco .el-cuadro[data-nombre*="pantalla"], .tema-disco .el-cuadro[data-nombre*="tv"], .tema-disco .el-cuadro[data-nombre*="tele"] {
+  background: linear-gradient(180deg, #0b2540, #123a63); border: 2px solid #0a0a12; color: #9fe3ff; box-shadow: 0 0 14px rgba(80,190,255,.55); }
+.tema-disco .el-cuadro i { display: none; }
+.tema-disco .el-planta { filter: saturate(1.2); }
+.tema-disco .celda { border-color: #4b3d68; background: rgba(255,255,255,.04); color: #8f7fb3; }
+.tema-disco .celda.destino { border-color: #c77dff; background: rgba(199,125,255,.25); }
+.tema-disco .plano-pista { color: #a99cc7; }
