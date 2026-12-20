@@ -21,6 +21,11 @@ async function api(metodo, ruta, cuerpo) {
   return d
 }
 
+// Platos de pescado: son los que más hay que adelantar. Se reconocen por el
+// nombre del plato o por lo que eligieron (Proteína: pescado…).
+const PESCADO = /pescad|mojarra|trucha|bagre|tilapia|salm[oó]n|sierra|r[oó]balo|bocachico|cachama|corvina|merluza|bacalao|at[uú]n|camar[oó]n|marisc|ceviche|langostino|sudado de pesc/i
+const esPescado = i => PESCADO.test([i.nombre, i.opciones?.presentacion, ...(i.opciones?.elegidas || []).map(e => e.nombre)].filter(Boolean).join(' '))
+
 const leer = (k, d) => { try { return localStorage.getItem(k) ?? d } catch { return d } }
 const guardar = (k, v) => { try { localStorage.setItem(k, v) } catch {} }
 
@@ -34,7 +39,7 @@ export default function Cocina() {
   const [letra, setLetra] = useState(() => Number(leer('cocina_letra', 1)) || 1)
   const [sonido, setSonido] = useState(() => leer('cocina_sonido', '1') === '1')
   const [empezado, setEmpezado] = useState(false)
-  const [conResumen, setConResumen] = useState(() => leer('cocina_resumen', '1') === '1')
+  const [conResumen, setConResumen] = useState(() => leer('cocina_lista', '1') === '1')
   const [ocupado, setOcupado] = useState({})
   const vistos = useRef(null)
   // Comandas nuevas: suena UN tono al llegar y quedan marcadas como "NUEVO"
@@ -176,23 +181,37 @@ export default function Cocina() {
   const pendientes = datos.comandas.filter(c => !c.listo && !(c.cancelada && ocultas.includes(c.clave)))
   const listas = datos.comandas.filter(c => c.listo).slice(-6).reverse()
   const tarde = pendientes.filter(c => !c.cancelada && minutos(c.creado_en) >= 25).length
-  // Resumen para adelantar por tandas: cuánto hay de cada plato por preparar
-  // entre todos los pedidos, con el detalle de cómo lo pidieron.
-  const resumen = (() => {
-    const platos = new Map()
-    for (const c of pendientes) {
-      if (c.cancelada) continue
-      for (const i of c.items) {
-        if (i.estado !== 'pendiente') continue
-        const p = platos.get(i.nombre) || { nombre: i.nombre, total: 0, formas: new Map() }
-        p.total += i.cantidad
-        const forma = [i.opciones?.presentacion, ...(i.opciones?.elegidas || []).map(e => e.nombre)].filter(Boolean).join(', ').toLowerCase()
-        if (forma) p.formas.set(forma, (p.formas.get(forma) || 0) + i.cantidad)
-        platos.set(i.nombre, p)
-      }
-    }
-    return [...platos.values()].sort((a, b) => b.total - a.total)
-  })()
+  // Lista lateral: cada pedido en corto (solo nombres de los platos) para ver
+  // desde que entra qué hay que ir adelantando. Arriba, lo urgente: los
+  // domicilios y los pedidos con pescado.
+  const porHacer = c => c.items.filter(i => i.estado === 'pendiente')
+  const urgente = c => !c.cancelada && (c.domicilio || porHacer(c).some(esPescado))
+  const enCorto = pendientes.filter(c => !c.cancelada && porHacer(c).length)
+  const primero = enCorto.filter(urgente)
+  const demas = enCorto.filter(c => !urgente(c))
+  const tiempo = m => m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`
+  // Platos iguales del mismo pedido en un solo renglón (5 Sancocho).
+  const juntar = items => [...items.reduce((m, i) => {
+    const x = m.get(i.nombre) || { nombre: i.nombre, cantidad: 0, pescado: false }
+    x.cantidad += i.cantidad; x.pescado ||= esPescado(i)
+    return m.set(i.nombre, x)
+  }, new Map()).values()]
+  const verPedido = clave => {
+    const t = fila.current?.querySelector(`[data-clave="${clave}"]`)
+    if (!t) return
+    t.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    t.classList.remove('senalada'); void t.offsetWidth; t.classList.add('senalada')
+  }
+  const pedidoCorto = c => (
+    <button key={c.clave} className={`lc-pedido ${c.domicilio ? 'domicilio' : ''} ${minutos(c.creado_en) >= 25 ? 'tarde' : minutos(c.creado_en) >= 15 ? 'demora' : ''}`} onClick={() => verPedido(c.clave)}>
+      <span className="lc-cabeza"><b>{c.domicilio ? '🛵 ' : ''}{nombreDe(c)}</b><small>{tiempo(minutos(c.creado_en))}</small></span>
+      {juntar(porHacer(c)).map(i => (
+        <span key={i.nombre} className={`lc-plato ${i.pescado ? 'pescado' : ''}`}>
+          <b>{i.cantidad}</b> {i.pescado ? '🐟 ' : ''}{i.nombre}
+        </span>
+      ))}
+    </button>
+  )
   const nombreDe = c => c.domicilio ? (c.nombre || 'Domicilio') : c.mesa ? (/^\d+$/.test(c.mesa) ? `Mesa ${c.mesa}` : c.mesa) : c.nombre || 'Para llevar'
 
   return (
@@ -216,7 +235,7 @@ export default function Cocina() {
         <button onClick={() => cambiarLetra(-0.1)} aria-label="Letra más pequeña"><ZoomOut size={20} /></button>
         <button onClick={() => cambiarLetra(0.1)} aria-label="Letra más grande"><ZoomIn size={20} /></button>
         <button onClick={cambiarSonido} aria-label={sonido ? 'Silenciar' : 'Activar sonido'}>{sonido ? <Volume2 size={20} /> : <VolumeX size={20} />}</button>
-        <button className={`cocina-probar ${conResumen ? 'activo' : ''}`} onClick={() => { const v = !conResumen; setConResumen(v); guardar('cocina_resumen', v ? '1' : '0') }}>Resumen</button>
+        <button className={`cocina-probar ${conResumen ? 'activo' : ''}`} onClick={() => { const v = !conResumen; setConResumen(v); guardar('cocina_lista', v ? '1' : '0') }}>Lista</button>
         <button className="cocina-probar" onClick={probar}><BellRing size={18} /> Probar sonido</button>
         <button onClick={pantallaCompleta} aria-label="Pantalla completa"><Maximize size={20} /></button>
       </header>
@@ -268,18 +287,18 @@ export default function Cocina() {
         </button>
       )}
 
-      {conResumen && resumen.length > 0 && (
-        <div className="cocina-resumen">
-          <b>Por preparar:</b>
-          {resumen.map(p => (
-            <span key={p.nombre}>
-              <b className="cr-total">{p.total}</b> {p.nombre}
-              {p.formas.size > 1 || (p.formas.size === 1 && [...p.formas.values()][0] < p.total)
-                ? <small> ({[...p.formas].map(([f, n]) => `${n} ${f}`).join(' · ')})</small>
-                : p.formas.size === 1 ? <small> ({[...p.formas.keys()][0]})</small> : null}
-            </span>
-          ))}
-        </div>
+      <div className="cocina-cuerpo">
+      {conResumen && enCorto.length > 0 && (
+        <aside className="cocina-lateral">
+          {primero.length > 0 && <>
+            <h3 className="lc-titulo urgente">⚡ Adelantar primero</h3>
+            {primero.map(pedidoCorto)}
+          </>}
+          {demas.length > 0 && <>
+            <h3 className="lc-titulo">{primero.length ? 'Los demás' : 'Pedidos'} ({demas.length})</h3>
+            {demas.map(pedidoCorto)}
+          </>}
+        </aside>
       )}
       {pendientes.length === 0 && <div className="cocina-vacia"><span>🍳</span>Sin pedidos por ahora<small>Cuando llegue uno suena el timbre</small></div>}
 
@@ -290,8 +309,8 @@ export default function Cocina() {
           const vivos = x => x.items.filter(i => i.estado !== 'anulado')
           const Icono = c.domicilio ? Bike : c.origen === 'qr' ? QrCode : UserRound
           return (
-            <section key={c.clave} onClick={() => (nuevas.includes(c.clave) || cambios.includes(c.clave)) && visto(c.clave)}
-              className={`comanda ${c.cancelada ? 'cancelada' : m >= 25 ? 'tarde' : m >= 15 ? 'demora' : ''} ${nuevas.includes(c.clave) ? 'nueva' : ''} ${cambios.includes(c.clave) ? 'cambiada' : ''}`}>
+            <section key={c.clave} data-clave={c.clave} onClick={() => (nuevas.includes(c.clave) || cambios.includes(c.clave)) && visto(c.clave)}
+              className={`comanda ${c.cancelada ? 'cancelada' : m >= 25 ? 'tarde' : m >= 15 ? 'demora' : ''} ${nuevas.includes(c.clave) ? 'nueva' : ''} ${cambios.includes(c.clave) ? 'cambiada' : ''} ${c.domicilio ? 'domicilio' : ''}`}>
               <div className="comanda-cabeza">
                 <Icono size={22} className="comanda-icono" />
                 <div className="crece">
@@ -313,11 +332,11 @@ export default function Cocina() {
                   )
                   return (
                     <li key={i.id}>
-                      <button className={`comanda-item ${listo ? 'listo' : ''}`} disabled={ocupado['i' + i.id]}
+                      <button className={`comanda-item ${listo ? 'listo' : ''} ${esPescado(i) ? 'pescado' : ''}`} disabled={ocupado['i' + i.id]}
                         onClick={() => marcar(i, listo ? 'pendiente' : 'listo')}>
                         <b className="ci-cant">{i.cantidad}</b>
                         <span className="ci-texto">
-                          <span className="ci-nombre">{i.nombre}{i.puesto ? <small> · P{i.puesto}</small> : null}{i.cambiado_en && <em className="ci-cambio">CAMBIÓ</em>}</span>
+                          <span className="ci-nombre">{esPescado(i) ? '🐟 ' : ''}{i.nombre}{i.puesto ? <small> · P{i.puesto}</small> : null}{i.cambiado_en && <em className="ci-cambio">CAMBIÓ</em>}</span>
                           {i.opciones?.presentacion && <span className="ci-pres">{i.opciones.presentacion}</span>}
                           {(i.opciones?.elegidas || []).map(e => <span key={e.grupo} className="ci-pres">{e.nombre}</span>)}
                           {(i.opciones?.sin || []).map(s => <span key={s} className="ci-sin">SIN {s.toUpperCase()}</span>)}
@@ -340,6 +359,7 @@ export default function Cocina() {
           )
         })}
       </main>
+      </div>
 
       {listas.length > 0 && (
         <footer className="cocina-listas">
