@@ -1794,3 +1794,7 @@ body:has(.carta-tema-noche) { --c-fondo-body: #110f1a; }
 .tema-restaurante .el-planta { font-size: 18px; filter: drop-shadow(0 2px 2px rgba(60,90,40,.3)); }
 .tema-restaurante .el-texto { color: #8a6a48; }
 .tema-restaurante .celda { border-color: #cfb48e; background: rgba(255,255,255,.3); color: #b08f69; }
+/* Vista previa de las tarjetas QR con el diseño del negocio. */
+.qr-tarjeta.diseño { padding: 8px; gap: 8px; }
+.qr-tarjeta.diseño img, .qr-tarjeta.diseño .qr-vacio { max-width: 240px; aspect-ratio: 530 / 787; border-radius: 12px; }
+@media print { .qr-tarjeta.diseño { border: 0; padding: 0; } }

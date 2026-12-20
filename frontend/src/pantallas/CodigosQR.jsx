@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Printer, ExternalLink, Copy, Download } from 'lucide-react'
-import QRCode from 'qrcode'
 import Cabecera from '../componentes/Cabecera'
 import { useDatos, pedir } from '../servicios/api'
-import { hojasDeTarjetas, hojaAfiche, pdfDeHojas, descargar } from '../servicios/pdfQR'
+import { hojasDeTarjetas, hojaAfiche, pdfDeHojas, descargar, imagenTarjeta, temaDe } from '../servicios/pdfQR'
 
 // Códigos QR para imprimir.
 //  - Si desde el QR NO se pide ni se llama al mesero: es solo para ver la
@@ -28,13 +27,21 @@ export default function CodigosQR() {
   const urlCarta = carta?.carta?.carta_token ? `${location.origin}/carta/${carta.carta.carta_token}` : null
   const ayudaMesa = negocio?.pedidos_qr ? 'Escanea para ver la carta y pedir' : 'Escanea para ver la carta o llamar al mesero'
 
+  const tema = temaDe(negocio)
+  const tituloMesa = m => (/^\d+$/.test(m.nombre) ? `Mesa ${m.nombre}` : m.nombre)
+  const datosCarta = { tema, negocio: negocio?.nombre || '', titulo: 'Nuestra carta', ayuda: 'Escanea para ver la carta', url: urlCarta }
+
+  // Vista previa: la misma tarjeta que sale en el PDF.
   useEffect(() => {
+    if (!negocio) return
     let vivo = true
-    const lista = porMesa ? (mesas?.mesas || []).map(m => [m.id, urlMesa(m)]) : urlCarta ? [['carta', urlCarta]] : []
-    Promise.all(lista.map(async ([k, u]) => [k, await QRCode.toDataURL(u, { margin: 1, width: 360, color: { dark: '#17324a' } })]))
+    const lista = porMesa
+      ? (mesas?.mesas || []).map(m => [m.id, { tema, negocio: negocio.nombre, titulo: tituloMesa(m), ayuda: ayudaMesa, url: urlMesa(m) }])
+      : urlCarta ? [['carta', datosCarta]] : []
+    Promise.all(lista.map(async ([k, t]) => [k, await imagenTarjeta(t, 360)]))
       .then(pares => vivo && setImagenes(Object.fromEntries(pares)))
     return () => { vivo = false }
-  }, [mesas, porMesa, urlCarta])
+  }, [mesas, porMesa, urlCarta, negocio?.nombre, tema, ayudaMesa])
 
   async function alternar(campo) {
     if (campo === 'pedidos_qr' && !negocio.pedidos_qr && !confirm('¿Seguro? Yoni prefiere que en el local los pedidos los tome el mesero. Los clientes de domicilio piden por el enlace de domicilios.')) return
@@ -48,12 +55,12 @@ export default function CodigosQR() {
       let hojas
       if (porMesa) {
         hojas = await hojasDeTarjetas(mesas.mesas.map(m => ({
-          negocio: negocio.nombre, titulo: /^\d+$/.test(m.nombre) ? `Mesa ${m.nombre}` : m.nombre, ayuda: ayudaMesa, url: urlMesa(m),
+          tema, negocio: negocio.nombre, titulo: tituloMesa(m), ayuda: ayudaMesa, url: urlMesa(m),
         })))
       } else {
-        // Un afiche grande + una hoja con 6 copias para poner en las mesas.
-        const t = { negocio: negocio.nombre, titulo: 'Nuestra carta', ayuda: 'Escanea para ver la carta', url: urlCarta }
-        hojas = [await hojaAfiche({ ...t, titulo: 'Mira nuestra carta', ayuda: 'Escanea con la cámara del celular' }), ...(await hojasDeTarjetas(Array(6).fill(t)))]
+        // Un afiche grande + una hoja con 4 copias para poner en las mesas.
+        const t = datosCarta
+        hojas = [await hojaAfiche({ ...t, titulo: 'Mira nuestra carta', ayuda: 'Escanea con la cámara del celular' }), ...(await hojasDeTarjetas(Array(4).fill(t)))]
       }
       // Sin tildes ni símbolos: algunos navegadores no respetan el nombre si los tiene.
       const nombre = `QR ${negocio.nombre}${porMesa ? ' por mesa' : ''}`.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9 _-]/g, '').trim().replace(/\s+/g, '-') + '.pdf'
@@ -100,22 +107,16 @@ export default function CodigosQR() {
       </div>
       <div className={`hoja-qr ${porMesa ? '' : 'una'}`}>
         {porMesa ? mesas?.mesas.map(m => (
-          <div key={m.id} className="qr-tarjeta">
-            <small>{negocio?.nombre}</small>
-            {imagenes[m.id] ? <img src={imagenes[m.id]} alt={`QR mesa ${m.nombre}`} /> : <div className="qr-vacio" />}
-            <strong>{/^\d+$/.test(m.nombre) ? `Mesa ${m.nombre}` : m.nombre}</strong>
-            <span>{ayudaMesa}</span>
+          <div key={m.id} className="qr-tarjeta diseño">
+            {imagenes[m.id] ? <img src={imagenes[m.id]} alt={`QR ${tituloMesa(m)}`} /> : <div className="qr-vacio" />}
             <div className="fila no-imprimir">
               <a className="boton chico" href={urlMesa(m)} target="_blank" rel="noreferrer"><ExternalLink size={13} /> Abrir</a>
               <button className="boton chico" onClick={() => navigator.clipboard?.writeText(urlMesa(m))}><Copy size={13} /> Copiar</button>
             </div>
           </div>
         )) : urlCarta && (
-          <div className="qr-tarjeta">
-            <small>{negocio?.nombre}</small>
+          <div className="qr-tarjeta diseño">
             {imagenes.carta ? <img src={imagenes.carta} alt="QR de la carta" /> : <div className="qr-vacio" />}
-            <strong>Nuestra carta</strong>
-            <span>Escanea para ver la carta</span>
             <div className="fila no-imprimir">
               <a className="boton chico" href={urlCarta} target="_blank" rel="noreferrer"><ExternalLink size={13} /> Abrir</a>
               <button className="boton chico" onClick={() => navigator.clipboard?.writeText(urlCarta)}><Copy size={13} /> Copiar</button>
