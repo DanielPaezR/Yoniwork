@@ -39,7 +39,8 @@ function etiquetaBebidas(valor, permitidas) {
 
 // El menú del día se escoge por plato: los platos que el ciclo trae para
 // hoy (Pollo sudado, Cerdo asado…). La sopa y lo que acompaña no se escoge.
-const ACOMPANA_RE = /^\s*(sopa|crema|caldo|consom|jugo|bebida|postre|entrada|principio|acompa)/i;
+// Lo que viene con todos los almuerzos (la sopa): va junto al título, no como botón.
+const ACOMPANA_RE = /^\s*(sopa|crema|consom)/i;
 async function platosDelDia(db, negocioId) {
   const { cicloDe } = require('../rutas/dia');
   const c = await cicloDe(db, negocioId);
