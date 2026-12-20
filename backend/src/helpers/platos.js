@@ -44,9 +44,11 @@ async function platosDelDia(db, negocioId) {
   const { cicloDe } = require('../rutas/dia');
   const c = await cicloDe(db, negocioId);
   const d = c?.dias.find(x => x.fecha === c.hoy);
-  return (d?.platos || [])
+  const todos = (d?.platos || [])
     .map(p => ({ nombre: String(p.nombre || '').trim(), incluye: String(p.incluye || '').trim() }))
-    .filter(p => p.nombre && !ACOMPANA_RE.test(p.nombre));
+    .filter(p => p.nombre);
+  // platos: para escoger; acompanan: lo que viene con todos (la sopa…).
+  return { platos: todos.filter(p => !ACOMPANA_RE.test(p.nombre)), acompanan: todos.filter(p => ACOMPANA_RE.test(p.nombre)) };
 }
 
 async function conOpciones(db, items) {
@@ -75,7 +77,8 @@ async function conOpciones(db, items) {
     ...i,
     presentaciones: pres.rows.filter(p => p.item_id === i.id).map(({ item_id, ...p }) => p),
     ingredientes: ings.rows.filter(g => g.item_id === i.id).map(({ item_id, ...g }) => g),
-    platos_dia: deMenuDia.get(i.id) || [],
+    platos_dia: deMenuDia.get(i.id)?.platos || [],
+    ...(deMenuDia.has(i.id) ? { acompanan_dia: deMenuDia.get(i.id).acompanan } : {}),
     incluye_bebida: deBebida.has(i.id),
     bebidas: deBebida.get(i.id) || [],
   }));

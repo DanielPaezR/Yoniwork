@@ -1738,9 +1738,6 @@ body:has(.carta-tema-noche) { --c-fondo-body: #110f1a; }
 
 /* Toma rápida: platos del día con un botón por carne */
 .hoy-rapido { margin: 12px 0; display: flex; flex-direction: column; gap: 10px; }
-.hoy-texto { display: flex; flex-direction: column; gap: 4px; border: 1px solid #ffd98a; background: #fff8e6; border-radius: 12px; padding: 10px 12px; font-size: 15px; line-height: 1.4; color: #3b2a00; white-space: pre-line; }
-.hoy-texto b { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: #8a5a00; }
-.hoy-texto .hoy-bebidas { font-weight: 600; }
 .hoy-nombre { display: block; font-weight: 700; margin: 0 0 4px 2px; font-size: 13px; text-transform: uppercase; letter-spacing: .03em; }
 .hoy-botones { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
 .hoy-btn { position: relative; min-height: 54px; border-radius: 14px; border: 2px solid #8fd3ff; background: #eef8ff; color: #10202f; font-weight: 700; font-size: 16px; padding: 6px 8px; }
@@ -1753,3 +1750,5 @@ body:has(.carta-tema-noche) { --c-fondo-body: #110f1a; }
 .toast-deshacer { position: fixed; left: 16px; right: 16px; bottom: calc(150px + env(safe-area-inset-bottom)); z-index: 30; display: flex; align-items: center; gap: 10px;
   background: #10202f; color: #fff; border-radius: 12px; padding: 10px 14px; font-weight: 600; box-shadow: 0 6px 20px rgba(0,0,0,.25); }
 .toast-deshacer button { border: 0; background: none; color: #ffe8a3; font-weight: 800; font-size: 15px; }
+.hoy-acompana { text-transform: none; letter-spacing: 0; font-weight: 500; opacity: .75; }
+.hoy-btn small { line-height: 1.2; margin-top: 2px; }

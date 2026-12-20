@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import Cabecera from '../componentes/Cabecera'
 import { useNavigate, useParams, useSearchParams, Link } from 'react-router-dom'
 import { Minus, Plus, Search, Clock, Trash2, Wallet, CalendarHeart, QrCode, ChefHat, Send, Check, Maximize2, X, Pencil, Combine, Bike, Bell, Receipt } from 'lucide-react'
-import { escribir, uuid, pedir, sesion, useDatos } from '../servicios/api'
+import { escribir, uuid, pedir, sesion } from '../servicios/api'
 import { useCaja, refCuenta, refItem, totalDe } from '../servicios/caja'
 import { tieneOpciones, textoOpciones, claveLinea, generalesDe, sinPrecio, eleccionDe, armar, gruposDe } from '../servicios/platos'
 import { pesos, pesosCorto } from '../utils/formato'
@@ -46,7 +46,6 @@ export default function Cuenta() {
   const [reemplazo, setReemplazo] = useState(null) // plato ya pedido que se va a cambiar por otro
   const [otros, setOtros] = useState(null) // otros del personal en esta misma cuenta
   const [deshacer, setDeshacer] = useState(null) // { k: claveLinea, nombre } del último toque rápido
-  const menuDia = useDatos(negocioId ? `/caja/menu-dia?negocio_id=${negocioId}` : null)
   useEffect(() => {
     if (!deshacer) return
     const t = setTimeout(() => setDeshacer(null), 4000)
@@ -110,7 +109,7 @@ export default function Cuenta() {
       const g = grupos.find(x => /carne|prote|seco|pesc|pollo/i.test(x.grupo)) || grupos[0]
       const corto = n => n.replace(/^con (carne de |la |el )?/i, '').replace(/^./, c => c.toUpperCase())
       const botones = (p.platos_dia?.length || 0) > 1
-        ? p.platos_dia.map(x => ({ k: `d${x.nombre}`, nombre: x.nombre, eleccion: { plato_dia: x.nombre, nombre: x.nombre }, es: l => l.plato_dia === x.nombre }))
+        ? p.platos_dia.map(x => ({ k: `d${x.nombre}`, nombre: x.nombre, detalle: x.incluye, eleccion: { plato_dia: x.nombre, nombre: x.nombre }, es: l => l.plato_dia === x.nombre }))
         : (p.presentaciones?.length || 0) > 1
         ? p.presentaciones.filter(x => x.precio > 0).map(x => ({ k: `p${x.id}`, nombre: corto(x.nombre), eleccion: { presentacion_id: x.id, nombre: x.nombre }, es: l => l.presentacion_id === x.id }))
         : g ? g.opciones.map(o => ({ k: `o${o.id}`, nombre: o.nombre, extra: o.precio, eleccion: { opcion_id: o.id, nombre: o.nombre }, es: l => (l.elegidas || []).includes(o.id) }))
@@ -136,8 +135,6 @@ export default function Cuenta() {
   const anticipo = cuenta.anticipo || 0
   const faltaMinimo = Math.max(0, (cuenta.consumo_minimo || 0) - total)
   const platoDe = id => caja.menu?.items.find(p => p.id === id)
-  const textoDia = (menuDia.datos?.texto || menuDia.datos?.del_ciclo?.texto || '').trim()
-  const bebidasDia = platosDia[0]?.plato.bebidas || []
   // Platos que traen bebida del día y aún no la tienen: los ya enviados
   // (aunque hayan salido) y los anotados. Las bebidas se anotan juntas al
   // final y se reparten: primero una por plato y las de más, entre todos.
@@ -452,26 +449,23 @@ export default function Cuenta() {
         </button>
       )}
 
-      {conCocina && (platosDia.length > 0 || textoDia) && (
+      {conCocina && platosDia.length > 0 && (
         <section className="hoy-rapido">
-          {textoDia && (
-            <div className="hoy-texto">
-              <b>Menú de hoy</b>
-              <span>{textoDia}</span>
-              {bebidasDia.length > 0 && <span className="hoy-bebidas">🥤 {bebidasDia.join(' · ')}</span>}
-            </div>
-          )}
           {platosDia.map(({ plato: p, botones: opciones }) => {
             const cuantos = f => borrador.filter(l => l.menu_item_id === p.id && f(l)).reduce((a, l) => a + l.cantidad, 0)
             const botones = (opciones || [{ k: 'solo', nombre: p.nombre, es: () => true }])
               .map(b => ({ ...b, n: cuantos(b.es), tocar: () => anotarRapido(p, b.eleccion) }))
             return (
               <div key={p.id} className="hoy-plato">
-                {opciones && <small className="hoy-nombre">{p.nombre}</small>}
+                {opciones && (
+                  <small className="hoy-nombre">{p.nombre}
+                    {p.acompanan_dia?.length > 0 && <span className="hoy-acompana"> · {p.acompanan_dia.map(a => (a.incluye ? `${a.nombre}: ${a.incluye}` : a.nombre)).join(' · ')}</span>}
+                  </small>
+                )}
                 <div className="hoy-botones">
                   {botones.map(b => (
                     <button key={b.k} className={`hoy-btn ${b.n ? 'con' : ''}`} onClick={b.tocar}>
-                      {b.nombre}{!opciones && <small>{pesosCorto(p.precio)}</small>}{b.extra > 0 && <small> +{pesosCorto(b.extra)}</small>}
+                      {b.nombre}{b.detalle && <small>{b.detalle}</small>}{!opciones && <small>{pesosCorto(p.precio)}</small>}{b.extra > 0 && <small> +{pesosCorto(b.extra)}</small>}
                       {b.n > 0 && <b className="insignia">{b.n}</b>}
                     </button>
                   ))}
