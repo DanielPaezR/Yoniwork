@@ -1472,7 +1472,7 @@ body:has(.carta-tema-noche) { --c-fondo-body: #110f1a; }
 .carta-hero.con-portada::before { opacity: 1; background: linear-gradient(180deg, rgba(0,0,0,.05) 20%, rgba(0,0,0,.72) 100%); }
 .carta-hero-contenido { position: relative; padding: 70px 20px 22px; width: 100%; }
 .carta-logo {
-  width: 74px; height: 74px; border-radius: 50%; object-fit: cover; display: grid; place-items: center;
+  width: 96px; height: 96px; border-radius: 50%; object-fit: cover; display: grid; place-items: center;
   border: 3px solid rgba(255,255,255,.9); box-shadow: 0 8px 24px rgba(0,0,0,.25); background: #fff; margin-bottom: 10px;
 }
 .carta-logo-letra { font-size: 36px; font-weight: 800; color: var(--c-acento); }

@@ -68,7 +68,7 @@ export default function CartaJuegos({ usuario }) {
   async function subir(tipo, archivo) {
     if (!archivo) return
     try {
-      const imagen = await achicarFoto(archivo, tipo === 'portada' ? 1400 : 500, 0.82)
+      const imagen = await achicarFoto(archivo, tipo === 'portada' ? 1400 : 500, 0.82, tipo === 'logo')
       const carta = await pedir('PUT', `/carta/imagen/${tipo}`, { negocio_id: id, imagen })
       setInfo(i => ({ ...i, carta }))
       avisar(tipo === 'portada' ? 'Portada lista' : 'Logo listo')
