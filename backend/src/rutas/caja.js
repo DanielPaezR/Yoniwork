@@ -637,12 +637,12 @@ r.get('/menu-dia', h(async (req, res) => {
   const { rows: [hoy] } = await pool.query(`SELECT texto, bebidas, actualizado_en FROM menu_dia WHERE negocio_id = $1 AND fecha = ${hoyBogota}`, [negocioId]);
   const { rows: [antes] } = hoy ? { rows: [] } : await pool.query(
     `SELECT texto, fecha FROM menu_dia WHERE negocio_id = $1 AND fecha < ${hoyBogota} AND texto <> '' ORDER BY fecha DESC LIMIT 1`, [negocioId]);
-  const { rows: [n] } = await pool.query('SELECT domicilio_token FROM negocios WHERE id = $1', [negocioId]);
+  const { rows: [n] } = await pool.query('SELECT domicilio_token, bebidas_fijas FROM negocios WHERE id = $1', [negocioId]);
   // El del ciclo para hoy (si hay ciclo y hoy le toca un día).
   const ciclo = await cicloDe(pool, negocioId);
   const delCiclo = ciclo?.dias.find(d => d.fecha === ciclo.hoy);
   res.set('Cache-Control', 'no-store').json({
-    texto: hoy?.texto || '', bebidas: hoy?.bebidas || [], anterior: antes || null, domicilio_token: n?.domicilio_token || null,
+    texto: hoy?.texto || '', bebidas: hoy?.bebidas || [], bebidas_fijas: n?.bebidas_fijas || [], anterior: antes || null, domicilio_token: n?.domicilio_token || null,
     del_ciclo: delCiclo && delCiclo.platos.length ? { dia: delCiclo.dia, total: ciclo.dias.length, texto: textoDia(delCiclo.platos) } : null,
     ciclo_fin: ciclo?.fin || null,
   });
@@ -669,9 +669,19 @@ r.put('/menu-dia/bebidas', h(async (req, res) => {
   res.json({ bebidas });
 }));
 
+// Bebidas que siempre hay (guandolo…), además de las del día.
+r.put('/menu-dia/bebidas-fijas', h(async (req, res) => {
+  const negocioId = negocioPermitido(req);
+  const lista = (Array.isArray(req.body.bebidas) ? req.body.bebidas : [])
+    .map(b => String(b || '').trim().slice(0, 40)).filter(Boolean);
+  const bebidas = lista.filter((b, i) => lista.findIndex(x => x.toLowerCase() === b.toLowerCase()) === i).slice(0, 8);
+  await pool.query('UPDATE negocios SET bebidas_fijas = $2 WHERE id = $1', [negocioId, JSON.stringify(bebidas)]);
+  res.json({ bebidas });
+}));
+
 r.post('/domicilios/enlace', h(async (req, res) => {
   const negocioId = negocioPermitido(req);
-  const { rows: [n] } = await pool.query('SELECT domicilio_token FROM negocios WHERE id = $1', [negocioId]);
+  const { rows: [n] } = await pool.query('SELECT domicilio_token, bebidas_fijas FROM negocios WHERE id = $1', [negocioId]);
   let token = n?.domicilio_token;
   if (!token || req.body.nuevo) {
     token = crypto.randomBytes(9).toString('hex');

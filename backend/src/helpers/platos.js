@@ -4,10 +4,17 @@
 
 // Agrega a cada plato sus presentaciones e ingredientes activos.
 // Bebidas del día del negocio (las que escribieron hoy, hora Colombia).
+// Más las fijas del negocio (guandolo…): si hoy no escribieron jugos, se
+// ofrece "Jugo del día" junto a las fijas.
 async function bebidasDeHoy(db, negocioId) {
   const { rows: [m] } = await db.query(
-    `SELECT bebidas FROM menu_dia WHERE negocio_id = $1 AND fecha = (now() AT TIME ZONE 'America/Bogota')::date`, [negocioId]);
-  return Array.isArray(m?.bebidas) ? m.bebidas : [];
+    `SELECT (SELECT bebidas FROM menu_dia WHERE negocio_id = n.id AND fecha = (now() AT TIME ZONE 'America/Bogota')::date) AS bebidas,
+            n.bebidas_fijas AS fijas
+       FROM negocios n WHERE n.id = $1`, [negocioId]);
+  const hoy = Array.isArray(m?.bebidas) ? m.bebidas : [];
+  const fijas = Array.isArray(m?.fijas) ? m.fijas : [];
+  const lista = [...(hoy.length || !fijas.length ? hoy : ['Jugo del día']), ...fijas];
+  return lista.filter((b, i) => lista.findIndex(x => x.toLowerCase() === b.toLowerCase()) === i);
 }
 
 async function conOpciones(db, items) {

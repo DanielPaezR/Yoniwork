@@ -1841,3 +1841,4 @@ body:has(.carta-tema-noche) { --c-fondo-body: #110f1a; }
 .carta-opciones { display: block; font-size: 12.5px; line-height: 1.35; margin-top: 3px; color: var(--c-tenue, var(--tenue)); }
 .carta-opciones b { color: var(--c-acento, var(--texto)); font-weight: 700; }
 .carta-opciones .sin-partir { white-space: nowrap; }
+.bebidas-fijas-titulo { margin: 14px 0 6px; font-size: 13px; color: var(--tenue); }

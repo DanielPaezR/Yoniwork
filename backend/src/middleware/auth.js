@@ -80,7 +80,7 @@ const RUTAS_MESERO = [
   ['POST', /^\/api\/barra\/(entregar-todo|confirmar)$/],
   // Menú del día (lo que hay hoy, bebidas, enlace de domicilios) y su ciclo.
   ['GET', /^\/api\/caja\/menu-dia$/],
-  ['PUT', /^\/api\/caja\/menu-dia(\/bebidas)?$/],
+  ['PUT', /^\/api\/caja\/menu-dia(\/bebidas|\/bebidas-fijas)?$/],
   ['POST', /^\/api\/caja\/domicilios\/enlace$/],
   ['GET', /^\/api\/menu-ciclo$/],
   ['PUT', /^\/api\/menu-ciclo$/],

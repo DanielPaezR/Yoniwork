@@ -201,7 +201,7 @@ function MenuDelDia({ negocioId, negocio, alCerrar }) {
             <button className="boton chico" onClick={() => setTexto(datos.anterior.texto)}>Usar el último ({new Date(datos.anterior.fecha).toLocaleDateString('es-CO', { weekday: 'long', timeZone: 'UTC' })})</button>
           )}
           {texto !== null && <button className="boton" onClick={() => guardar()}>Guardar</button>}
-          <BebidasDelDia negocioId={negocioId} bebidas={datos.bebidas || []} alGuardar={recargar} />
+          <BebidasDelDia negocioId={negocioId} bebidas={datos.bebidas || []} fijas={datos.bebidas_fijas || []} alGuardar={recargar} />
           <div className="fila">
             <button className="boton crece" onClick={copiar} disabled={!valor.trim()}><Copy size={15} /> Copiar</button>
             <button className="boton whatsapp crece" onClick={enviar} disabled={!valor.trim()}><Send size={15} /> WhatsApp</button>
@@ -283,21 +283,26 @@ export function DatosDomicilio({ cuenta, total = 0, alGuardar }) {
 }
 
 // Bebidas del día: en los platos que la incluyen, cada persona elige una.
-const SUGERIDAS = ['Jugo de mora', 'Jugo de maracuyá', 'Jugo de guayaba', 'Limonada', 'Guandolo', 'Jugo de lulo', 'Jugo de mango']
-function BebidasDelDia({ negocioId, bebidas, alGuardar }) {
+const SUGERIDAS = ['Jugo de mora', 'Jugo de maracuyá', 'Jugo de guayaba', 'Limonada', 'Jugo de lulo', 'Jugo de mango']
+function BebidasDelDia({ negocioId, bebidas, fijas = [], alGuardar }) {
   const [nueva, setNueva] = useState('')
+  const [nuevaFija, setNuevaFija] = useState('')
   const [guardando, setGuardando] = useState(false)
-  async function guardar(lista) {
+  async function guardar(lista, ruta = 'bebidas') {
     setGuardando(true)
-    try { await pedir('PUT', '/caja/menu-dia/bebidas', { negocio_id: negocioId, bebidas: lista }); alGuardar() }
+    try { await pedir('PUT', `/caja/menu-dia/${ruta}`, { negocio_id: negocioId, bebidas: lista }); alGuardar() }
     catch (e) { alert(e.message === 'Sin conexión' ? 'Necesitas señal para guardar las bebidas.' : e.message) }
     finally { setGuardando(false) }
   }
   const agregar = b => { const t = b.trim(); if (t && !bebidas.some(x => x.toLowerCase() === t.toLowerCase())) guardar([...bebidas, t]); setNueva('') }
+  const agregarFija = b => { const t = b.trim(); if (t && !fijas.some(x => x.toLowerCase() === t.toLowerCase())) guardar([...fijas, t], 'bebidas-fijas'); setNuevaFija('') }
   return (
     <div className="bebidas-dia">
       <h3>🥤 Bebidas del día</h3>
-      <p className="tenue pequeño">Con los almuerzos cada persona elige una. Si no escribes ninguna, no se pregunta.</p>
+      <p className="tenue pequeño">
+        Con los almuerzos cada persona elige una: el jugo de hoy{fijas.length ? ` o ${fijas.join(', ').toLowerCase()}` : ''}.
+        {fijas.length ? ' Si no escribes el jugo, se pregunta "Jugo del día".' : ' Si no escribes ninguna, no se pregunta.'}
+      </p>
       <div className="chips">
         {bebidas.map(b => (
           <button key={b} className="chip activo" disabled={guardando} onClick={() => guardar(bebidas.filter(x => x !== b))}>{b} ✕</button>
@@ -313,6 +318,17 @@ function BebidasDelDia({ negocioId, bebidas, alGuardar }) {
           <button key={s} className="chip mini" disabled={guardando} onClick={() => agregar(s)}>+ {s}</button>
         ))}
       </div>
+      <h4 className="bebidas-fijas-titulo">Siempre hay (todos los días)</h4>
+      <div className="chips">
+        {fijas.map(b => (
+          <button key={b} className="chip activo" disabled={guardando} onClick={() => confirm(`¿Quitar ${b} de las bebidas de todos los días?`) && guardar(fijas.filter(x => x !== b), 'bebidas-fijas')}>{b} ✕</button>
+        ))}
+        {!fijas.length && <span className="tenue pequeño">Ninguna. Ej. Guandolo.</span>}
+      </div>
+      <form className="fila" onSubmit={e => { e.preventDefault(); agregarFija(nuevaFija) }}>
+        <input className="campo crece" placeholder="Ej. Guandolo" value={nuevaFija} maxLength={40} onChange={e => setNuevaFija(e.target.value)} />
+        <button className="boton" disabled={!nuevaFija.trim() || guardando}>Agregar</button>
+      </form>
     </div>
   )
 }
