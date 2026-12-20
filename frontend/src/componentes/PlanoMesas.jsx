@@ -201,6 +201,13 @@ const quienAnota = e => (e.c?.atienden || []).find(p => p.anotando)?.nombre.spli
 
 const clasesEstado = e => `e-${e.estado}${e.tarde ? ' tarde' : e.demora ? ' demora' : ''}`
 
+// Para el tamaño del nombre: la palabra más larga manda, y las largas
+// (Ventilador, Ventana) se achican un poco más para que no se partan.
+function letrasDe(nombre) {
+  const larga = Math.max(...String(nombre || '').split(/\s+/).map(w => w.length))
+  return larga > 6 ? larga * 1.2 : Math.max(5, larga)
+}
+
 export default function PlanoMesas({ negocioId, mesas, cuentas, llamados, alTocar, alGuardar, esDisco = false, puedeAcomodar = true }) {
   const [vista, setVista] = useState(() => { try { return localStorage.getItem('caja_vista') || 'plano' } catch { return 'plano' } })
   const [editando, setEditando] = useState(null) // { mesas, elementos, g, zonas, modo, pincel, zonasNuevas } mientras se acomoda
@@ -564,7 +571,7 @@ export default function PlanoMesas({ negocioId, mesas, cuentas, llamados, alToca
             const e = estados[m.id]
             const f = flotante?.id === m.id ? flotante : null
             const [sc, sr] = spanDe(m)
-            const estilo = { left: `${f ? f.x : m.pos_x}%`, top: `${f ? f.y : m.pos_y}%`, width: `${m.ancho}%`, height: `${m.alto}%`, '--letras': Math.max(5, ...m.nombre.split(/\s+/).map(w => w.length)), '--sc': sc, '--sr': sr }
+            const estilo = { left: `${f ? f.x : m.pos_x}%`, top: `${f ? f.y : m.pos_y}%`, width: `${m.ancho}%`, height: `${m.alto}%`, '--letras': letrasDe(m.nombre), '--sc': sc, '--sr': sr }
             return (
               <button key={m.id} style={estilo}
                 className={`mesa-plano ${m.forma} ${sc * sr > 1 ? 'juntas' : ''} ${clasesEstado(e)} ${e.principal ? 'unida' : ''} ${elegida === 'm' + m.id ? 'elegida' : ''} ${f ? 'flotando' : ''}`}
