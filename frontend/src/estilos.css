@@ -1591,58 +1591,97 @@ body:has(.carta-tema-noche) { --c-fondo-body: #110f1a; }
 .servicio-check:has(input:checked) { border-color: var(--exito, #1d9a60); background: color-mix(in srgb, var(--exito, #1d9a60) 8%, var(--superficie)); }
 
 /* ---------- plano con el aspecto de la discoteca (La Estación) ----------
-   Piso oscuro con luces de colores, cojines de terciopelo, barra de madera
-   con sus sillas altas, puertas verdes, mural y pantalla encendida. Los
-   colores de estado de las mesas se mantienen para que se lean igual. */
+   Como el local en las fotos: piso de baldosa de barro en cuadros, paredes
+   crema, mesitas cuadradas de pino con sillas negras de metal (y algunas
+   blancas de madera gastada), cojines de cuero vinotinto, barra de ladrillo
+   con su tapa de madera y sillas altas, puertas verdes, el mural de la calle
+   colonial, la pantalla, y arriba a la izquierda la tarima de madera con su
+   escalera; debajo de la tarima, el baño. El centro de cada mesa sigue con
+   el color de su estado. */
 .plano.tema-disco {
-  --e-libre: #2b2140; --e-libre-b: #6f5aa3;
-  border-color: #3a2d55;
+  --e-libre: #ecd3a6; --e-libre-b: #2a211b;
+  border: 6px solid #eadfb4; box-shadow: inset 0 0 0 1px #c9b98a;
   background:
-    radial-gradient(ellipse 55% 35% at 30% 55%, rgba(214, 70, 255, .20), transparent 70%),
-    radial-gradient(ellipse 50% 30% at 70% 25%, rgba(40, 200, 255, .16), transparent 70%),
-    radial-gradient(ellipse 45% 25% at 60% 85%, rgba(255, 80, 150, .12), transparent 70%),
-    repeating-linear-gradient(0deg, rgba(255,255,255,.025) 0 1px, transparent 1px 28px),
-    repeating-linear-gradient(90deg, rgba(255,255,255,.025) 0 1px, transparent 1px 28px),
-    #17111f;
-  color: #efe8ff;
+    radial-gradient(ellipse 60% 40% at 15% 100%, rgba(255, 240, 200, .22), transparent 70%),
+    repeating-linear-gradient(90deg, rgba(60, 20, 10, .45) 0 1.5px, transparent 1.5px 26px),
+    repeating-linear-gradient(0deg, rgba(60, 20, 10, .45) 0 1.5px, transparent 1.5px 26px),
+    conic-gradient(#a8492f 25%, #8f3b27 0 50%, #a8492f 0 75%, #b45537 0) 0 0 / 52px 52px;
+  color: #3a2a1e;
 }
-.plano.tema-disco.editando { border-color: #c77dff; }
-.tema-disco .mesa-plano { color: #17324a; box-shadow: 0 2px 8px rgba(0,0,0,.45); }
-.tema-disco .mesa-plano.e-libre { color: #f1eaff; box-shadow: 0 0 0 1px rgba(150,120,220,.25), 0 0 12px rgba(160,110,255,.18); }
-.tema-disco .mesa-plano.e-libre small { color: #b9a9d6; }
-.tema-disco .mesa-plano.e-limpiar { background: repeating-linear-gradient(135deg, #3a3348 0 6px, #2a2338 6px 12px); color: #e6def5; }
-.tema-disco .mesa-plano.e-limpiar small { color: #c8bce0; }
-.tema-disco .mesa-plano.elegida { outline-color: #c77dff; }
-/* Cojines fijos: respaldo de terciopelo. */
-.tema-disco .mesa-plano.sofa { border-top-color: #b43bd8; border-top-width: 9px; }
-.tema-disco .mesa-plano.sofa.e-libre { background: linear-gradient(180deg, #3d2558, #2b2140 55%); }
-.tema-disco .mesa-plano.sofa::after { content: ''; position: absolute; top: -9px; left: 12%; right: 12%; height: 9px; pointer-events: none;
-  background: repeating-linear-gradient(90deg, rgba(255,255,255,.16) 0 1.5px, transparent 1.5px 25%); }
+.plano.tema-disco.editando { border-color: #7a5a2a; }
+/* Mesitas de pino con base negra y sus sillas negras de metal alrededor. */
+.tema-disco .mesa-plano { border-width: 3px; color: #2a1a10; box-shadow: 0 3px 6px rgba(30, 8, 0, .4); }
+.tema-disco .mesa-plano.e-libre { background: repeating-linear-gradient(90deg, #efd6a8 0 8px, #e6c993 8px 9px, #edd2a0 9px 15px); border-color: #2a211b; }
+.tema-disco .mesa-plano.e-libre small { color: #6b4a2a; }
+.tema-disco .mesa-plano strong { color: #2a1a10; }
+.tema-disco .mesa-plano::after { content: ''; position: absolute; inset: -8px -8px; z-index: -1; pointer-events: none;
+  background:
+    linear-gradient(#1b1b1b 0 0) 50% 0 / 34% 7px no-repeat, linear-gradient(#1b1b1b 0 0) 50% 100% / 34% 7px no-repeat,
+    linear-gradient(#1b1b1b 0 0) 0 50% / 7px 34% no-repeat, linear-gradient(#1b1b1b 0 0) 100% 50% / 7px 34% no-repeat; }
+/* Algunas son de madera blanca gastada. */
+.tema-disco .mesa-plano.cuadrada.e-libre:nth-of-type(4n+3) { background: radial-gradient(circle at 30% 40%, rgba(120,100,80,.18) 0 8%, transparent 9%), radial-gradient(circle at 70% 70%, rgba(120,100,80,.15) 0 6%, transparent 7%), repeating-linear-gradient(90deg, #f3efe6 0 10px, #e2ddd2 10px 11px); border-color: #b9b2a4; }
+.tema-disco .mesa-plano.e-limpiar { background: repeating-linear-gradient(135deg, #e6d3b0 0 6px, #fff 6px 12px); }
+.tema-disco .mesa-plano.elegida { outline-color: #2d7a45; }
+/* Cojines: banca de cuero vinotinto acolchada contra la pared. */
+.tema-disco .mesa-plano.sofa { border-top-color: #6d1f26; border-top-width: 11px; }
+.tema-disco .mesa-plano.sofa::after { inset: auto 10% auto 10%; top: -11px; height: 11px; z-index: 2;
+  background: repeating-linear-gradient(90deg, transparent 0 7px, rgba(0,0,0,.35) 7px 8px, rgba(255,255,255,.12) 8px 9px); }
 /* Cosas del salón */
-.tema-disco .elemento { color: #cbbde6; }
-.tema-disco .el-texto { color: #9d8fbb; letter-spacing: .02em; }
-.tema-disco .el-pared { background: repeating-linear-gradient(90deg, #4a2f2a 0 10px, #3a2420 10px 11px); }
-.tema-disco .el-barra { color: #fff3df; font-weight: 700; letter-spacing: .04em; border: 1.5px solid #3b2414;
-  background: repeating-linear-gradient(0deg, #6b4428 0 5px, #5d3a22 5px 9px, #74492b 9px 12px); box-shadow: 0 0 14px rgba(255,170,60,.35); }
-.tema-disco .el-barra.vertical { background: repeating-linear-gradient(90deg, #6b4428 0 5px, #5d3a22 5px 9px, #74492b 9px 12px); }
-/* Sillas altas a lo largo de la barra, del lado del salón. */
+.tema-disco .elemento { color: #3a2a1e; }
+.tema-disco .el-texto { color: #3a2a1e; font-weight: 700; }
+.tema-disco .el-pared { background: #eadfb4; box-shadow: 0 1px 0 #c9b98a; }
+/* Barra: frente de ladrillo, tapa de madera oscura y sillas altas negras con asiento de madera. */
+.tema-disco .el-barra { color: #fff; font-weight: 800; letter-spacing: .04em; text-shadow: 0 1px 3px rgba(0,0,0,.85); border: 2px solid #2b1a10;
+  background:
+    linear-gradient(#4a2c18, #3a2212) 0 0 / 100% 30% no-repeat,
+    repeating-linear-gradient(0deg, transparent 0 7px, rgba(235,215,190,.55) 7px 8px),
+    repeating-linear-gradient(90deg, transparent 0 13px, rgba(235,215,190,.45) 13px 14px),
+    linear-gradient(#b0583a, #9b4a30); }
+.tema-disco .el-barra.vertical { background:
+    linear-gradient(90deg, #4a2c18, #3a2212) 0 0 / 34% 100% no-repeat,
+    repeating-linear-gradient(90deg, transparent 0 7px, rgba(235,215,190,.55) 7px 8px),
+    repeating-linear-gradient(0deg, transparent 0 13px, rgba(235,215,190,.45) 13px 14px),
+    linear-gradient(90deg, #b0583a, #9b4a30); }
 .tema-disco .el-barra::after { content: ''; position: absolute; pointer-events: none;
   left: 6%; right: 6%; top: 100%; height: 12px; margin-top: 3px;
-  background: radial-gradient(circle, #d9a35b 3.5px, #3b2414 4.5px, transparent 5px) 0 50% / 20px 12px repeat-x; }
+  background: radial-gradient(circle, #b07a45 3.5px, #151515 4px 5px, transparent 5.5px) 0 50% / 20px 12px repeat-x; }
 .tema-disco .el-barra.vertical::after { left: auto; right: 100%; top: 6%; bottom: 6%; width: 12px; height: auto; margin: 0 3px 0 0;
-  background: radial-gradient(circle, #d9a35b 3.5px, #3b2414 4.5px, transparent 5px) 50% 0 / 12px 20px repeat-y; }
-.tema-disco .el-puerta { border-color: #5f6f86; color: #b8c4d6; }
-.tema-disco .el-puerta[data-nombre*="puerta"] { border: 0; background: linear-gradient(90deg, #1f6b3c, #2d8a50); color: #d8ffe6; border-radius: 3px; box-shadow: 0 0 8px rgba(60,200,120,.3); }
-.tema-disco .el-ventana { background: repeating-linear-gradient(90deg, #22344a 0 14px, #2e4560 14px 16px); border-color: #4c6a8c; color: #a9c6e6; }
-.tema-disco .el-cuadro { border: 0; color: #fff; font-weight: 700; text-shadow: 0 1px 2px rgba(0,0,0,.6);
-  background: linear-gradient(160deg, #ff5fa2, #ffb347 30%, #ffe66d 45%, #4fd1c5 65%, #6c63ff 85%); }
+  background: radial-gradient(circle, #b07a45 3.5px, #151515 4px 5px, transparent 5.5px) 50% 0 / 12px 20px repeat-y; }
+/* Puertas verdes de madera con sus tableros. */
+.tema-disco .el-puerta { border: 0; color: #fff; font-weight: 700; text-shadow: 0 1px 2px rgba(0,0,0,.7); border-radius: 2px;
+  background: repeating-linear-gradient(90deg, transparent 0 46%, rgba(0,0,0,.25) 46% 54%, transparent 54% 100%), repeating-linear-gradient(0deg, #5f9a63 0 10px, #4f8754 10px 12px); box-shadow: 0 0 0 1.5px #2f5a35; }
+.tema-disco .el-puerta i { display: none; }
+/* Balcón hacia la calle: balaustres de madera. */
+.tema-disco .el-ventana { border: 2px solid #6b4a2a; color: #3a2a1e; font-weight: 700;
+  background: repeating-linear-gradient(90deg, #d9b57a 0 4px, transparent 4px 9px), linear-gradient(#fff8e4, #f3e6c0); }
+.tema-disco .el-ventana i { display: none; }
+/* Mural: la calle colonial de casas blancas con balcones, pintado como pared rota. */
+.tema-disco .el-cuadro { border: 2px solid #c58a5c; border-radius: 9px 3px 11px 4px; color: #3a2a1e; font-weight: 800; text-shadow: 0 0 3px #fff, 0 0 2px #fff;
+  background:
+    radial-gradient(circle, #6f6b63 1px, transparent 1.5px) 50% 0 / 4px 4px,
+    linear-gradient(90deg, transparent 0 32%, #a8a39a 32% 68%, transparent 68%),
+    repeating-linear-gradient(0deg, #fbf8f1 0 12px, #7a4a26 12px 16px, #fbf8f1 16px 20px); box-shadow: 0 0 0 2px #e7c49c; }
+.tema-disco .el-cuadro:not(.vertical) { background:
+    linear-gradient(#8c8a84 0 0) 0 100% / 100% 25% no-repeat,
+    repeating-linear-gradient(90deg, #f4f1ea 0 14px, #6b4a2a 14px 17px, #f4f1ea 17px 22px); }
 .tema-disco .el-cuadro[data-nombre*="pantalla"], .tema-disco .el-cuadro[data-nombre*="tv"], .tema-disco .el-cuadro[data-nombre*="tele"] {
-  background: linear-gradient(180deg, #0b2540, #123a63); border: 2px solid #0a0a12; color: #9fe3ff; box-shadow: 0 0 14px rgba(80,190,255,.55); }
+  background: linear-gradient(160deg, #2a2f36, #0e1114 60%); border: 2px solid #050505; border-radius: 2px; color: #dfe7ef; text-shadow: none; box-shadow: 0 3px 0 #6b4a2a; }
 .tema-disco .el-cuadro i { display: none; }
-.tema-disco .el-planta { filter: saturate(1.2); }
-.tema-disco .celda { border-color: #4b3d68; background: rgba(255,255,255,.04); color: #8f7fb3; }
-.tema-disco .celda.destino { border-color: #c77dff; background: rgba(199,125,255,.25); }
-.tema-disco .plano-pista { color: #a99cc7; }
+/* Tarima de madera rústica, vista desde arriba: tablas con la baranda de palos y la rueda verde. */
+.tema-disco .el-texto[data-nombre*="tarima"] { align-items: flex-start; padding-top: 4px; color: #fff3df; font-size: 12px; font-weight: 800; letter-spacing: .05em; text-shadow: 0 1px 3px rgba(0,0,0,.8);
+  border: 4px solid #4a2f1c; border-radius: 3px;
+  box-shadow: inset 0 0 0 3px #7a5534, inset 0 0 0 5px rgba(0,0,0,.25), 0 4px 8px rgba(0,0,0,.45);
+  background:
+    radial-gradient(circle at 88% 30%, transparent 0 7px, #2f8a4a 7px 10px, transparent 10.5px),
+    repeating-linear-gradient(0deg, #8a6440 0 9px, #6f4e30 9px 10px, #93704a 10px 18px, #5e4128 18px 19px); }
+.tema-disco .el-texto[data-nombre*="escalera"] { color: #fff3df; font-size: 9px; text-shadow: 0 1px 2px rgba(0,0,0,.8); border-left: 3px solid #4a2f1c; border-right: 3px solid #4a2f1c;
+  background: repeating-linear-gradient(0deg, #9a7650 0 6px, #3e2a1a 6px 8px); }
+.tema-disco .el-texto[data-nombre*="escalera"] span { writing-mode: vertical-rl; }
+.tema-disco .el-texto[data-nombre*="baño"] { z-index: 1; color: #3a2a1e; font-size: 10.5px; border-radius: 6px; border: 1.5px dashed #4a2f1c; background: rgba(246, 231, 184, .95); box-shadow: 0 1px 3px rgba(0,0,0,.35); }
+.tema-disco .el-planta { filter: drop-shadow(0 2px 2px rgba(0,0,0,.4)); }
+.tema-disco .celda { border-color: rgba(255,230,210,.55); background: rgba(255,255,255,.12); color: #ffe3cf; }
+.tema-disco .celda.destino { border-color: #fff3df; background: rgba(255,243,223,.3); }
+.tema-disco .plano-pista { color: #6b4a2a; }
 
 /* ---------- plano con el aspecto del restaurante (El Mirador) ----------
    Como el local: piso de baldosa roja con su boquilla, paredes blancas,
