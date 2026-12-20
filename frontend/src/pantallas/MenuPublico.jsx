@@ -133,12 +133,38 @@ export default function MenuPublico() {
     } catch (e) { setAviso(e.message) }
   }
 
+  // Lo que se puede escoger en cada plato, para verlo antes de pedir:
+  // presentaciones (con su precio si cambia), opciones (proteína, sabor…),
+  // adiciones con precio y la bebida del día que trae.
+  function detallesCarta(i) {
+    const lista = []
+    const pres = i.presentaciones || []
+    if (pres.length > 1) {
+      const distintos = new Set(pres.map(p => p.precio)).size > 1
+      lista.push({ titulo: 'Elige', opciones: pres.map(p => (distintos ? `${p.nombre} ${pesos(p.precio)}` : p.nombre)) })
+    }
+    const grupos = new Map()
+    for (const g of i.ingredientes || []) {
+      if (g.tipo !== 'opcion') continue
+      const k = (g.grupo || 'Opción').trim()
+      if (!grupos.has(k)) grupos.set(k, [])
+      grupos.get(k).push(g.precio > 0 ? `${g.nombre} (+${pesos(g.precio)})` : g.nombre)
+    }
+    for (const [titulo, opciones] of grupos) lista.push({ titulo, opciones })
+    const extras = (i.ingredientes || []).filter(g => g.tipo === 'extra' && g.precio > 0)
+    if (extras.length) lista.push({ titulo: 'Adiciones', opciones: extras.map(g => `${g.nombre} +${pesos(g.precio)}`) })
+    if (i.bebidas?.length) lista.push({ titulo: 'Bebida del día', opciones: i.bebidas })
+    return lista
+  }
+
   const tarjetaItem = i => (
     <div key={i.id} className={`carta-item ${i.disponible ? '' : 'agotado'} ${i.foto_url ? 'con-foto' : ''}`}>
       <div className="crece">
         <strong>{i.nombre}</strong>
         {i.descripcion && <small>{i.descripcion}</small>}
-        {i.disponible && i.presentaciones?.length > 1 && <small className="carta-presentaciones">{i.presentaciones.map(p => p.nombre).join(' · ')}</small>}
+        {i.disponible && detallesCarta(i).map(d => (
+          <small key={d.titulo} className="carta-opciones"><b>{d.titulo}:</b> {d.opciones.map((o, k) => <span key={k}>{k > 0 && ' · '}<span className="sin-partir">{o}</span></span>)}</small>
+        ))}
         <span className="carta-precio">{i.disponible ? precioDe(i) : 'Agotado'}</span>
       </div>
       {i.foto_url && (

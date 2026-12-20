@@ -1798,3 +1798,7 @@ body:has(.carta-tema-noche) { --c-fondo-body: #110f1a; }
 .qr-tarjeta.diseño { padding: 8px; gap: 8px; }
 .qr-tarjeta.diseño img, .qr-tarjeta.diseño .qr-vacio { max-width: 240px; aspect-ratio: 530 / 787; border-radius: 12px; }
 @media print { .qr-tarjeta.diseño { border: 0; padding: 0; } }
+/* Opciones de cada plato en la carta pública (proteína, presentaciones…). */
+.carta-opciones { display: block; font-size: 12.5px; line-height: 1.35; margin-top: 3px; color: var(--c-tenue, var(--tenue)); }
+.carta-opciones b { color: var(--c-acento, var(--texto)); font-weight: 700; }
+.carta-opciones .sin-partir { white-space: nowrap; }
