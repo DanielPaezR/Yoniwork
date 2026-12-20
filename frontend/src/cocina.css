@@ -214,3 +214,11 @@
 .cocina-principal { flex: 3 1 0; }
 .cocina-cola { flex: 1 1 0; min-width: 210px; max-width: 34%; }
 .cola-lista { grid-template-columns: 1fr; }
+
+/* Las 3 tarjetas de la izquierda tienen siempre el mismo ancho y alto
+   (aunque haya 1 o 2 pedidos). Lo que se achica es la letra de los platos. */
+.cocina-principal > .comanda { flex: 0 0 calc((100% - 20px) / 3); font-size: 1em; }
+.cocina-principal .comanda ul { --escala: 1; column-count: auto; column-width: auto; column-rule: none; font-size: calc(1em * var(--escala)); }
+.cocina-principal .comanda-item { padding: .4em .6em; gap: .5em; }
+.cocina-principal .ci-texto { gap: .15em; }
+.cocina-principal .ci-nota, .cocina-principal .ci-sin, .cocina-principal .ci-extra, .cocina-principal .ci-bebida { padding: .05em .5em; }

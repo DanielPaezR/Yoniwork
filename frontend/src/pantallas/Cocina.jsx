@@ -114,20 +114,20 @@ export default function Cocina() {
   }, [empezado])
 
   // Pantalla partida en dos: a la izquierda los 3 pedidos más viejos con todo
-  // el detalle (cada tarjeta del alto de la pantalla; si los platos no caben
-  // se achica la letra de esa tarjeta y, si hace falta, va en 2 columnas); a
-  // la derecha la cola con todos los demás, que se va corriendo sola.
+  // el detalle, en 3 tarjetas de tamaño fijo (si los platos no caben se
+  // achica su letra); a la derecha la cola con los demás, que pasa sola.
   const principal = useRef(null)
   const cola = useRef(null)
   const acomodar = useCallback(() => {
     for (const s of principal.current?.children || []) {
       const ul = s.querySelector('ul')
       if (!ul) continue
-      const sobra = () => ul.scrollWidth > ul.clientWidth + 1 || ul.scrollHeight > ul.clientHeight + 1
-      let escala = 1, cols = 1
-      s.style.setProperty('--escala', escala); s.style.setProperty('--cols', cols)
-      while (sobra() && escala > 0.7) s.style.setProperty('--escala', escala = Math.round((escala - 0.1) * 10) / 10)
-      if (sobra()) s.style.setProperty('--cols', cols = 2)
+      const sobra = () => ul.scrollHeight > ul.clientHeight + 1 || ul.scrollWidth > ul.clientWidth + 1
+      // La tarjeta no cambia de tamaño: si los platos no caben, se achica
+      // la letra de los platos (poco a poco) hasta que quepan.
+      let escala = 1
+      ul.style.setProperty('--escala', escala)
+      while (sobra() && escala > 0.4) ul.style.setProperty('--escala', escala = Math.round((escala - 0.05) * 100) / 100)
     }
   }, [])
   useLayoutEffect(acomodar, [datos, letra, nuevas, cambios, error, acomodar])
@@ -226,7 +226,7 @@ export default function Cocina() {
         {tarde > 0 && <span className="cocina-contador rojo">{tarde}<small>tarde</small></span>}
         {sinSenal && <span className="cocina-sin-senal">Sin señal…</span>}
         <span className="crece" />
-        <span className="cocina-hora">{new Date(Date.now() + desfase).toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' })}</span>
+        <span className="cocina-hora">{new Date(Date.now() + desfase).toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit', timeZone: 'America/Bogota' })}</span>
         <button onClick={() => cambiarLetra(-0.1)} aria-label="Letra más pequeña"><ZoomOut size={20} /></button>
         <button onClick={() => cambiarLetra(0.1)} aria-label="Letra más grande"><ZoomIn size={20} /></button>
         <button onClick={cambiarSonido} aria-label={sonido ? 'Silenciar' : 'Activar sonido'}>{sonido ? <Volume2 size={20} /> : <VolumeX size={20} />}</button>
