@@ -61,12 +61,15 @@ function gruposDe(ingredientes, aplica) {
 }
 
 // Lo que se eligió de cada grupo (ids). Falta uno → error con el grupo.
+// "Con leche" del grupo Chocolate se guarda "Chocolate con leche" (igual que el frontend).
+const nombreElegida = (grupo, nombre) => (/^(con|sin|en) /i.test(nombre) && grupo ? `${grupo.trim()} ${nombre.trim().toLowerCase()}` : nombre);
+
 function elegirDeGrupos(grupos, ids, nombre) {
   const elegidas = [];
   for (const { grupo, opciones } of grupos) {
     const o = opciones.find(x => ids.has(x.id));
     if (!o) throw new ErrorLinea(`Elige ${grupo.toLowerCase()} de ${nombre}`);
-    elegidas.push({ grupo, nombre: o.nombre, precio: o.precio });
+    elegidas.push({ grupo, nombre: nombreElegida(grupo, o.nombre), precio: o.precio });
   }
   return elegidas;
 }
@@ -115,7 +118,9 @@ async function armarLinea(db, negocioId, linea, { publico = false } = {}) {
     }
   }
   // Opciones para elegir del plato (sabor, proteína…): una por grupo.
-  const elegidas = elegirDeGrupos(gruposDe(completo.ingredientes, aplica), ids(linea.elegidas), plato.nombre);
+  // Un grupo que se llama como algo que quitaron (Chocolate) ya no aplica.
+  const quitados = new Set(sin.map(g => g.nombre.trim().toLowerCase()));
+  const elegidas = elegirDeGrupos(gruposDe(completo.ingredientes, g => aplica(g) && !quitados.has((g.grupo || '').trim().toLowerCase())), ids(linea.elegidas), plato.nombre);
   precio += elegidas.reduce((a, e) => a + e.precio, 0);
   precio += extras.reduce((a, g) => a + g.precio, 0);
   // Bebida del día: si hoy hay bebidas escritas, se elige una.

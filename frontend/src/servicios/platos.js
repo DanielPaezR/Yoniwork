@@ -5,17 +5,25 @@ export const tieneOpciones = (p, generales = []) => (p.presentaciones?.length ||
 
 // Grupos de opciones para elegir una (Sabor, Proteína…) que aplican a la
 // presentación: [{ grupo, opciones: [{ id, nombre, precio }] }].
-export function gruposDe(p, presId) {
+// Un grupo que se llama como algo que se puede quitar (Chocolate: con leche /
+// sin leche) depende de eso: si lo quitan, el grupo no aplica. sin = ids quitados.
+export function gruposDe(p, presId, sin = []) {
   const pres = presentacionDe(p, presId)
+  const quitados = new Set((p.ingredientes || []).filter(g => g.tipo === 'quitar' && sin.includes(g.id)).map(g => g.nombre.trim().toLowerCase()))
   const grupos = new Map()
   for (const g of p.ingredientes || []) {
     if (g.tipo !== 'opcion' || (g.presentaciones?.length && !(pres && g.presentaciones.includes(pres.id)))) continue
+    if (quitados.has((g.grupo || '').trim().toLowerCase())) continue
     const k = (g.grupo || 'Opción').trim()
     if (!grupos.has(k)) grupos.set(k, [])
     grupos.get(k).push(g)
   }
   return [...grupos].map(([grupo, opciones]) => ({ grupo, opciones }))
 }
+
+// "Con leche" del grupo Chocolate se guarda como "Chocolate con leche", para
+// que en la cocina y en la cuenta se entienda solo.
+export const nombreElegida = (grupo, nombre) => (/^(con|sin|en) /i.test(nombre) && grupo ? `${grupo.trim()} ${nombre.trim().toLowerCase()}` : nombre)
 
 // Precio 0 = aún no le ponen precio (no se vende).
 export const sinPrecio = p => (p.presentaciones?.length ? !p.presentaciones.some(x => x.precio > 0) : !(p.precio > 0))
@@ -57,13 +65,13 @@ export function armar(p, sel = {}, generales = []) {
   const precio = (pres ? pres.precio : p.precio) + todas.reduce((a, g) => a + g.precio, 0)
   const bebida = (p.bebidas || []).find(b => b === sel.bebida) || null
   // Una opción por grupo (sabor…). faltan = grupos sin elegir.
-  const grupos = gruposDe(p, pres?.id)
+  const grupos = gruposDe(p, pres?.id, sel.sin || [])
   const elegidasOp = grupos.map(g => g.opciones.find(o => (sel.elegidas || []).includes(o.id))).filter(Boolean)
   const faltan = grupos.filter(g => !g.opciones.some(o => (sel.elegidas || []).includes(o.id))).map(g => g.grupo)
   const recargo = elegidasOp.reduce((a, o) => a + o.precio, 0)
   const op = {
     ...(pres && p.presentaciones.length > 1 ? { presentacion: pres.nombre } : {}),
-    ...(elegidasOp.length ? { elegidas: elegidasOp.map(o => ({ grupo: (o.grupo || 'Opción').trim(), nombre: o.nombre, precio: o.precio })) } : {}),
+    ...(elegidasOp.length ? { elegidas: elegidasOp.map(o => ({ grupo: (o.grupo || 'Opción').trim(), nombre: nombreElegida(o.grupo, o.nombre), precio: o.precio })) } : {}),
     ...(sin.length ? { sin: sin.map(g => g.nombre) } : {}),
     ...(todas.length ? { extras: todas.map(g => ({ nombre: g.nombre, precio: g.precio })) } : {}),
     ...(bebida ? { bebida } : {}),
@@ -96,7 +104,7 @@ export function eleccionDe(item, p, generales = []) {
     if (propia) extras.push(propia.id)
     else { const g = generales.find(x => igual(x.nombre, e.nombre)); if (g) adiciones.push(g.id) }
   }
-  const elegidas = (item.opciones?.elegidas || []).map(e => gruposDe(p, presentacion_id).find(g => igual(g.grupo, e.grupo))?.opciones.find(o => igual(o.nombre, e.nombre))?.id).filter(Boolean)
+  const elegidas = (item.opciones?.elegidas || []).map(e => gruposDe(p, presentacion_id, sin).find(g => igual(g.grupo, e.grupo))?.opciones.find(o => igual(o.nombre, e.nombre) || igual(nombreElegida(g.grupo, o.nombre), e.nombre))?.id).filter(Boolean)
   return { presentacion_id, elegidas, sin, extras, adiciones, bebida: item.opciones?.bebida || null, llevar: !!item.opciones?.llevar, puesto: item.puesto || null, notas: item.notas || '', cantidad: item.cantidad }
 }
 
