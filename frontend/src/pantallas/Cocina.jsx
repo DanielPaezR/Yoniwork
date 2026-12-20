@@ -266,20 +266,18 @@ export default function Cocina() {
           <VolumeX size={22} /> El sonido está bloqueado. Toca aquí para activarlo.
         </button>
       )}
-      {nuevas.length > 0 && (
-        <button className="cocina-aviso" onClick={() => visto()}>
-          <BellRing size={24} className="campana" />
-          <span>¡Pedido nuevo! {nuevas.map(k => pendientes.find(c => c.clave === k)).filter(Boolean).map(nombreDe).join(' · ')}</span>
-          <small>Toca para ocultar</small>
-        </button>
-      )}
-      {cambios.filter(k => !nuevas.includes(k)).length > 0 && (
-        <button className="cocina-aviso cambio" onClick={() => visto()}>
-          <Pencil size={24} className="campana" />
-          <span>¡Cambiaron un pedido! {cambios.filter(k => !nuevas.includes(k)).map(k => pendientes.find(c => c.clave === k)).filter(Boolean).map(nombreDe).join(' · ')}</span>
-          <small>Toca para ocultar</small>
-        </button>
-      )}
+      {(nuevas.length > 0 || cambios.length > 0) && (() => {
+        // Un solo aviso, en una línea delgada: lo nuevo y lo que cambiaron.
+        const nombres = ks => ks.map(k => pendientes.find(c => c.clave === k)).filter(Boolean).map(nombreDe).join(' · ')
+        const cambiados = cambios.filter(k => !nuevas.includes(k))
+        return (
+          <button className="cocina-aviso delgado" onClick={() => visto()}>
+            {nuevas.length > 0 && <span className="av-nuevo"><BellRing size={16} className="campana" /> Nuevo: {nombres(nuevas)}</span>}
+            {cambiados.length > 0 && <span className="av-cambio"><Pencil size={15} /> Cambió: {nombres(cambiados)}</span>}
+            <small>Toca para ocultar</small>
+          </button>
+        )
+      })()}
 
       <div className="cocina-cuerpo">
       {pendientes.length === 0 ? <div className="cocina-vacia"><span>🍳</span>Sin pedidos por ahora<small>Cuando llegue uno suena el timbre</small></div> : <>

@@ -232,3 +232,9 @@
 /* La etiqueta NUEVO / CAMBIÓ asoma por encima de la tarjeta sin cortarse */
 .cocina-principal > .comanda { overflow: visible; }
 .cocina-principal > .comanda > ul { border-radius: 0 0 16px 16px; }
+
+/* Aviso de nuevo/cambio en una sola línea delgada */
+.cocina .cocina-aviso.delgado { margin: 6px 12px 0; padding: 4px 12px; gap: 10px; border-radius: 10px; font-size: .85em; background: #ffe8a3; color: #10202f; white-space: nowrap; overflow: hidden; }
+.cocina-aviso.delgado span { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; display: inline-flex; align-items: center; gap: 5px; }
+.cocina-aviso.delgado .av-cambio { background: #ff9f1a; color: #2e1a00; padding: 1px 8px; border-radius: 6px; }
+.cocina-aviso.delgado small { margin-left: auto; flex: none; }
