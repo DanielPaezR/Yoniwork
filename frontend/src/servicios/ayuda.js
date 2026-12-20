@@ -10,7 +10,7 @@ const PASOS = {
   inicio: { yoni: 'inicio' },
   agenda: { yoni: 'agenda' },
   caja: { yoni: 'caja-yoni', enc: 'caja', mesero: 'm-caja' },
-  cuenta: { yoni: 'cuenta', enc: 'cuenta', mesero: 'cuenta' },
+  cuenta: { yoni: 'toma', enc: 'toma', mesero: 'toma' },
   finanzas: { yoni: 'finanzas' },
   menu: { yoni: 'menu', enc: 'menu-opciones', mesero: 'agotados' },
   qr: { yoni: 'qr' },

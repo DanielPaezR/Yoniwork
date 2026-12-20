@@ -46,7 +46,6 @@ export default function Cuenta() {
   const [reemplazo, setReemplazo] = useState(null) // plato ya pedido que se va a cambiar por otro
   const [otros, setOtros] = useState(null) // otros del personal en esta misma cuenta
   const [deshacer, setDeshacer] = useState(null) // { k: claveLinea, nombre } del último toque rápido
-  const [verMenuDia, setVerMenuDia] = useState(false)
   const menuDia = useDatos(negocioId ? `/caja/menu-dia?negocio_id=${negocioId}` : null)
   useEffect(() => {
     if (!deshacer) return
@@ -453,9 +452,11 @@ export default function Cuenta() {
       {conCocina && (platosDia.length > 0 || textoDia) && (
         <section className="hoy-rapido">
           {textoDia && (
-            <button className={`hoy-texto ${verMenuDia ? 'abierto' : ''}`} onClick={() => setVerMenuDia(v => !v)}>
-              <b>Hoy:</b> {textoDia}{bebidasDia.length ? ` · 🥤 ${bebidasDia.join(', ')}` : ''}
-            </button>
+            <div className="hoy-texto">
+              <b>Menú de hoy</b>
+              <span>{textoDia}</span>
+              {bebidasDia.length > 0 && <span className="hoy-bebidas">🥤 {bebidasDia.join(' · ')}</span>}
+            </div>
           )}
           {platosDia.map(({ plato: p, botones: opciones }) => {
             const cuantos = f => borrador.filter(l => l.menu_item_id === p.id && f(l)).reduce((a, l) => a + l.cantidad, 0)
