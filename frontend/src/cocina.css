@@ -222,3 +222,13 @@
 .cocina-principal .comanda-item { padding: .4em .6em; gap: .5em; }
 .cocina-principal .ci-texto { gap: .15em; }
 .cocina-principal .ci-nota, .cocina-principal .ci-sin, .cocina-principal .ci-extra, .cocina-principal .ci-bebida { padding: .05em .5em; }
+
+/* Contraste de los avisos: el estilo general de los botones (.cocina button)
+   les ponía letra blanca sobre el amarillo. */
+.cocina .cocina-aviso { color: #10202f; }
+.cocina .cocina-aviso.amarillo { color: #3b2a00; }
+.cocina .cocina-aviso.cambio { color: #2e1a00; }
+.cocina .cocina-aviso small { opacity: .85; }
+/* La etiqueta NUEVO / CAMBIÓ asoma por encima de la tarjeta sin cortarse */
+.cocina-principal > .comanda { overflow: visible; }
+.cocina-principal > .comanda > ul { border-radius: 0 0 16px 16px; }
