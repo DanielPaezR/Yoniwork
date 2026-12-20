@@ -17,6 +17,26 @@ async function bebidasDeHoy(db, negocioId) {
   return lista.filter((b, i) => lista.findIndex(x => x.toLowerCase() === b.toLowerCase()) === i);
 }
 
+// Una o varias bebidas de un plato, ya validadas contra las de hoy:
+// ['Jugo del día', 'Jugo del día', 'Guandolo'] o "2× Jugo del día + Guandolo"
+// → "2× Jugo del día + Guandolo". null = ninguna; undefined = alguna no va hoy.
+function etiquetaBebidas(valor, permitidas) {
+  const partes = Array.isArray(valor) ? valor.map(v => String(v)) : String(valor || '').split(' + ');
+  const cuenta = new Map();
+  for (const parte of partes.slice(0, 40)) {
+    const p = parte.trim();
+    if (!p) continue;
+    const m = p.match(/^(\d{1,2})\s*×\s*(.+)$/);
+    const nombre = (m ? m[2] : p).trim().toLowerCase();
+    const b = permitidas.find(x => x.toLowerCase() === nombre);
+    if (!b) return undefined;
+    cuenta.set(b, (cuenta.get(b) || 0) + (m ? Number(m[1]) : 1));
+  }
+  if (!cuenta.size) return null;
+  if ([...cuenta.values()].reduce((a, n) => a + n, 0) > 40) return undefined;
+  return [...cuenta].map(([b, n]) => (n > 1 ? `${n}× ${b}` : b)).join(' + ');
+}
+
 async function conOpciones(db, items) {
   if (!items.length) return items;
   const ids = items.map(i => i.id);
@@ -135,7 +155,7 @@ async function armarLinea(db, negocioId, linea, { publico = false } = {}) {
   // final, cuando ofrece las bebidas, así que para él no es obligatoria.
   let bebida = null;
   if (completo.bebidas.length) {
-    bebida = completo.bebidas.find(b => b.toLowerCase() === String(linea.bebida || '').trim().toLowerCase()) || null;
+    bebida = etiquetaBebidas(linea.bebida, completo.bebidas) || null;
     if (!bebida && publico) throw new ErrorLinea(`Elige la bebida del día de ${plato.nombre}`);
   }
 
@@ -171,4 +191,4 @@ async function nuevaComanda(db, { cuentaId, turnoId, usuarioId = null, origen = 
   return c;
 }
 
-module.exports = { gruposDe, bebidasDeHoy, conOpciones, soloConPrecio, armarLinea, ErrorLinea, nuevaComanda };
+module.exports = { gruposDe, bebidasDeHoy, etiquetaBebidas, conOpciones, soloConPrecio, armarLinea, ErrorLinea, nuevaComanda };

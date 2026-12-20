@@ -63,7 +63,8 @@ export function armar(p, sel = {}, generales = []) {
   const adiciones = generales.filter(g => (sel.adiciones || []).includes(g.id))
   const todas = [...extras, ...adiciones]
   const precio = (pres ? pres.precio : p.precio) + todas.reduce((a, g) => a + g.precio, 0)
-  const bebida = (p.bebidas || []).find(b => b === sel.bebida) || null
+  // Una bebida, o varias ya anotadas ("2× Jugo del día + Guandolo").
+  const bebida = (p.bebidas || []).length && sel.bebida ? sel.bebida : null
   // Una opción por grupo (sabor…). faltan = grupos sin elegir.
   const grupos = gruposDe(p, pres?.id, sel.sin || [])
   const elegidasOp = grupos.map(g => g.opciones.find(o => (sel.elegidas || []).includes(o.id))).filter(Boolean)

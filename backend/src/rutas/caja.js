@@ -10,7 +10,7 @@ const { pool, transaccion } = require('../db');
 const { datosDomicilio, costoEnvio, agregarEnvio } = require('../helpers/domicilio');
 const { autenticar, requiereRol, puedeVerNegocio } = require('../middleware/auth');
 const { avisar } = require('../helpers/notificaciones');
-const { armarLinea, ErrorLinea, nuevaComanda } = require('../helpers/platos');
+const { armarLinea, ErrorLinea, nuevaComanda, bebidasDeHoy, etiquetaBebidas } = require('../helpers/platos');
 const { cicloDe, textoDia } = require('./dia');
 
 const r = express.Router();
@@ -362,6 +362,23 @@ r.patch('/items/:ref', h(async (req, res) => {
   if (item.estado !== 'abierta') throw new ErrorNegocio('La cuenta ya está cerrada');
   const enCocina = ['pendiente', 'listo'].includes(item.estado_item);
   const antes = `Antes: ${resumenLinea(item)}`;
+
+  // Solo la bebida (el mesero la anota al final, aunque el plato ya
+  // haya salido). Si el plato sigue en la cocina, la ve como cambio.
+  if ('bebida' in req.body && !req.body.linea) {
+    if (!item.menu_item_id || item.estado_item === 'anulado') throw new ErrorNegocio('A ese no se le puede poner bebida');
+    const bebida = etiquetaBebidas(req.body.bebida, await bebidasDeHoy(pool, item.negocio_id));
+    if (bebida === undefined) throw new ErrorNegocio('Esa bebida no está en las de hoy');
+    const { bebida: _, ...resto } = item.opciones || {};
+    const opciones = bebida ? { ...resto, bebida } : resto;
+    await pool.query(
+      `UPDATE cuenta_items SET opciones = $2,
+         cambiado_en = CASE WHEN $3 THEN now() ELSE cambiado_en END,
+         cambio = CASE WHEN $3 THEN $4 ELSE cambio END
+       WHERE id = $1`,
+      [item.id, Object.keys(opciones).length ? JSON.stringify(opciones) : null, enCocina, antes]);
+    return res.json({ ok: true, bebida });
+  }
 
   if (req.body.linea && typeof req.body.linea === 'object') {
     if (!item.menu_item_id) throw new ErrorNegocio('Ese cobro no se puede cambiar');
