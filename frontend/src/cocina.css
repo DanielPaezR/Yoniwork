@@ -179,3 +179,32 @@
 
 /* Hora grande junto a las lupas */
 .cocina-hora { font-size: 26px; font-weight: 800; color: #ffe8a3; letter-spacing: .02em; white-space: nowrap; margin-right: 4px; font-variant-numeric: tabular-nums; }
+
+/* ---------- Pantalla partida en dos ----------
+   Izquierda: los 2 pedidos más viejos con todo el detalle, del alto de la
+   pantalla. Derecha: la cola con los demás, que se corre sola. */
+.cocina-principal { flex: 11 1 0; min-width: 0; display: flex; gap: 10px; padding: 14px 8px 10px 14px; }
+.cocina-principal > .comanda { --escala: 1; --cols: 1; flex: 1 1 0; min-width: 0; font-size: calc(1em * var(--escala)); overflow: hidden; }
+.cocina-principal .comanda-item { cursor: default; }
+.cocina-cola { flex: 9 1 0; min-width: 0; overflow-y: auto; padding: 10px 14px 10px 8px; border-left: 1px solid #22384b; background: #132536; scrollbar-width: none; }
+.cocina-cola::-webkit-scrollbar { display: none; }
+.cola-titulo { margin: 2px 2px 8px; font-size: .8em; text-transform: uppercase; letter-spacing: .06em; color: #8fcdf3; }
+.cola-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(210px * var(--letra)), 1fr)); gap: 8px; align-items: start; }
+.cola-pedido { padding: 6px 9px 7px; border-left: 5px solid #8fcdf3; border-radius: 8px; background: #1d3549; color: #e8f1f8; font-size: .88em; }
+.cola-pedido.demora { border-left-color: #f2c94c; }
+.cola-pedido.tarde { border-left-color: #ef6f6c; }
+.cola-pedido.domicilio { background: #3a2d10; }
+.cola-pedido.nueva { box-shadow: 0 0 0 3px #ffe8a3; }
+.cola-pedido.cancelada { opacity: .6; }
+.cola-cabeza { display: flex; align-items: baseline; gap: 6px; margin-bottom: 2px; }
+.cola-cabeza b { font-size: 1.05em; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cola-cabeza em { font-style: normal; font-size: .7em; font-weight: 900; background: #ffe8a3; color: #10202f; padding: 0 6px; border-radius: 99px; }
+.cola-cabeza small { color: #a9c3d9; font-weight: 700; white-space: nowrap; }
+.cola-plato { display: flex; gap: 6px; line-height: 1.25; padding: 1px 0; }
+.cola-plato > b { flex: none; min-width: 1.2em; color: #ffe8a3; }
+.cola-plato small { color: #a9c3d9; font-weight: 600; }
+.cola-plato i { color: #ffe08a; }
+.cola-plato.pescado span { color: #7fe0ff; font-weight: 800; }
+.cola-llevar { font-size: .85em; font-weight: 800; color: #ffd36b; }
+.cola-cancelado { font-weight: 800; color: #ff9b97; font-size: .9em; }
+.cocina-cola { position: relative; }

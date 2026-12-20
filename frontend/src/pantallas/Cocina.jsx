@@ -1,12 +1,11 @@
 // Pantalla de la cocina: se abre con el código corto (/c/abc234) o el enlace
 // largo de antes (/k/…) en cualquier celular viejo, tableta o televisor, sin
-// usuario ni clave. Letra grande, un cuadro por comanda, y un toque para marcar
-// lo que ya salió. Se sirve como página aparte (cocina.html, ver cocina.jsx)
+// usuario ni clave. Solo para mirar: lo marca listo el mesero desde su celular.
+// Se sirve como página aparte (cocina.html, ver cocina.jsx)
 // para que cargue liviana: sin el resto de la app ni el service worker.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Check, Undo2, Volume2, VolumeX, ZoomIn, ZoomOut, Maximize, BellRing, Bike, QrCode, UserRound, Pencil } from 'lucide-react'
+import { Check, Volume2, VolumeX, ZoomIn, ZoomOut, Maximize, BellRing, Bike, QrCode, UserRound, Pencil } from 'lucide-react'
 import { desbloquearSonido, sonarTimbre, probarModo, elegirModo, modoSonido, diagnostico, MODOS } from '../servicios/sonido'
-import { textoOpciones } from '../servicios/platos'
 import '../cocina.css'
 
 // Cada cuánto pregunta si hay pedidos nuevos.
@@ -39,8 +38,6 @@ export default function Cocina() {
   const [letra, setLetra] = useState(() => Number(leer('cocina_letra', 1)) || 1)
   const [sonido, setSonido] = useState(() => leer('cocina_sonido', '1') === '1')
   const [empezado, setEmpezado] = useState(false)
-  const [conResumen, setConResumen] = useState(() => leer('cocina_lista', '1') === '1')
-  const [ocupado, setOcupado] = useState({})
   const vistos = useRef(null)
   // Comandas nuevas: suena UN tono al llegar y quedan marcadas como "NUEVO"
   // hasta que alguien las toque (o pasa un minuto).
@@ -116,53 +113,44 @@ export default function Cocina() {
     return () => { document.removeEventListener('visibilitychange', alVolver); bloqueo.current?.release?.() }
   }, [empezado])
 
-  // Cada tarjeta va del alto de la pantalla: si los platos no caben, se le
-  // suman columnas (más ancha) hasta que se vea todo. Solo se mide cuando
-  // cambian los pedidos, la letra o el tamaño de la pantalla.
-  // Además, solo se muestran las tarjetas que caben completas: las demás
-  // quedan para la página siguiente (flechas ◀ ▶ abajo).
-  const fila = useRef(null)
-  const [desde, setDesde] = useState(0) // primer pedido que se muestra
-  const [caben, setCaben] = useState(0) // cuántos caben completos desde ahí
+  // Pantalla partida en dos: a la izquierda los 2 pedidos más viejos con todo
+  // el detalle (cada tarjeta del alto de la pantalla; si los platos no caben
+  // se achica la letra de esa tarjeta y, si hace falta, va en 2 columnas); a
+  // la derecha la cola con todos los demás, que se va corriendo sola.
+  const principal = useRef(null)
+  const cola = useRef(null)
   const acomodar = useCallback(() => {
-    const f = fila.current
-    if (!f) return
-    const estilo = getComputedStyle(f)
-    f.style.setProperty('--alto', `${f.clientHeight - parseFloat(estilo.paddingTop) - parseFloat(estilo.paddingBottom)}px`)
-    const tarjetas = [...f.children]
-    for (const s of tarjetas) {
-      s.style.display = ''
+    for (const s of principal.current?.children || []) {
       const ul = s.querySelector('ul')
       if (!ul) continue
-      let c = 1
-      s.style.setProperty('--cols', c)
-      while (c < 4 && (ul.scrollWidth > ul.clientWidth + 1 || ul.scrollHeight > ul.clientHeight + 1)) s.style.setProperty('--cols', ++c)
+      const sobra = () => ul.scrollWidth > ul.clientWidth + 1 || ul.scrollHeight > ul.clientHeight + 1
+      let escala = 1, cols = 1
+      s.style.setProperty('--escala', escala); s.style.setProperty('--cols', cols)
+      while (sobra() && escala > 0.7) s.style.setProperty('--escala', escala = Math.round((escala - 0.1) * 10) / 10)
+      if (sobra()) s.style.setProperty('--cols', cols = 2)
     }
-    const limite = f.getBoundingClientRect().bottom - parseFloat(estilo.paddingBottom) + 2
-    let n = 0, cortar = false
-    for (const s of tarjetas) {
-      if (!cortar && (n === 0 || s.getBoundingClientRect().bottom <= limite)) n++
-      else { cortar = true; s.style.display = 'none' }
-    }
-    setCaben(n)
   }, [])
-  useLayoutEffect(acomodar, [datos, letra, ocultas, nuevas, cambios, error, conResumen, desde, acomodar])
+  useLayoutEffect(acomodar, [datos, letra, nuevas, cambios, error, acomodar])
+  // La cola baja sola un tramo cada 6 segundos y al llegar al final vuelve
+  // arriba. Salta de una (sin animación) para no cansar al televisor.
+  useEffect(() => {
+    const t = setInterval(() => {
+      const el = cola.current
+      if (!el || el.scrollHeight <= el.clientHeight + 2) return
+      if (el.scrollTop + el.clientHeight >= el.scrollHeight - 2) { el.scrollTop = 0; return }
+      // Arranca justo en el primer pedido que no se veía completo.
+      const fin = el.scrollTop + el.clientHeight
+      const siguiente = [...el.querySelectorAll('.cola-pedido')].find(x => x.offsetTop + x.offsetHeight > fin)
+      el.scrollTop = siguiente ? siguiente.offsetTop - 8 : el.scrollHeight
+    }, 6000)
+    return () => clearInterval(t)
+  }, [])
   useEffect(() => {
     addEventListener('resize', acomodar)
     return () => removeEventListener('resize', acomodar)
   }, [acomodar])
 
   useEffect(() => { document.title = datos ? `Cocina · ${datos.negocio.nombre}` : 'Cocina' }, [datos])
-
-  async function accion(clave, fn) {
-    setOcupado(o => ({ ...o, [clave]: true }))
-    try { await fn() } catch (e) { alert(e.message === 'Sin conexión' ? 'No hay señal. Intenta otra vez.' : e.message) }
-    await cargar()
-    setOcupado(o => ({ ...o, [clave]: false }))
-  }
-  const marcar = (item, estado) => accion('i' + item.id, () => api('POST', `/cocina/${token}/items/${item.id}`, { estado }))
-  const todoListo = c => accion(c.clave, () => api('POST', `/cocina/${token}/comandas/${c.clave}/listo`))
-  const deshacer = c => accion(c.clave, async () => { for (const i of c.items.filter(x => x.estado !== 'anulado')) await api('POST', `/cocina/${token}/items/${i.id}`, { estado: 'pendiente' }) })
 
   const cambiarLetra = d => { const v = Math.min(1.8, Math.max(0.7, Math.round((letra + d) * 10) / 10)); setLetra(v); guardar('cocina_letra', v) }
   const cambiarSonido = () => { const v = !sonido; setSonido(v); guardar('cocina_sonido', v ? '1' : '0'); if (v) { desbloquearSonido(); sonar() } }
@@ -194,42 +182,31 @@ export default function Cocina() {
 
   const minutos = f => Math.max(0, Math.floor((Date.now() + desfase - new Date(f)) / 60000))
   const pendientes = datos.comandas.filter(c => !c.listo && !(c.cancelada && ocultas.includes(c.clave)))
-  const listas = datos.comandas.filter(c => c.listo).slice(-6).reverse()
   const tarde = pendientes.filter(c => !c.cancelada && minutos(c.creado_en) >= 25).length
-  // Lista lateral: cada pedido en corto (solo nombres de los platos) para ver
-  // desde que entra qué hay que ir adelantando. Arriba, lo urgente: los
-  // domicilios y los pedidos con pescado.
-  const porHacer = c => c.items.filter(i => i.estado === 'pendiente')
-  const urgente = c => !c.cancelada && (c.domicilio || porHacer(c).some(esPescado))
-  const enCorto = pendientes.filter(c => !c.cancelada && porHacer(c).length)
-  const primero = enCorto.filter(urgente)
-  const demas = enCorto.filter(c => !urgente(c))
   const tiempo = m => m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`
-  // Platos iguales del mismo pedido en un solo renglón (5 Sancocho).
-  const juntar = items => [...items.reduce((m, i) => {
-    const x = m.get(i.nombre) || { nombre: i.nombre, cantidad: 0, pescado: false }
-    x.cantidad += i.cantidad; x.pescado ||= esPescado(i)
-    return m.set(i.nombre, x)
-  }, new Map()).values()]
-  const inicio = Math.min(desde, Math.max(0, pendientes.length - 1))
-  const verPedido = clave => {
-    const i = pendientes.findIndex(c => c.clave === clave)
-    if (i >= 0 && (i < inicio || i >= inicio + caben)) setDesde(i)
-    setTimeout(() => {
-      const t = fila.current?.querySelector(`[data-clave="${clave}"]`)
-      if (t) { t.classList.remove('senalada'); void t.offsetWidth; t.classList.add('senalada') }
-    }, 60)
+  const porHacer = c => c.items.filter(i => i.estado === 'pendiente')
+  // Izquierda: los 2 más viejos que siguen vivos. Derecha: todo lo demás.
+  const enPrincipal = pendientes.filter(c => !c.cancelada).slice(0, 2)
+  const resto = pendientes.filter(c => !enPrincipal.includes(c))
+  const detalle = i => [i.opciones?.presentacion, ...(i.opciones?.elegidas || []).map(e => e.nombre),
+    ...(i.opciones?.sin || []).map(x => `SIN ${x}`), ...(i.opciones?.extras || []).map(e => `+ ${e.nombre}`),
+    i.opciones?.bebida && `🥤 ${i.opciones.bebida}`, i.opciones?.llevar && '🥡 llevar'].filter(Boolean).join(' · ')
+  const pedidoCola = c => {
+    const m = minutos(c.creado_en)
+    return (
+      <div key={c.clave} className={`cola-pedido ${c.cancelada ? 'cancelada' : m >= 25 ? 'tarde' : m >= 15 ? 'demora' : ''} ${c.domicilio ? 'domicilio' : ''} ${nuevas.includes(c.clave) ? 'nueva' : ''}`}>
+        <div className="cola-cabeza"><b>{c.domicilio ? '🛵 ' : ''}{nombreDe(c)}</b>{nuevas.includes(c.clave) && <em>NUEVO</em>}<small>{tiempo(m)}</small></div>
+        {c.cancelada ? <div className="cola-cancelado">✕ CANCELARON ESTE PEDIDO</div> : <>
+          {c.para_llevar && <div className="cola-llevar">{c.domicilio ? (c.recogen ? '🛍️ Empacar · lo recogen' : '🛵 Empacar para domicilio') : '🥡 Todo para llevar'}</div>}
+          {porHacer(c).map(i => (
+            <div key={i.id} className={`cola-plato ${esPescado(i) ? 'pescado' : ''}`}>
+              <b>{i.cantidad}</b> <span>{esPescado(i) ? '🐟 ' : ''}{i.nombre}{detalle(i) && <small> — {detalle(i)}</small>}{i.notas && <i> “{i.notas}”</i>}</span>
+            </div>
+          ))}
+        </>}
+      </div>
+    )
   }
-  const pedidoCorto = c => (
-    <button key={c.clave} className={`lc-pedido ${c.domicilio ? 'domicilio' : ''} ${minutos(c.creado_en) >= 25 ? 'tarde' : minutos(c.creado_en) >= 15 ? 'demora' : ''}`} onClick={() => verPedido(c.clave)}>
-      <span className="lc-cabeza"><b>{c.domicilio ? '🛵 ' : ''}{nombreDe(c)}</b><small>{tiempo(minutos(c.creado_en))}</small></span>
-      {juntar(porHacer(c)).map(i => (
-        <span key={i.nombre} className={`lc-plato ${i.pescado ? 'pescado' : ''}`}>
-          <b>{i.cantidad}</b> {i.pescado ? '🐟 ' : ''}{i.nombre}
-        </span>
-      ))}
-    </button>
-  )
   const nombreDe = c => c.domicilio ? (c.nombre || 'Domicilio') : c.mesa ? (/^\d+$/.test(c.mesa) ? `Mesa ${c.mesa}` : c.mesa) : c.nombre || 'Para llevar'
 
   return (
@@ -253,7 +230,6 @@ export default function Cocina() {
         <button onClick={() => cambiarLetra(-0.1)} aria-label="Letra más pequeña"><ZoomOut size={20} /></button>
         <button onClick={() => cambiarLetra(0.1)} aria-label="Letra más grande"><ZoomIn size={20} /></button>
         <button onClick={cambiarSonido} aria-label={sonido ? 'Silenciar' : 'Activar sonido'}>{sonido ? <Volume2 size={20} /> : <VolumeX size={20} />}</button>
-        <button className={`cocina-probar ${conResumen ? 'activo' : ''}`} onClick={() => { const v = !conResumen; setConResumen(v); guardar('cocina_lista', v ? '1' : '0') }}>Lista</button>
         <button className="cocina-probar" onClick={probar}><BellRing size={18} /> Probar sonido</button>
         <button onClick={pantallaCompleta} aria-label="Pantalla completa"><Maximize size={20} /></button>
       </header>
@@ -306,30 +282,16 @@ export default function Cocina() {
       )}
 
       <div className="cocina-cuerpo">
-      {conResumen && enCorto.length > 0 && (
-        <aside className="cocina-lateral">
-          {primero.length > 0 && <>
-            <h3 className="lc-titulo urgente">⚡ Adelantar primero</h3>
-            {primero.map(pedidoCorto)}
-          </>}
-          {demas.length > 0 && <>
-            <h3 className="lc-titulo">{primero.length ? 'Los demás' : 'Pedidos'} ({demas.length})</h3>
-            {demas.map(pedidoCorto)}
-          </>}
-        </aside>
-      )}
-      {pendientes.length === 0 && <div className="cocina-vacia"><span>🍳</span>Sin pedidos por ahora<small>Cuando llegue uno suena el timbre</small></div>}
-
-      <div className="cocina-derecha">
-      <main className="cocina-comandas" ref={fila}>
-        {pendientes.slice(inicio).map(c => {
+      {pendientes.length === 0 ? <div className="cocina-vacia"><span>🍳</span>Sin pedidos por ahora<small>Cuando llegue uno suena el timbre</small></div> : <>
+      <main className="cocina-principal" ref={principal}>
+        {enPrincipal.map(c => {
           const m = minutos(c.creado_en)
           const hechos = c.items.filter(i => i.estado === 'listo').length
           const vivos = x => x.items.filter(i => i.estado !== 'anulado')
           const Icono = c.domicilio ? Bike : c.origen === 'qr' ? QrCode : UserRound
           return (
             <section key={c.clave} data-clave={c.clave} onClick={() => (nuevas.includes(c.clave) || cambios.includes(c.clave)) && visto(c.clave)}
-              className={`comanda ${c.cancelada ? 'cancelada' : m >= 25 ? 'tarde' : m >= 15 ? 'demora' : ''} ${nuevas.includes(c.clave) ? 'nueva' : ''} ${cambios.includes(c.clave) ? 'cambiada' : ''} ${c.domicilio ? 'domicilio' : ''}`}>
+              className={`comanda ${m >= 25 ? 'tarde' : m >= 15 ? 'demora' : ''} ${nuevas.includes(c.clave) ? 'nueva' : ''} ${cambios.includes(c.clave) ? 'cambiada' : ''} ${c.domicilio ? 'domicilio' : ''}`}>
               <div className="comanda-cabeza">
                 <Icono size={16} className="comanda-icono" />
                 <div className="crece">
@@ -339,8 +301,7 @@ export default function Cocina() {
                 <span className="comanda-min">{m < 60 ? <><b>{m}</b> min</> : <><b>{Math.floor(m / 60)}</b> h {m % 60 ? `${m % 60} min` : ''}</>}</span>
               </div>
               {nuevas.includes(c.clave) ? <span className="comanda-nueva">NUEVO</span> : cambios.includes(c.clave) && <span className="comanda-nueva cambio">CAMBIÓ</span>}
-              {c.para_llevar && !c.cancelada && <div className="comanda-llevar">{c.domicilio ? (c.recogen ? '🛍️ EMPACAR · LO RECOGEN' : '🛵 EMPACAR PARA DOMICILIO') : '🥡 TODO PARA LLEVAR'}</div>}
-              {c.cancelada && <div className="comanda-llevar cancelada">✕ CANCELARON ESTE PEDIDO</div>}
+              {c.para_llevar && <div className="comanda-llevar">{c.domicilio ? (c.recogen ? '🛍️ EMPACAR · LO RECOGEN' : '🛵 EMPACAR PARA DOMICILIO') : '🥡 TODO PARA LLEVAR'}</div>}
               <div className="comanda-avance"><i style={{ width: `${(hechos / Math.max(1, vivos(c).length)) * 100}%` }} /></div>
               <ul>
                 {c.items.map(i => {
@@ -351,54 +312,35 @@ export default function Cocina() {
                   )
                   return (
                     <li key={i.id}>
-                      <button className={`comanda-item ${listo ? 'listo' : ''} ${esPescado(i) ? 'pescado' : ''}`} disabled={ocupado['i' + i.id]}
-                        onClick={() => marcar(i, listo ? 'pendiente' : 'listo')}>
+                      <div className={`comanda-item ${listo ? 'listo' : ''} ${esPescado(i) ? 'pescado' : ''}`}>
                         <b className="ci-cant">{i.cantidad}</b>
                         <span className="ci-texto">
                           <span className="ci-nombre">{esPescado(i) ? '🐟 ' : ''}{i.nombre}{i.puesto ? <small> · P{i.puesto}</small> : null}{i.cambiado_en && <em className="ci-cambio">CAMBIÓ</em>}</span>
                           {i.opciones?.presentacion && <span className="ci-pres">{i.opciones.presentacion}</span>}
                           {(i.opciones?.elegidas || []).map(e => <span key={e.grupo} className="ci-pres">{e.nombre}</span>)}
-                          {(i.opciones?.sin || []).map(s => <span key={s} className="ci-sin">SIN {s.toUpperCase()}</span>)}
+                          {(i.opciones?.sin || []).map(x => <span key={x} className="ci-sin">SIN {x.toUpperCase()}</span>)}
                           {(i.opciones?.extras || []).map(e => <span key={e.nombre} className="ci-extra">+ {e.nombre.toUpperCase()}</span>)}
                           {i.opciones?.bebida && <span className="ci-bebida">🥤 {i.opciones.bebida}</span>}
                           {i.opciones?.llevar && !c.para_llevar && <span className="ci-llevar">🥡 PARA LLEVAR</span>}
                           {i.cambiado_en && i.cambio && <span className="ci-antes">{i.cambio}</span>}
                           {i.notas && <span className="ci-nota">{i.notas}</span>}
                         </span>
-                        {listo && <Check className="ci-check" size={28} />}
-                      </button>
+                        {listo && <Check className="ci-check" size={24} />}
+                      </div>
                     </li>
                   )
                 })}
               </ul>
-              {c.cancelada
-                ? <button className="comanda-listo" onClick={() => setOcultas(o => [...o, c.clave])}>Entendido, quitar</button>
-                : <button className="comanda-listo" disabled={ocupado[c.clave]} onClick={() => todoListo(c)}><Check size={22} /> Todo listo {hechos > 0 && hechos < vivos(c).length ? `(${hechos}/${vivos(c).length})` : ''}</button>}
             </section>
           )
         })}
       </main>
-      {(inicio > 0 || inicio + caben < pendientes.length) && (
-        <div className="cocina-paginas">
-          <button disabled={inicio === 0} onClick={() => setDesde(Math.max(0, inicio - Math.max(1, caben)))}>◀ Anteriores</button>
-          <span>Pedidos {inicio + 1}–{inicio + caben} de {pendientes.length}</span>
-          <button disabled={inicio + caben >= pendientes.length} onClick={() => setDesde(inicio + caben)}>Siguientes ▶</button>
-        </div>
-      )}
+      <aside className="cocina-cola" ref={cola}>
+        <h3 className="cola-titulo">{resto.length ? `Siguen (${resto.length})` : 'No hay más pedidos en espera'}</h3>
+        <div className="cola-lista">{resto.map(pedidoCola)}</div>
+      </aside>
+      </>}
       </div>
-      </div>
-
-      {listas.length > 0 && (
-        <footer className="cocina-listas">
-          <span>Ya salieron:</span>
-          {listas.map(c => (
-            <button key={c.clave} disabled={ocupado[c.clave]} onClick={() => confirm(`¿Devolver ${c.mesa ? 'la mesa ' + c.mesa : 'este pedido'} a "por preparar"?`) && deshacer(c)}
-              title={c.items.map(i => `${i.cantidad}× ${i.nombre} ${textoOpciones(i.opciones)}`).join('\n')}>
-              {c.domicilio ? `🛵 ${c.nombre || ''}` : c.mesa || c.nombre || 'Pedido'}{c.numero ? ` #${c.numero}` : ''} <Undo2 size={14} />
-            </button>
-          ))}
-        </footer>
-      )}
     </div>
   )
 }
