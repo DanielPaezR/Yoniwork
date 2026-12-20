@@ -208,3 +208,9 @@
 .cola-llevar { font-size: .85em; font-weight: 800; color: #ffd36b; }
 .cola-cancelado { font-weight: 800; color: #ff9b97; font-size: .9em; }
 .cocina-cola { position: relative; }
+
+/* 3 pedidos con detalle a la izquierda y la cola angosta a la derecha, con
+   cada pedido de la cola a todo el ancho. */
+.cocina-principal { flex: 3 1 0; }
+.cocina-cola { flex: 1 1 0; min-width: 210px; max-width: 34%; }
+.cola-lista { grid-template-columns: 1fr; }

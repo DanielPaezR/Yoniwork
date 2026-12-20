@@ -113,7 +113,7 @@ export default function Cocina() {
     return () => { document.removeEventListener('visibilitychange', alVolver); bloqueo.current?.release?.() }
   }, [empezado])
 
-  // Pantalla partida en dos: a la izquierda los 2 pedidos más viejos con todo
+  // Pantalla partida en dos: a la izquierda los 3 pedidos más viejos con todo
   // el detalle (cada tarjeta del alto de la pantalla; si los platos no caben
   // se achica la letra de esa tarjeta y, si hace falta, va en 2 columnas); a
   // la derecha la cola con todos los demás, que se va corriendo sola.
@@ -185,8 +185,8 @@ export default function Cocina() {
   const tarde = pendientes.filter(c => !c.cancelada && minutos(c.creado_en) >= 25).length
   const tiempo = m => m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`
   const porHacer = c => c.items.filter(i => i.estado === 'pendiente')
-  // Izquierda: los 2 más viejos que siguen vivos. Derecha: todo lo demás.
-  const enPrincipal = pendientes.filter(c => !c.cancelada).slice(0, 2)
+  // Izquierda: los 3 más viejos que siguen vivos. Derecha: todo lo demás.
+  const enPrincipal = pendientes.filter(c => !c.cancelada).slice(0, 3)
   const resto = pendientes.filter(c => !enPrincipal.includes(c))
   const detalle = i => [i.opciones?.presentacion, ...(i.opciones?.elegidas || []).map(e => e.nombre),
     ...(i.opciones?.sin || []).map(x => `SIN ${x}`), ...(i.opciones?.extras || []).map(e => `+ ${e.nombre}`),

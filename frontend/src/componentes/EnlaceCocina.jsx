@@ -25,7 +25,7 @@ export default function EnlaceCocina({ negocio, alCerrar }) {
 
   return (
     <Hoja titulo={`👩‍🍳 Cocina · ${negocio.nombre}`} alCerrar={alCerrar}>
-      <p>Ábrelo en el aparato que quede en la cocina (una tableta, un celular viejo o un televisor con navegador). Ahí salen los pedidos: a la izquierda los 2 más viejos con todo el detalle y a la derecha la cola, que pasa sola. Es solo para mirar: el mesero marca <b>Listo</b> desde su celular.</p>
+      <p>Ábrelo en el aparato que quede en la cocina (una tableta, un celular viejo o un televisor con navegador). Ahí salen los pedidos: a la izquierda los 3 más viejos con todo el detalle y a la derecha la cola, que pasa sola. Es solo para mirar: el mesero marca <b>Listo</b> desde su celular.</p>
       {error && <p className="error">{error}</p>}
       {token && (
         <>
