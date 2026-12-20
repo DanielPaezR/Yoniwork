@@ -244,12 +244,12 @@ export default function Cocina() {
       <header className="cocina-cabecera">
         <div className="cocina-titulo">
           <strong>👩‍🍳 {datos.negocio.nombre}</strong>
-          <span className="cocina-reloj">{new Date(Date.now() + desfase).toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' })}</span>
         </div>
         <span className="cocina-contador">{pendientes.length}<small>{pendientes.length === 1 ? 'pedido' : 'pedidos'}</small></span>
         {tarde > 0 && <span className="cocina-contador rojo">{tarde}<small>tarde</small></span>}
         {sinSenal && <span className="cocina-sin-senal">Sin señal…</span>}
         <span className="crece" />
+        <span className="cocina-hora">{new Date(Date.now() + desfase).toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' })}</span>
         <button onClick={() => cambiarLetra(-0.1)} aria-label="Letra más pequeña"><ZoomOut size={20} /></button>
         <button onClick={() => cambiarLetra(0.1)} aria-label="Letra más grande"><ZoomIn size={20} /></button>
         <button onClick={cambiarSonido} aria-label={sonido ? 'Silenciar' : 'Activar sonido'}>{sonido ? <Volume2 size={20} /> : <VolumeX size={20} />}</button>

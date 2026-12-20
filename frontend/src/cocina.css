@@ -176,3 +176,6 @@
 .comanda-nueva { top: -9px; font-size: 11px; padding: 1px 8px; }
 /* El televisor recorta un poco los bordes */
 .cocina-lateral { padding-left: 14px; }
+
+/* Hora grande junto a las lupas */
+.cocina-hora { font-size: 26px; font-weight: 800; color: #ffe8a3; letter-spacing: .02em; white-space: nowrap; margin-right: 4px; font-variant-numeric: tabular-nums; }
