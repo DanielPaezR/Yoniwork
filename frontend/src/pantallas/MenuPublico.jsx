@@ -38,6 +38,7 @@ export default function MenuPublico() {
   const [enviando, setEnviando] = useState(false)
   const [fotoGrande, setFotoGrande] = useState(null)
   const [eligiendo, setEligiendo] = useState(null)
+  const [inicialEleg, setInicialEleg] = useState({})
 
   const cargar = useCallback(() => api('GET', ruta).then(d => { setDatos(d); setError('') }).catch(e => setError(e.message)), [ruta])
   useEffect(() => { cargar() }, [cargar])
@@ -87,7 +88,8 @@ export default function MenuPublico() {
   })
   const simple = i => claveLinea({ menu_item_id: i.id })
   // Sin opciones se suma directo; con opciones se abre para elegir.
-  function agregar(i) {
+  function agregar(i, inicial = {}) {
+    setInicialEleg(inicial)
     if (tieneOpciones(i, generalesDe(i, datos))) return setEligiendo(i)
     const k = simple(i)
     setCarrito(c => ({ ...c, [k]: { menu_item_id: i.id, ...c[k], cantidad: (c[k]?.cantidad || 0) + 1 } }))
@@ -96,7 +98,7 @@ export default function MenuPublico() {
     const k = claveLinea({ ...l, notas: '' })
     setCarrito(c => ({ ...c, [k]: { ...l, notas: l.notas || c[k]?.notas || '', cantidad: (c[k]?.cantidad || 0) + l.cantidad } }))
     setEligiendo(null)
-    setAviso(`${l.nombre} agregado al pedido`)
+    setAviso(`${l.plato_dia || l.nombre} agregado al pedido`)
   }
   const enCarrito = i => lineas.filter(x => x.item.id === i.id).reduce((a, x) => a + x.cantidad, 0)
   const precioDe = i => (i.presentaciones?.length > 1 ? `desde ${pesos(Math.min(...i.presentaciones.map(p => p.precio)))}` : pesos(i.precio))
@@ -156,6 +158,26 @@ export default function MenuPublico() {
     if (i.bebidas?.length) lista.push({ titulo: 'Bebida del día', opciones: i.bebidas })
     return lista
   }
+
+  // Hoy: un acceso directo por cada plato del menú del día (abre el plato ya escogido).
+  const hoy = datos.items.filter(i => i.disponible && i.platos_dia?.length)
+    .flatMap(i => i.platos_dia.map(pd => ({ item: i, plato: pd })))
+  const enCarritoDia = (i, nombre) => Object.values(carrito).filter(l => l.menu_item_id === i.id && l.plato_dia === nombre).reduce((a, l) => a + (l.cantidad || 0), 0)
+  const tarjetaHoy = ({ item: i, plato: pd }) => (
+    <div key={i.id + pd.nombre} className="carta-item carta-hoy">
+      <div className="crece">
+        <strong>{pd.nombre}</strong>
+        {pd.incluye && <small>{pd.incluye}</small>}
+        {i.bebidas?.length > 0 && <small className="carta-opciones"><b>Bebida:</b> {i.bebidas.join(' · ')}</small>}
+        <span className="carta-precio">{precioDe(i)}</span>
+      </div>
+      {puedePedir && (
+        <button className="carta-agregar" onClick={() => agregar(i, { plato_dia: pd.nombre })} aria-label={`Agregar ${pd.nombre}`}>
+          <Plus size={18} />{enCarritoDia(i, pd.nombre) > 0 && <b className="insignia">{enCarritoDia(i, pd.nombre)}</b>}
+        </button>
+      )}
+    </div>
+  )
 
   const tarjetaItem = i => (
     <div key={i.id} className={`carta-item ${i.disponible ? '' : 'agotado'} ${i.foto_url ? 'con-foto' : ''}`}>
@@ -258,6 +280,14 @@ export default function MenuPublico() {
           ))}
           {datos.cuenta.anticipo > 0 && <small className="tenue">Anticipo de tu reserva: {pesos(datos.cuenta.anticipo)} (se descuenta al pagar)</small>}
           {datos.cuenta.consumo_minimo > 0 && <small className="tenue">Consumo mínimo de la mesa: {pesos(datos.cuenta.consumo_minimo)}</small>}
+        </section>
+      )}
+
+      {hoy.length > 0 && (
+        <section className="carta-grupo carta-grupo-hoy">
+          <h2><span>Hoy</span></h2>
+          <p className="tenue pequeño">Los platos del menú del día. Toca el que quieras.</p>
+          {hoy.map(tarjetaHoy)}
         </section>
       )}
 
@@ -382,7 +412,7 @@ export default function MenuPublico() {
       )}
 
       {eligiendo && (
-        <ElegirPlato plato={eligiendo} generales={generalesDe(eligiendo, datos)} publico textoBoton="Agregar al pedido" alCerrar={() => setEligiendo(null)} alAgregar={agregarElegido} />
+        <ElegirPlato plato={eligiendo} inicial={inicialEleg} generales={generalesDe(eligiendo, datos)} publico textoBoton="Agregar al pedido" alCerrar={() => setEligiendo(null)} alAgregar={agregarElegido} />
       )}
 
       {fotoGrande && (
