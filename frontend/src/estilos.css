@@ -1735,3 +1735,21 @@ body:has(.carta-tema-noche) { --c-fondo-body: #110f1a; }
 .bebidas-pedido { margin: 12px 0; display: flex; flex-direction: column; gap: 8px; border: 2px solid #8fd3ff; }
 .bebidas-pedido .bebida-fila { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px solid var(--borde); font-size: 17px; font-weight: 600; }
 .bebidas-pedido .contador button:disabled { opacity: .35; }
+
+/* Toma rápida: platos del día con un botón por carne */
+.hoy-rapido { margin: 12px 0; display: flex; flex-direction: column; gap: 10px; }
+.hoy-texto { text-align: left; border: 1px dashed var(--borde); background: var(--superficie); border-radius: 12px; padding: 8px 12px; font-size: 14px; line-height: 1.35; color: inherit;
+  white-space: pre-line; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.hoy-texto.abierto { -webkit-line-clamp: unset; display: block; }
+.hoy-nombre { display: block; font-weight: 700; margin: 0 0 4px 2px; font-size: 13px; text-transform: uppercase; letter-spacing: .03em; }
+.hoy-botones { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.hoy-btn { position: relative; min-height: 54px; border-radius: 14px; border: 2px solid #8fd3ff; background: #eef8ff; color: #10202f; font-weight: 700; font-size: 16px; padding: 6px 8px; }
+.hoy-btn small { display: block; font-weight: 500; font-size: 11px; opacity: .7; }
+.hoy-btn.con { background: #8fd3ff; }
+.hoy-btn:active { transform: scale(.96); }
+.hoy-btn .insignia { position: absolute; top: -8px; right: -6px; }
+.estado-pill.falta { background: #ffe1c2; color: #8a3b00; }
+.item-cuenta.con-falta { box-shadow: inset 4px 0 0 #ff9f1a; }
+.toast-deshacer { position: fixed; left: 16px; right: 16px; bottom: calc(150px + env(safe-area-inset-bottom)); z-index: 30; display: flex; align-items: center; gap: 10px;
+  background: #10202f; color: #fff; border-radius: 12px; padding: 10px 14px; font-weight: 600; box-shadow: 0 6px 20px rgba(0,0,0,.25); }
+.toast-deshacer button { border: 0; background: none; color: #ffe8a3; font-weight: 800; font-size: 15px; }

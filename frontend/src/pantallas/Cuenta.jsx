@@ -2,9 +2,9 @@ import { useEffect, useMemo, useState } from 'react'
 import Cabecera from '../componentes/Cabecera'
 import { useNavigate, useParams, useSearchParams, Link } from 'react-router-dom'
 import { Minus, Plus, Search, Clock, Trash2, Wallet, CalendarHeart, QrCode, ChefHat, Send, Check, Maximize2, X, Pencil, Combine, Bike, Bell, Receipt } from 'lucide-react'
-import { escribir, uuid, pedir, sesion } from '../servicios/api'
+import { escribir, uuid, pedir, sesion, useDatos } from '../servicios/api'
 import { useCaja, refCuenta, refItem, totalDe } from '../servicios/caja'
-import { tieneOpciones, textoOpciones, claveLinea, generalesDe, sinPrecio, eleccionDe } from '../servicios/platos'
+import { tieneOpciones, textoOpciones, claveLinea, generalesDe, sinPrecio, eleccionDe, armar, gruposDe } from '../servicios/platos'
 import { pesos, pesosCorto } from '../utils/formato'
 import Cobrar from '../componentes/Cobrar'
 import ElegirPlato from '../componentes/ElegirPlato'
@@ -45,6 +45,14 @@ export default function Cuenta() {
   const [llevarModo, setLlevarModo] = useState(false) // lo que se anote va para llevar
   const [reemplazo, setReemplazo] = useState(null) // plato ya pedido que se va a cambiar por otro
   const [otros, setOtros] = useState(null) // otros del personal en esta misma cuenta
+  const [deshacer, setDeshacer] = useState(null) // { k: claveLinea, nombre } del último toque rápido
+  const [verMenuDia, setVerMenuDia] = useState(false)
+  const menuDia = useDatos(negocioId ? `/caja/menu-dia?negocio_id=${negocioId}` : null)
+  useEffect(() => {
+    if (!deshacer) return
+    const t = setTimeout(() => setDeshacer(null), 4000)
+    return () => clearTimeout(t)
+  }, [deshacer])
 
   // La cuenta se refresca sola para ver lo que la cocina marca como listo.
   useEffect(() => {
@@ -93,6 +101,21 @@ export default function Cuenta() {
     return n
   }, [cuenta])
 
+  // Platos del día (los que traen bebida: menú, bandejas…), con un botón por
+  // cada opción de carne para anotarlos de un toque.
+  const platosDia = useMemo(() => (caja.menu?.items || [])
+    .filter(p => p.bebidas?.length && p.disponible && !sinPrecio(p))
+    .map(p => {
+      const grupos = gruposDe(p)
+      const g = grupos.find(x => /carne|prote|seco|pesc|pollo/i.test(x.grupo)) || grupos[0]
+      const corto = n => n.replace(/^con (carne de |la |el )?/i, '').replace(/^./, c => c.toUpperCase())
+      const botones = (p.presentaciones?.length || 0) > 1
+        ? p.presentaciones.filter(x => x.precio > 0).map(x => ({ k: `p${x.id}`, nombre: corto(x.nombre), eleccion: { presentacion_id: x.id, nombre: x.nombre }, es: l => l.presentacion_id === x.id }))
+        : g ? g.opciones.map(o => ({ k: `o${o.id}`, nombre: o.nombre, extra: o.precio, eleccion: { opcion_id: o.id, nombre: o.nombre }, es: l => (l.elegidas || []).includes(o.id) }))
+        : null
+      return { plato: p, botones }
+    }), [caja.menu])
+
   const puestoMax = Math.max(puestos, ...(cuenta?.items || []).map(i => i.puesto || 0), ...borrador.map(l => l.puesto || 0))
 
   if (caja.estado && !caja.cargando && !cuenta) {
@@ -111,6 +134,8 @@ export default function Cuenta() {
   const anticipo = cuenta.anticipo || 0
   const faltaMinimo = Math.max(0, (cuenta.consumo_minimo || 0) - total)
   const platoDe = id => caja.menu?.items.find(p => p.id === id)
+  const textoDia = (menuDia.datos?.texto || menuDia.datos?.del_ciclo?.texto || '').trim()
+  const bebidasDia = platosDia[0]?.plato.bebidas || []
   // Platos que traen bebida del día y aún no la tienen: los ya enviados
   // (aunque hayan salido) y los anotados. Las bebidas se anotan juntas al
   // final y se reparten: primero una por plato y las de más, entre todos.
@@ -198,6 +223,37 @@ export default function Cuenta() {
     })
   }
 
+  // Toque rápido: el plato entra de una (con la carne si se tocó una). Lo
+  // que falte escoger o quitar/adicionar se arregla tocando la línea.
+  // eleccion = { presentacion_id?, opcion_id?, nombre? } (lo del botón tocado).
+  function anotarRapido(p, eleccion = {}) {
+    const generales = generalesDe(p, caja.menu)
+    const a = armar(p, { presentacion_id: eleccion.presentacion_id, elegidas: eleccion.opcion_id ? [eleccion.opcion_id] : [], llevar: llevarModo }, generales)
+    // Con varias presentaciones y sin escoger una, queda pendiente de escoger.
+    const sinEscoger = (p.presentaciones?.length || 0) > 1 && !eleccion.presentacion_id
+    let opciones = a.opciones
+    if (sinEscoger && opciones) { const { presentacion: _, ...resto } = opciones; opciones = Object.keys(resto).length ? resto : null }
+    const l = { ...a, opciones, presentacion_id: sinEscoger ? null : a.presentacion_id, bebida: null, notas: null, cantidad: 1 }
+    anotar(p, l)
+    setDeshacer({ k: claveLinea({ ...l, menu_item_id: p.id, puesto, llevar: llevarModo }), nombre: p.nombre + (eleccion.nombre ? ` · ${eleccion.nombre}` : '') })
+  }
+  function deshacerUltimo() {
+    if (!deshacer) return
+    setBorrador(bs => {
+      const i = bs.findIndex(b => claveLinea(b) === deshacer.k)
+      if (i < 0) return bs
+      return bs.map((b, j) => (j === i ? { ...b, cantidad: b.cantidad - 1 } : b)).filter(b => b.cantidad > 0)
+    })
+    setDeshacer(null)
+  }
+  // Lo que aún falta escoger de una línea anotada (la carne…).
+  const faltaDe = l => {
+    const plato = platoDe(l.menu_item_id)
+    if (!plato) return []
+    const faltan = armar(plato, l, generalesDe(plato, caja.menu)).faltan
+    return (plato.presentaciones?.length || 0) > 1 && !l.presentacion_id ? ['cuál', ...faltan] : faltan
+  }
+
   function tocarPlato(p) {
     if (!p.disponible) return
     if (sinPrecio(p)) return alert(`A ${p.nombre} aún no le han puesto precio. Se pone en Más → Menú y mesas.`)
@@ -209,7 +265,8 @@ export default function Cuenta() {
       if (tieneOpciones({ ...p, bebidas: [] }, generalesDe(p, caja.menu))) return setEligiendo({ plato: p, enviado: r, linea: base, nuevo: true })
       return guardarEnviado(r, { ...base, menu_item_id: p.id, sin: [], extras: [], adiciones: [] })
     }
-    // La bebida del día no se pregunta aquí: se anota al final del pedido.
+    // Con cocina: entra de una y los detalles se arreglan tocando la línea.
+    if (conCocina) return anotarRapido(p)
     if (tieneOpciones({ ...p, bebidas: [] }, generalesDe(p, caja.menu))) setEligiendo({ plato: p, linea: llevarModo ? { llevar: true } : undefined, nuevoConModo: true })
     else anotar(p)
   }
@@ -218,6 +275,13 @@ export default function Cuenta() {
 
   async function enviar() {
     if (!borrador.length || enviando) return
+    const incompleta = borrador.find(l => faltaDe(l).length)
+    if (incompleta) {
+      alert(`A ${incompleta.nombre} le falta escoger ${faltaDe(incompleta).join(' y ').toLowerCase()}. Tócalo y escoge.`)
+      const plato = platoDe(incompleta.menu_item_id)
+      if (plato) setEligiendo({ plato, linea: incompleta })
+      return
+    }
     if (faltanBebidas && !confirm(`Faltan ${faltanBebidas} bebida${faltanBebidas === 1 ? '' : 's'} del día por anotar (debajo de lo pedido). ¿Enviar así?`)) {
       document.getElementById('bebidas-pedido')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
       return
@@ -386,8 +450,36 @@ export default function Cuenta() {
         </button>
       )}
 
+      {conCocina && (platosDia.length > 0 || textoDia) && (
+        <section className="hoy-rapido">
+          {textoDia && (
+            <button className={`hoy-texto ${verMenuDia ? 'abierto' : ''}`} onClick={() => setVerMenuDia(v => !v)}>
+              <b>Hoy:</b> {textoDia}{bebidasDia.length ? ` · 🥤 ${bebidasDia.join(', ')}` : ''}
+            </button>
+          )}
+          {platosDia.map(({ plato: p, botones: opciones }) => {
+            const cuantos = f => borrador.filter(l => l.menu_item_id === p.id && f(l)).reduce((a, l) => a + l.cantidad, 0)
+            const botones = (opciones || [{ k: 'solo', nombre: p.nombre, es: () => true }])
+              .map(b => ({ ...b, n: cuantos(b.es), tocar: () => anotarRapido(p, b.eleccion) }))
+            return (
+              <div key={p.id} className="hoy-plato">
+                {opciones && <small className="hoy-nombre">{p.nombre}</small>}
+                <div className="hoy-botones">
+                  {botones.map(b => (
+                    <button key={b.k} className={`hoy-btn ${b.n ? 'con' : ''}`} onClick={b.tocar}>
+                      {b.nombre}{!opciones && <small>{pesosCorto(p.precio)}</small>}{b.extra > 0 && <small> +{pesosCorto(b.extra)}</small>}
+                      {b.n > 0 && <b className="insignia">{b.n}</b>}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )
+          })}
+        </section>
+      )}
+
       <section className="tarjeta pedido-mesa">
-        {grupos.length === 0 && <p className="tenue">Elige para quién (la mesa o un puesto) y toca los platos de abajo.</p>}
+        {grupos.length === 0 && <p className="tenue">Toca un botón de arriba por cada plato que digan (o búscalo abajo). Lo que quiten o adicionen, se arregla tocando el plato aquí.</p>}
         {grupos.map(g => (
           <div key={g.p} className="grupo-puesto">
             <div className="grupo-titulo">
@@ -416,12 +508,15 @@ export default function Cuenta() {
             ))}
             {g.anotados.map(l => {
               const plato = caja.menu?.items.find(p => p.id === l.menu_item_id)
+              const falta = faltaDe(l)
               return (
-                <div key={l.clave} className="item-cuenta por-enviar">
+                <div key={l.clave} className={`item-cuenta por-enviar ${falta.length ? 'con-falta' : ''}`}>
                   <button className="crece texto-boton" onClick={() => plato && setEligiendo({ plato, linea: l })}>
                     <strong>{l.nombre} <Pencil size={11} className="tenue" /></strong>
                     {(l.opciones || l.notas) && <small className="opciones-item">{[textoOpciones(l.opciones), l.notas].filter(Boolean).join(' · ')}</small>}
-                    <span className="estado-pill por-enviar">Por enviar</span>
+                    {falta.length > 0
+                      ? <span className="estado-pill falta">Falta escoger {falta.join(' y ').toLowerCase()} · tocar</span>
+                      : <span className="estado-pill por-enviar">Por enviar</span>}
                   </button>
                   <div className="contador">
                     <button onClick={() => cambiarLinea(l.clave, { cantidad: l.cantidad - 1 })} aria-label="Menos"><Minus size={16} /></button>
@@ -460,6 +555,7 @@ export default function Cuenta() {
           )}
         </section>
       )}
+
 
       <div className={`puestos ${esDomicilio ? 'oculto' : ''}`}>
         <span className="tenue">Para:</span>
@@ -500,6 +596,13 @@ export default function Cuenta() {
         })}
       </div>
 
+      {deshacer && (
+        <div className="toast-deshacer">
+          <span className="crece">+1 {deshacer.nombre}</span>
+          <button onClick={deshacerUltimo}>Deshacer</button>
+        </div>
+      )}
+
       {borrador.length > 0 ? (
         <div className="barra-cobro envio">
           <button className="boton secundario" onClick={() => confirm('¿Borrar lo anotado sin enviar?') && limpiarBorrador()} aria-label="Borrar lo anotado"><X size={18} /></button>
@@ -517,12 +620,15 @@ export default function Cuenta() {
       )}
 
       {eligiendo && (
-        <ElegirPlato plato={eligiendo.plato} inicial={eligiendo.linea} generales={generalesDe(eligiendo.plato, caja.menu)}
+        <ElegirPlato plato={eligiendo.plato}
+          inicial={eligiendo.linea && eligiendo.linea.clave && !eligiendo.enviado && eligiendo.linea.cantidad > 1 ? { ...eligiendo.linea, cantidad: 1 } : eligiendo.linea} generales={generalesDe(eligiendo.plato, caja.menu)}
           repartir={!eligiendo.enviado && !(eligiendo.linea && !eligiendo.nuevoConModo)}
           conBebida={!!eligiendo.enviado && !eligiendo.nuevo}
           textoBoton={eligiendo.enviado ? (eligiendo.nuevo ? 'Cambiar' : 'Guardar cambio') : eligiendo.linea && !eligiendo.nuevoConModo ? 'Guardar' : 'Agregar'}
           puestos={eligiendo.enviado && !esDomicilio ? puestoMax : 0}
-          aviso={eligiendo.enviado && eligiendo.enviado.estado !== 'entregado' && eligiendo.enviado.destino === 'cocina'
+          aviso={eligiendo.linea?.clave && !eligiendo.enviado && eligiendo.linea.cantidad > 1
+            ? `Son ${eligiendo.linea.cantidad} iguales: el cambio es para 1. Sube la cantidad si es para más.`
+            : eligiendo.enviado && eligiendo.enviado.estado !== 'entregado' && eligiendo.enviado.destino === 'cocina'
             ? (eligiendo.nuevo ? `Cambia ${eligiendo.enviado.nombre} por ${eligiendo.plato.nombre}. ` : '') + 'Ya está en la cocina: le saldrá marcado CAMBIÓ.' : null}
           alCambiarPlato={eligiendo.enviado && !eligiendo.nuevo ? () => { setReemplazo(eligiendo.enviado); setEligiendo(null) } : null}
           alQuitar={eligiendo.nuevo || eligiendo.nuevoConModo ? null : eligiendo.enviado ? () => { setEligiendo(null); cambiar(eligiendo.enviado, 0) }
@@ -531,7 +637,14 @@ export default function Cuenta() {
           alAgregar={l => {
             if (eligiendo.enviado) return guardarEnviado(eligiendo.enviado, l)
             if (eligiendo.linea && !eligiendo.nuevoConModo) {
-              setBorrador(bs => bs.map(b => (b.clave === eligiendo.linea.clave ? { ...b, ...l, clave: b.clave, puesto: b.puesto } : b)))
+              const orig = borrador.find(b => b.clave === eligiendo.linea.clave)
+              if (orig && orig.cantidad > l.cantidad) {
+                // Eran varios iguales y cambia solo uno (o algunos): se separan.
+                setBorrador(bs => bs.map(b => (b.clave === orig.clave ? { ...b, cantidad: b.cantidad - l.cantidad } : b)))
+                anotar(eligiendo.plato, { ...l, puesto: orig.puesto })
+              } else {
+                setBorrador(bs => bs.map(b => (b.clave === eligiendo.linea.clave ? { ...b, ...l, clave: b.clave, puesto: b.puesto } : b)))
+              }
             } else anotar(eligiendo.plato, l)
             setEligiendo(null)
           }} />
