@@ -1759,3 +1759,38 @@ body:has(.carta-tema-noche) { --c-fondo-body: #110f1a; }
 .tema-disco .celda { border-color: #4b3d68; background: rgba(255,255,255,.04); color: #8f7fb3; }
 .tema-disco .celda.destino { border-color: #c77dff; background: rgba(199,125,255,.25); }
 .tema-disco .plano-pista { color: #a99cc7; }
+
+/* ---------- plano con el aspecto del restaurante (El Mirador) ----------
+   Piso de madera clara, mesas de madera, ventanales con vista, matas,
+   columnas de madera y la cocina en baldosa. */
+.plano.tema-restaurante {
+  --e-libre: #fffaf1; --e-libre-b: #c79a66;
+  border-color: #d9c3a3;
+  background:
+    radial-gradient(ellipse 60% 40% at 85% 35%, rgba(255, 230, 160, .35), transparent 70%),
+    repeating-linear-gradient(90deg, rgba(120, 80, 40, .10) 0 1px, transparent 1px 34px),
+    repeating-linear-gradient(0deg, transparent 0 11px, rgba(120, 80, 40, .07) 11px 12px),
+    linear-gradient(180deg, #f3e2c7, #ead4b2);
+}
+.tema-restaurante .mesa-plano { box-shadow: 0 2px 5px rgba(110, 70, 30, .18); }
+.tema-restaurante .mesa-plano.e-libre { background: linear-gradient(135deg, #fffaf1, #f6ead6); }
+.tema-restaurante .mesa-plano.e-libre small { color: #8a6a48; }
+.tema-restaurante .mesa-plano.redonda { box-shadow: 0 2px 5px rgba(110, 70, 30, .18), 0 0 0 5px rgba(160, 110, 60, .14); }
+.tema-restaurante .mesa-plano.sofa { border-top-color: #a4462e; }
+.tema-restaurante .el-pared { background: repeating-linear-gradient(90deg, #b5654a 0 12px, #a05640 12px 13px); }
+.tema-restaurante .el-ventana { background: linear-gradient(90deg, #bfe6ff, #e6f6ff 45%, #a9dbff); border: 2px solid #8b6a4a; color: #2b6c99; }
+.tema-restaurante .el-ventana.vertical { background: linear-gradient(180deg, #bfe6ff, #e6f6ff 30%, #b6e2c4 70%, #8fcf9e); }
+.tema-restaurante .el-cuadro { border: 2px solid #7a5530; color: #fff; font-weight: 700; text-shadow: 0 1px 2px rgba(0,0,0,.45);
+  background: linear-gradient(135deg, #2e9e5b, #f2c14e 45%, #e4572e 75%, #3a86ff); }
+.tema-restaurante .el-cuadro i { display: none; }
+.tema-restaurante .el-poste { background: repeating-linear-gradient(90deg, #7a5230 0 3px, #8f6239 3px 6px); border: 1px solid #5b3a1f; }
+.tema-restaurante .el-barra { color: #fff6e6; font-weight: 700; border: 1.5px solid #5b3a1f;
+  background: repeating-linear-gradient(0deg, #9a6a3f 0 5px, #8a5d36 5px 9px, #a87447 9px 12px); }
+.tema-restaurante .el-barra::after { content: ''; position: absolute; pointer-events: none; left: 6%; right: 6%; bottom: 100%; height: 12px; margin-bottom: 3px;
+  background: radial-gradient(circle, #c98d4f 3.5px, #5b3a1f 4.5px, transparent 5px) 0 50% / 20px 12px repeat-x; }
+.tema-restaurante .el-cocina { color: #46596b; border: 1.5px solid #9fb0bf;
+  background: repeating-linear-gradient(90deg, transparent 0 9px, #d9e2ea 9px 10px), repeating-linear-gradient(0deg, #fbfdff 0 9px, #d9e2ea 9px 10px); }
+.tema-restaurante .el-puerta { border-color: #8a6a48; color: #6b4a2b; }
+.tema-restaurante .el-planta { font-size: 18px; filter: drop-shadow(0 2px 2px rgba(60,90,40,.3)); }
+.tema-restaurante .el-texto { color: #8a6a48; }
+.tema-restaurante .celda { border-color: #cfb48e; background: rgba(255,255,255,.3); color: #b08f69; }
