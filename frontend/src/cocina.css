@@ -3,6 +3,7 @@
    sin sombras grandes, sin desenfoques, sin degradados y sin animaciones que
    se repitan para siempre (todo eso gasta procesador). */
 .cocina {
+  color-scheme: only light;
   --primario: #8fcdf3; --primario-texto: #0e3553; --primario-oscuro: #2b7cba;
   --amarillo: #ffe8a3; --positivo: #1d9a60; --negativo: #d64545;
   --letra: 1;
@@ -40,7 +41,10 @@
 .cocina-vacia span { font-size: 64px; }
 .cocina-vacia small { font-size: 15px; color: #6c8aa3; }
 
-.cocina-comandas { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(300px * var(--letra)), 1fr)); gap: 12px; padding: 12px; align-items: start; }
+/* Las tarjetas se acomodan en columnas, una debajo de otra, sin huecos
+   (la más vieja arriba a la izquierda, y siguen hacia abajo). */
+.cocina-comandas { column-width: calc(290px * var(--letra)); column-gap: 12px; padding: 16px 12px 12px; }
+.cocina-comandas > .comanda { break-inside: avoid; -webkit-column-break-inside: avoid; page-break-inside: avoid; width: 100%; margin: 0 0 16px; }
 .comanda { position: relative; background: #fff; color: #10202f; border-radius: 16px; display: flex; flex-direction: column; }
 .comanda-cabeza { display: flex; align-items: center; gap: 10px; padding: 12px 14px; background: #8fcdf3; color: #10202f; border-radius: 16px 16px 0 0; }
 .comanda.demora .comanda-cabeza { background: #f2c94c; }
