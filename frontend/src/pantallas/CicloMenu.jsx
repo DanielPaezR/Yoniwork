@@ -30,7 +30,7 @@ export default function CicloMenu() {
     const c = datos.ciclo
     setForm(c
       ? { inicio: c.inicio, salta_domingo: c.salta_domingo, dias: c.dias.map(d => ({ platos: d.platos.length ? d.platos : [platoVacio()] })) }
-      : { inicio: datos.hoy || hoy(), salta_domingo: true, dias: [{ platos: [platoVacio(), platoVacio()] }] })
+      : { inicio: datos.hoy || hoy(), salta_domingo: false, dias: [{ platos: [platoVacio(), platoVacio()] }] })
     if (c?.dia_hoy && abierto === null) setAbierto(c.dia_hoy - 1)
     else if (!c && abierto === null) setAbierto(0)
   }, [datos])

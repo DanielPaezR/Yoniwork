@@ -51,6 +51,10 @@ app.use((err, _req, res, _next) => {
 const dist = path.join(__dirname, '..', 'frontend', 'dist');
 if (fs.existsSync(dist)) {
   app.use(express.static(dist, { index: false, maxAge: '1h' }));
+  // Pantalla de cocina: página aparte y liviana (sin el resto de la app), para
+  // televisores y aparatos viejos. /c/código corto, /k/enlace largo de antes.
+  const cocina = path.join(dist, 'cocina.html');
+  if (fs.existsSync(cocina)) app.get(['/c/:codigo', '/k/:token'], (_req, res) => res.sendFile(cocina));
   app.get('/{*ruta}', (_req, res) => res.sendFile(path.join(dist, 'index.html')));
 }
 

@@ -7,6 +7,14 @@ import { escucharInstalacion } from './servicios/instalar'
 
 escucharInstalacion()
 
+// Si un service worker viejo abrió la app completa en el enlace de la cocina,
+// se quita y se recarga: así llega la pantalla liviana (cocina.html).
+if (/^\/[ck]\//.test(location.pathname) && navigator.serviceWorker?.controller) {
+  navigator.serviceWorker.getRegistrations()
+    .then(rs => Promise.all(rs.map(r => r.unregister())))
+    .then(() => location.reload()).catch(() => {})
+}
+
 // iPhone ignora "user-scalable=no": se frena aquí el zoom con dos dedos (el de
 // doble toque lo frena el CSS con touch-action), para que arrastrar mesas no termine moviendo la página.
 const sinZoom = e => e.preventDefault()

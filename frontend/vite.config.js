@@ -1,6 +1,23 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
+import fs from 'node:fs'
+import path from 'node:path'
+
+// La página de la cocina no lleva el manifiesto ni el service worker de la app:
+// va sola y liviana para televisores con poco procesador.
+const cocinaSinPWA = () => ({
+  name: 'cocina-sin-pwa',
+  apply: 'build',
+  closeBundle() {
+    const f = path.resolve('dist/cocina.html')
+    if (!fs.existsSync(f)) return
+    const html = fs.readFileSync(f, 'utf8')
+      .replace(/<link rel="manifest"[^>]*>/g, '')
+      .replace(/<script id="vite-plugin-pwa:register-sw"[^>]*><\/script>/g, '')
+    fs.writeFileSync(f, html)
+  },
+})
 
 // El service worker solo precachea la app (HTML, JS, CSS, íconos) para que
 // abra sin señal. Los DATOS no pasan por aquí: los guarda servicios/api.js
@@ -8,11 +25,12 @@ import { VitePWA } from 'vite-plugin-pwa'
 export default defineConfig({
   plugins: [
     react(),
+    cocinaSinPWA(),
     VitePWA({
       registerType: 'autoUpdate',
       workbox: {
         navigateFallback: '/index.html',
-        navigateFallbackDenylist: [/^\/api\//],
+        navigateFallbackDenylist: [/^\/api\//, /^\/[ck]\//],
         globPatterns: ['**/*.{js,css,html,png,svg,ico,woff2,mp3}'],
         // Notificaciones al celular (push y clic en la notificación).
         importScripts: ['/push-sw.js'],
@@ -45,5 +63,9 @@ export default defineConfig({
   server: {
     proxy: { '/api': 'http://localhost:5000' }
   },
-  build: { outDir: 'dist' }
+  build: {
+    outDir: 'dist',
+    // La pantalla de cocina es una página aparte y liviana (ver src/cocina.jsx).
+    rollupOptions: { input: { main: 'index.html', cocina: 'cocina.html' } },
+  }
 })

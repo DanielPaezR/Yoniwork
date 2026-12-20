@@ -1,0 +1,117 @@
+/* Pantalla de cocina. Va aparte de estilos.css para que la página de la cocina
+   (cocina.html) cargue solo esto. Pensada para televisores y aparatos viejos:
+   sin sombras grandes, sin desenfoques, sin degradados y sin animaciones que
+   se repitan para siempre (todo eso gasta procesador). */
+.cocina {
+  --primario: #8fcdf3; --primario-texto: #0e3553; --primario-oscuro: #2b7cba;
+  --amarillo: #ffe8a3; --positivo: #1d9a60; --negativo: #d64545;
+  --letra: 1;
+  min-height: 100vh; background: #0f1e2c; color: #f4f8fb;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-size: calc(18px * var(--letra)); line-height: 1.4; padding-bottom: 70px;
+}
+.cocina *, .cocina *::before, .cocina *::after { box-sizing: border-box; }
+.cocina button { font: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.cocina h1, .cocina h2 { margin: 0; }
+.cocina .crece { flex: 1; min-width: 0; }
+.cocina-error { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 40px; font-size: 20px; }
+
+.cocina-cabecera { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 10px 14px; background: #08121c; border-bottom: 1px solid #22384b; }
+.cocina-cabecera button { background: #1c3245; border: 0; color: #fff; width: 42px; height: 42px; border-radius: 10px; display: flex; align-items: center; justify-content: center; }
+.cocina-cabecera .cocina-probar { width: auto; padding: 0 12px; gap: 6px; font-weight: 700; }
+.cocina-titulo { display: flex; flex-direction: column; line-height: 1.1; }
+.cocina-titulo strong { font-size: 18px; color: #fff; }
+.cocina-reloj { font-size: 13px; color: #8fcdf3; font-weight: 700; }
+.cocina-contador { display: flex; align-items: baseline; gap: 4px; padding: 4px 12px; border-radius: 12px; background: #1c3245; font-size: 22px; font-weight: 800; color: #8fcdf3; }
+.cocina-contador small { font-size: 12px; font-weight: 600; color: #b6c8d8; }
+.cocina-contador.rojo { background: #5a1d1d; color: #ff9b97; }
+.cocina-sin-senal { background: var(--amarillo); color: #4a3700; padding: 2px 10px; border-radius: 99px; font-size: 13px; font-weight: 700; }
+
+.cocina-aviso { position: sticky; top: 64px; z-index: 6; display: flex; align-items: center; gap: 12px; width: calc(100% - 24px); margin: 12px; padding: 14px 18px; border: 0; border-radius: 16px; text-align: left; font-size: 1.1em; font-weight: 800; color: #10202f; background: #ffe8a3; }
+.cocina-aviso span { flex: 1; }
+.cocina-aviso small { font-size: .7em; font-weight: 600; opacity: .75; }
+.cocina-aviso.amarillo { background: #f2c94c; }
+.cocina-aviso.cambio { background: #ffb347; color: #3b2200; }
+/* La campanita se mueve 2 veces y para. */
+.cocina-aviso .campana { animation: cocina-campana 1s ease-in-out 2; transform-origin: 50% 0; }
+@keyframes cocina-campana { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(14deg); } 75% { transform: rotate(-14deg); } }
+
+.cocina-vacia { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; padding: 80px 20px; font-size: 26px; color: #8aa3b8; }
+.cocina-vacia span { font-size: 64px; }
+.cocina-vacia small { font-size: 15px; color: #6c8aa3; }
+
+.cocina-comandas { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(300px * var(--letra)), 1fr)); gap: 12px; padding: 12px; align-items: start; }
+.comanda { position: relative; background: #fff; color: #10202f; border-radius: 16px; display: flex; flex-direction: column; }
+.comanda-cabeza { display: flex; align-items: center; gap: 10px; padding: 12px 14px; background: #8fcdf3; color: #10202f; border-radius: 16px 16px 0 0; }
+.comanda.demora .comanda-cabeza { background: #f2c94c; }
+.comanda.tarde .comanda-cabeza { background: #ef6f6c; color: #fff; }
+.comanda.cancelada { opacity: .75; }
+.comanda.cancelada .comanda-cabeza { background: #8a8f96; }
+.comanda-cabeza strong { display: block; font-size: 1.45em; line-height: 1.05; }
+.comanda-cabeza small { display: block; font-size: .7em; font-weight: 600; opacity: .75; margin-top: 2px; }
+.comanda-min { font-size: 1.1em; padding: 2px 10px; border-radius: 99px; background: rgba(255, 255, 255, .55); color: inherit; font-weight: 700; white-space: nowrap; }
+.comanda-min b { font-size: 1.25em; }
+.comanda.tarde .comanda-min { background: rgba(0, 0, 0, .2); }
+.comanda-icono { flex: none; opacity: .8; }
+/* Nuevo o cambiado: borde fijo y una etiqueta, sin parpadeo. */
+.comanda.nueva { outline: 5px solid #ffe8a3; }
+.comanda.cambiada { outline: 5px solid #ff9f1a; }
+.comanda-nueva { position: absolute; top: -10px; right: 14px; padding: 3px 10px; border-radius: 99px; background: #ffe8a3; color: #10202f; font-weight: 900; font-size: 13px; letter-spacing: .08em; }
+.comanda-nueva.cambio { background: #ff9f1a; }
+.comanda-llevar { margin: 6px 10px 0; padding: 6px 10px; border-radius: 8px; background: #ffe8a3; color: #5a3e00; font-weight: 800; font-size: .95em; }
+.comanda-llevar.cancelada { background: #ffd6d6; color: #8a1c1c; }
+.comanda-avance { height: 5px; background: #e3ecf4; }
+.comanda-avance i { display: block; height: 100%; background: var(--positivo); }
+.comanda ul { list-style: none; margin: 6px 0 0; padding: 0; }
+.comanda li + li { border-top: 1px solid #e3ecf4; }
+.comanda-item { display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 12px 14px; border: 0; background: none; text-align: left; font-size: 1em; color: #10202f; }
+.comanda-item:active { background: #eef5fc; }
+.comanda-item.listo { opacity: .45; }
+.comanda-item.listo .ci-nombre, .comanda-item.anulado .ci-nombre { text-decoration: line-through; }
+.comanda-item.anulado { opacity: .6; cursor: default; }
+.ci-cant { flex: none; min-width: 1.7em; height: 1.7em; border-radius: 10px; background: #10202f; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 1.15em; }
+.ci-texto { flex: 1; display: flex; flex-direction: column; gap: 3px; }
+.ci-nombre { font-size: 1.25em; font-weight: 800; line-height: 1.15; }
+.ci-nombre small { font-size: .65em; color: #556b7f; font-weight: 600; }
+.ci-cambio { margin-left: 8px; padding: 1px 6px; border-radius: 6px; background: #ef6f6c; color: #fff; font-style: normal; font-size: .7em; font-weight: 800; vertical-align: middle; }
+.ci-pres { font-weight: 800; color: var(--primario-oscuro); }
+.ci-sin, .ci-extra, .ci-bebida { font-weight: 800; align-self: flex-start; padding: 1px 8px; border-radius: 6px; font-size: .9em; }
+.ci-sin { color: #fff; background: var(--negativo); }
+.ci-extra { color: #4a3700; background: var(--amarillo); }
+.ci-bebida { color: #0b4a6f; background: #d6eefc; }
+.ci-llevar { align-self: flex-start; background: #ffe8a3; color: #5a3e00; font-weight: 800; border-radius: 6px; padding: 0 6px; }
+.ci-antes { font-size: .8em; color: #9a5b00; font-style: italic; }
+.ci-quitado { color: #c0392b; font-weight: 800; font-size: .8em; }
+.ci-nota { font-style: italic; font-weight: 600; background: #fff7dc; border-left: 4px solid #f2c94c; padding: 2px 8px; font-size: .95em; }
+.ci-check { color: var(--positivo); flex: none; }
+.comanda-listo { margin: 8px 12px 12px; padding: 14px; border-radius: 12px; border: 0; background: var(--positivo); color: #fff !important; font-size: 1.05em; font-weight: 800; display: flex; align-items: center; justify-content: center; gap: 8px; }
+.comanda-listo:disabled, .comanda-item:disabled { opacity: .6; }
+
+.cocina-listas { position: fixed; left: 0; right: 0; bottom: 0; display: flex; gap: 8px; align-items: center; overflow-x: auto; padding: 10px 14px; background: #08121c; border-top: 1px solid #22384b; font-size: 14px; color: #8aa3b8; }
+.cocina-listas button { flex: none; display: inline-flex; align-items: center; gap: 6px; background: #1c3245; color: #d7e4ef; border: 0; border-radius: 99px; padding: 8px 14px; font-size: 14px; }
+
+.cocina-empezar { position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 20; border: 0; background: #0f1e2c; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 30px; text-align: center; }
+.cocina-empezar strong { font-size: 28px; }
+.cocina-empezar span { font-size: 22px; background: var(--primario); color: var(--primario-texto); padding: 16px 32px; border-radius: 16px; font-weight: 800; }
+.cocina-empezar small { color: #8aa3b8; font-size: 15px; }
+.cocina-codigo { font-size: 14px; color: #8aa3b8; }
+
+/* Panel para probar el timbre */
+.cocina-sonido-fondo { position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 50; background: rgba(5, 15, 25, .85); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.cocina-sonido { width: 100%; max-width: 760px; max-height: 100%; overflow: auto; background: #12263a; color: #fff; border-radius: 18px; padding: 22px; }
+.cocina-sonido h2 { margin: 0 0 6px; font-size: 26px; }
+.cocina-sonido p { margin: 0 0 14px; font-size: 17px; color: #cfe0ef; }
+.cocina-sonido-modos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 14px; }
+.cocina-sonido-modo { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 14px; background: #1b3650; border: 2px solid transparent; }
+.cocina-sonido-modo.elegido { border-color: #8fcdf3; }
+.cocina-sonido-modo small { min-height: 2.4em; font-size: 14px; color: #a9c3d9; }
+.cocina-sonido-probar { font-size: 20px; font-weight: 800; padding: 14px; border: 0; border-radius: 12px; background: #8fcdf3; color: #0b2236 !important; }
+.cocina-sonido-usar { font-size: 16px; font-weight: 700; padding: 10px; border: 0; border-radius: 10px; background: #1d9a60; color: #fff; }
+.cocina-sonido-usar:disabled { background: #2a4560; color: #7f9bb3; cursor: default; }
+.cocina-sonido button:focus-visible { outline: 3px solid #ffe08a; outline-offset: 2px; }
+.cocina-sonido-ayuda { font-size: 14px !important; }
+.cocina-sonido-diag { font-size: 12px; color: #8fa9bf; margin-bottom: 14px; word-break: break-word; }
+.cocina-sonido-diag div { margin-top: 4px; }
+.cocina-sonido-cerrar { width: 100%; font-size: 18px; font-weight: 700; padding: 12px; border-radius: 12px; border: 1px solid #3a5876; background: transparent; color: #fff; }
+@media (max-width: 560px) { .cocina-sonido-modos { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .cocina-aviso .campana { animation: none; } }

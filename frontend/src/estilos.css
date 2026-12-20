@@ -1199,48 +1199,6 @@ textarea.campo { resize: vertical; }
 .mesa.listo { border: 2px solid var(--positivo); background: color-mix(in srgb, var(--positivo) 18%, white); }
 .insignia.listo { background: var(--positivo); left: auto; right: -6px; top: -6px; }
 
-/* ---------- pantalla de cocina ---------- */
-.cocina { --letra: 1; min-height: 100dvh; background: #10202f; color: #f4f8fb; font-size: calc(18px * var(--letra)); padding-bottom: 70px; }
-.cocina-error { display: grid; place-items: center; text-align: center; padding: 40px; font-size: 20px; }
-.cocina-cabecera { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 12px; padding: 10px 14px; background: #0a1621; border-bottom: 1px solid #22384b; }
-.cocina-cabecera strong { font-size: 18px; color: var(--primario); }
-.cocina-cabecera button { background: #1c3245; border: 0; color: #fff; width: 42px; height: 42px; border-radius: 10px; display: grid; place-items: center; }
-.cocina-cuenta { font-size: 15px; color: #b6c8d8; }
-.cocina-sin-senal { background: var(--amarillo); color: #4a3700; padding: 2px 10px; border-radius: 99px; font-size: 13px; font-weight: 700; }
-.cocina-vacia { text-align: center; padding: 80px 20px; font-size: 26px; color: #8aa3b8; }
-.cocina-comandas { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(300px * var(--letra)), 1fr)); gap: 12px; padding: 12px; align-items: start; }
-.comanda { background: #fff; color: #10202f; border-radius: 16px; overflow: hidden; border-top: 10px solid var(--primario); display: flex; flex-direction: column; }
-.comanda.demora { border-top-color: #f2c94c; }
-.comanda.tarde { border-top-color: var(--negativo); }
-.comanda-cabeza { display: flex; align-items: baseline; gap: 10px; padding: 10px 14px 4px; }
-.comanda-cabeza strong { font-size: 1.5em; flex: 1; }
-.comanda-cabeza span { color: #556b7f; font-weight: 600; }
-.comanda-min { font-size: 1.1em; color: #10202f !important; background: #eef5fc; padding: 2px 10px; border-radius: 99px; }
-.comanda.demora .comanda-min { background: var(--amarillo); }
-.comanda.tarde .comanda-min { background: var(--negativo); color: #fff !important; }
-.comanda-zona { padding: 0 14px; color: #556b7f; font-size: .8em; }
-.comanda ul { list-style: none; margin: 6px 0 0; padding: 0; }
-.comanda li + li { border-top: 1px solid #e3ecf4; }
-.comanda-item { display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 12px 14px; border: 0; background: none; text-align: left; font-size: 1em; }
-.comanda-item:active { background: #eef5fc; }
-.ci-cant { min-width: 1.7em; height: 1.7em; border-radius: 10px; background: #10202f; color: #fff; display: grid; place-items: center; font-size: 1.15em; }
-.ci-texto { flex: 1; display: flex; flex-direction: column; gap: 3px; }
-.ci-nombre { font-size: 1.25em; font-weight: 800; line-height: 1.15; }
-.ci-nombre small { font-size: .65em; color: #556b7f; font-weight: 600; }
-.ci-pres { font-weight: 800; color: var(--primario-oscuro); font-size: 1em; }
-.ci-sin { font-weight: 800; color: #fff; background: var(--negativo); align-self: flex-start; padding: 1px 8px; border-radius: 6px; font-size: .9em; }
-.ci-extra { font-weight: 800; color: #4a3700; background: var(--amarillo); align-self: flex-start; padding: 1px 8px; border-radius: 6px; font-size: .9em; }
-.ci-nota { font-style: italic; font-weight: 600; background: #fff7dc; border-left: 4px solid #f2c94c; padding: 2px 8px; font-size: .95em; }
-.comanda-item.listo { opacity: .45; }
-.comanda-item.listo .ci-nombre { text-decoration: line-through; }
-.ci-check { color: var(--positivo); flex: none; }
-.comanda-listo { margin: 8px 12px 12px; padding: 14px; border-radius: 12px; border: 0; background: var(--positivo); color: #fff; font-size: 1.05em; font-weight: 800; display: flex; align-items: center; justify-content: center; gap: 8px; }
-.cocina-listas { position: fixed; left: 0; right: 0; bottom: 0; display: flex; gap: 8px; align-items: center; overflow-x: auto; padding: 10px 14px; background: #0a1621; border-top: 1px solid #22384b; font-size: 14px; color: #8aa3b8; }
-.cocina-listas button { flex: none; display: inline-flex; align-items: center; gap: 6px; background: #1c3245; color: #d7e4ef; border: 0; border-radius: 99px; padding: 8px 14px; font-size: 14px; }
-.cocina-empezar { position: fixed; inset: 0; z-index: 20; border: 0; background: #10202f; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 30px; text-align: center; }
-.cocina-empezar strong { font-size: 28px; }
-.cocina-empezar span { font-size: 22px; background: var(--primario); color: var(--primario-texto); padding: 16px 32px; border-radius: 16px; font-weight: 800; }
-.cocina-empezar small { color: #8aa3b8; font-size: 15px; }
 
 /* ---------- salón: estados de las mesas ---------- */
 :root {
@@ -1433,7 +1391,6 @@ textarea.campo { resize: vertical; }
 .plano { -webkit-user-select: none; user-select: none; }
 .falta-precio { color: var(--amarillo-texto); font-size: 13px; font-weight: 600; }
 .ep-aviso { margin: 0 0 8px; padding: 8px 10px; border-radius: 10px; background: var(--amarillo-suave); color: var(--amarillo-texto); font-size: 13px; }
-.ci-cambio { margin-left: 8px; padding: 1px 6px; border-radius: 6px; background: #ef6f6c; color: #fff; font-style: normal; font-size: .7em; font-weight: 800; vertical-align: middle; }
 
 /* ---------- carta pública con diseño (portada, temas, sillas de colores) ---------- */
 .publico {
@@ -1576,47 +1533,7 @@ body:has(.carta-tema-noche) { --c-fondo-body: #110f1a; }
 .bebidas-dia .chips { margin: 8px 0; }
 .ep-requerido { font-size: 12px; font-weight: 600; color: var(--negativo); margin-left: 6px; }
 .ep-ing.bebida.activo, .ep-ing.elegir.activo { background: var(--primario); border-color: var(--primario-oscuro); color: var(--primario-texto); }
-.ci-bebida { font-weight: 800; color: #0b4a6f; background: #d6eefc; align-self: flex-start; padding: 1px 8px; border-radius: 6px; font-size: .9em; }
 
-/* ---------- cocina: nuevo diseño ---------- */
-.cocina { background: radial-gradient(120% 60% at 50% 0%, #17324a 0%, #0c1824 60%); }
-.cocina-cabecera { background: rgba(8, 18, 28, .92); backdrop-filter: blur(8px); flex-wrap: wrap; }
-.cocina-titulo { display: flex; flex-direction: column; line-height: 1.1; }
-.cocina-titulo strong { font-size: 18px; color: #fff; }
-.cocina-reloj { font-size: 13px; color: #8fcdf3; font-weight: 700; letter-spacing: .02em; }
-.cocina-contador { display: flex; align-items: baseline; gap: 4px; padding: 4px 12px; border-radius: 12px; background: #1c3245; font-size: 22px; font-weight: 800; color: #8fcdf3; }
-.cocina-contador small { font-size: 12px; font-weight: 600; color: #b6c8d8; }
-.cocina-contador.rojo { background: #5a1d1d; color: #ff9b97; }
-.cocina-aviso {
-  position: sticky; top: 64px; z-index: 6; display: flex; align-items: center; gap: 12px; width: calc(100% - 24px); margin: 12px;
-  padding: 14px 18px; border: 0; border-radius: 16px; text-align: left; font-size: 1.1em; font-weight: 800; color: #10202f;
-  background: #ffe8a3; box-shadow: 0 10px 30px rgba(255, 232, 163, .35); animation: cocina-latido 1.2s ease-in-out 3;
-}
-.cocina-aviso span { flex: 1; }
-.cocina-aviso small { font-size: .7em; font-weight: 600; opacity: .75; }
-.cocina-aviso.amarillo { animation: none; background: #f2c94c; }
-.cocina-aviso .campana { animation: cocina-campana 1s ease-in-out 2; transform-origin: 50% 0; }
-@keyframes cocina-latido { 50% { transform: scale(1.015); box-shadow: 0 10px 40px rgba(255, 232, 163, .6); } }
-@keyframes cocina-campana { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(14deg); } 75% { transform: rotate(-14deg); } }
-.cocina-vacia { display: flex; flex-direction: column; align-items: center; gap: 8px; }
-.cocina-vacia span { font-size: 64px; }
-.cocina-vacia small { font-size: 15px; color: #6c8aa3; }
-.comanda { position: relative; border-top: 0; border-radius: 18px; box-shadow: 0 12px 30px rgba(0, 0, 0, .28); }
-.comanda-cabeza { align-items: center; padding: 12px 14px; background: #8fcdf3; color: #10202f; }
-.comanda.demora .comanda-cabeza { background: #f2c94c; }
-.comanda.tarde .comanda-cabeza { background: #ef6f6c; color: #fff; }
-.comanda-cabeza strong { display: block; font-size: 1.45em; line-height: 1.05; }
-.comanda-cabeza small { display: block; font-size: .7em; font-weight: 600; opacity: .75; margin-top: 2px; }
-.comanda-cabeza .comanda-min { background: rgba(255, 255, 255, .55) !important; color: inherit !important; font-weight: 700; }
-.comanda-cabeza .comanda-min b { font-size: 1.25em; }
-.comanda.tarde .comanda-cabeza .comanda-min { background: rgba(0, 0, 0, .2) !important; }
-.comanda-icono { flex: none; opacity: .8; }
-.comanda-avance { height: 5px; background: #e3ecf4; }
-.comanda-avance i { display: block; height: 100%; background: var(--positivo); transition: width .3s; }
-.comanda.nueva { outline: 4px solid #ffe8a3; animation: comanda-nueva 1.2s ease-in-out infinite; }
-@keyframes comanda-nueva { 50% { outline-color: rgba(255, 232, 163, .25); } }
-.comanda-nueva { position: absolute; top: -10px; right: 14px; padding: 3px 10px; border-radius: 99px; background: #ffe8a3; color: #10202f; font-weight: 900; font-size: 13px; letter-spacing: .08em; }
-@media (prefers-reduced-motion: reduce) { .cocina-aviso, .comanda.nueva, .cocina-aviso .campana { animation: none; } }
 
 /* ---------- domicilio completo ---------- */
 .datos-domicilio .dom-etiquetas { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; }
@@ -1642,45 +1559,12 @@ body:has(.carta-tema-noche) { --c-fondo-body: #110f1a; }
 .contador.mini button { width: 26px; height: 26px; border-radius: 8px; border: 1px solid #d5e2ec; background: #fff; font-weight: 700; padding: 0; }
 .contador.mini b { min-width: 16px; text-align: center; }
 
-/* Cocina */
-.cocina-aviso.cambio { background: #ffb347; color: #3b2200; }
-.comanda.cambiada { outline: 4px solid #ff9f1a; }
-.comanda-nueva.cambio { background: #ff9f1a; }
-.comanda-llevar { margin: 6px 10px 0; padding: 6px 10px; border-radius: 8px; background: #ffe8a3; color: #5a3e00; font-weight: 800; letter-spacing: .02em; font-size: calc(0.95rem * var(--letra, 1)); }
-.comanda-llevar.cancelada { background: #ffd6d6; color: #8a1c1c; }
-.comanda.cancelada { opacity: .75; }
-.comanda.cancelada .comanda-cabeza { background: #8a8f96 !important; }
-.ci-llevar { display: inline-block; background: #ffe8a3; color: #5a3e00; font-weight: 800; border-radius: 6px; padding: 0 6px; margin-right: 4px; }
-.ci-antes { display: block; font-size: 0.8em; color: #9a5b00; font-style: italic; }
-.comanda-item.anulado { opacity: .6; cursor: default; }
-.comanda-item.anulado .ci-nombre { text-decoration: line-through; }
-.ci-quitado { display: block; color: #c0392b; font-weight: 800; font-size: 0.8em; }
 .cobra-encargado { text-align: right; line-height: 1.2; }
-.cocina-cabecera .cocina-probar { width: auto; padding: 0 12px; gap: 6px; display: inline-flex; align-items: center; font-weight: 700; }
-.cocina-prueba { margin: 8px 12px 0; padding: 10px 14px; border-radius: 10px; background: #fff4cf; color: #5a3e00; font-weight: 600; }
 .hoja-qr.una { grid-template-columns: minmax(0, 260px); justify-content: center; }
 .aviso.positivo-fondo { background: #e9f7ef; border: 1px solid #b9e4c9; color: #1c5a35; padding: 10px 12px; border-radius: 10px; margin-top: 10px; }
 .editar-rol { margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid var(--borde); }
 .hoja h4, .editar-rol h4 { margin: 10px 0 6px; font-size: 14px; color: var(--tenue); }
 
-/* Panel para probar el timbre de la cocina */
-.cocina-sonido-fondo { position: fixed; inset: 0; z-index: 50; background: rgba(5, 15, 25, .75); display: flex; align-items: center; justify-content: center; padding: 16px; }
-.cocina-sonido { width: min(760px, 100%); max-height: 100%; overflow: auto; background: #12263a; color: #fff; border-radius: 18px; padding: 22px; }
-.cocina-sonido h2 { margin: 0 0 6px; font-size: 26px; }
-.cocina-sonido p { margin: 0 0 14px; font-size: 17px; color: #cfe0ef; }
-.cocina-sonido-modos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 14px; }
-.cocina-sonido-modo { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 14px; background: #1b3650; border: 2px solid transparent; }
-.cocina-sonido-modo.elegido { border-color: #8fcdf3; }
-.cocina-sonido-modo small { min-height: 2.4em; font-size: 14px; color: #a9c3d9; }
-.cocina-sonido-probar { font: inherit; font-size: 20px; font-weight: 800; padding: 14px; border: 0; border-radius: 12px; background: #8fcdf3; color: #0b2236; cursor: pointer; }
-.cocina-sonido-usar { font: inherit; font-size: 16px; font-weight: 700; padding: 10px; border: 0; border-radius: 10px; background: #1d9a60; color: #fff; cursor: pointer; }
-.cocina-sonido-usar:disabled { background: #2a4560; color: #7f9bb3; cursor: default; }
-.cocina-sonido button:focus-visible { outline: 3px solid #ffe08a; outline-offset: 2px; }
-.cocina-sonido-ayuda { font-size: 14px !important; }
-.cocina-sonido-diag { font-size: 12px; color: #8fa9bf; margin-bottom: 14px; word-break: break-word; }
-.cocina-sonido-diag div { margin-top: 4px; }
-.cocina-sonido-cerrar { width: 100%; font: inherit; font-size: 18px; font-weight: 700; padding: 12px; border-radius: 12px; border: 1px solid #3a5876; background: transparent; color: #fff; cursor: pointer; }
-@media (max-width: 560px) { .cocina-sonido-modos { grid-template-columns: 1fr; } }
 
 .grupo-opciones { border: 1px solid var(--borde); border-radius: 12px; padding: 8px 10px 10px; margin: 8px 0; background: var(--superficie-2); }
 .grupo-opciones .grupo-nombre { font-weight: 700; }
@@ -1842,3 +1726,7 @@ body:has(.carta-tema-noche) { --c-fondo-body: #110f1a; }
 .carta-opciones b { color: var(--c-acento, var(--texto)); font-weight: 700; }
 .carta-opciones .sin-partir { white-space: nowrap; }
 .bebidas-fijas-titulo { margin: 14px 0 6px; font-size: 13px; color: var(--tenue); }
+
+/* Enlace corto de la cocina */
+.enlace-caja.enlace-corto { font-size: 20px; font-weight: 800; text-align: center; letter-spacing: .02em; word-break: break-all; }
+.codigo-cocina { font-family: ui-monospace, monospace; font-size: 16px; letter-spacing: .12em; color: var(--texto); }

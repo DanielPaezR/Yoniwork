@@ -8,8 +8,12 @@ const { avisar } = require('../helpers/notificaciones');
 const r = express.Router();
 
 async function negocioPorToken(token) {
-  if (typeof token !== 'string' || !/^[0-9a-f]{16,40}$/i.test(token)) return null;
-  const { rows: [n] } = await pool.query('SELECT id, nombre, color FROM negocios WHERE cocina_token = $1 AND activo', [token]);
+  if (typeof token !== 'string') return null;
+  // Sirve el enlace largo de antes (/k/…) o el código corto (/c/abc234).
+  const largo = /^[0-9a-f]{16,40}$/i.test(token);
+  if (!largo && !/^[a-z0-9]{4,12}$/i.test(token)) return null;
+  const { rows: [n] } = await pool.query(
+    `SELECT id, nombre, color FROM negocios WHERE ${largo ? 'cocina_token = $1' : 'cocina_codigo = lower($1)'} AND activo`, [token]);
   return n || null;
 }
 

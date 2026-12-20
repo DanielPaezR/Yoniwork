@@ -202,14 +202,22 @@ r.put('/menu/items/:id/opciones', delMenu('menu_items'), async (req, res) => {
 // tableta o televisor sin usuario ni clave. nuevo = cambiarlo (el viejo deja de servir).
 r.post('/cocina/enlace', requiereRol('admin'), async (req, res) => {
   const negocioId = negocioDe(req, res); if (!negocioId) return;
-  const { rows: [n] } = await pool.query('SELECT cocina_token FROM negocios WHERE id = $1', [negocioId]);
+  const { rows: [n] } = await pool.query('SELECT cocina_token, cocina_codigo FROM negocios WHERE id = $1', [negocioId]);
   if (!n) return res.status(404).json({ error: 'No existe' });
-  let token = n.cocina_token;
-  if (!token || req.body.nuevo) {
-    token = crypto.randomBytes(12).toString('hex');
-    await pool.query('UPDATE negocios SET cocina_token = $2 WHERE id = $1', [negocioId, token]);
+  let { cocina_token: token, cocina_codigo: codigo } = n;
+  if (!token || !codigo || req.body.nuevo) {
+    if (!token || req.body.nuevo) token = crypto.randomBytes(12).toString('hex');
+    // Código corto para escribirlo a mano en el televisor (sin i, l, o, 0, 1).
+    const letras = 'abcdefghjkmnpqrstuvwxyz23456789';
+    for (let intento = 0; intento < 20; intento++) {
+      codigo = Array.from(crypto.randomBytes(6), b => letras[b % letras.length]).join('');
+      try {
+        await pool.query('UPDATE negocios SET cocina_token = $2, cocina_codigo = $3 WHERE id = $1', [negocioId, token, codigo]);
+        break;
+      } catch (e) { if (e.code !== '23505' || intento === 19) throw e; }
+    }
   }
-  res.json({ token });
+  res.json({ token, codigo });
 });
 
 // ---------- zonas y mesas ----------

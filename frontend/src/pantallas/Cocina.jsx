@@ -1,11 +1,16 @@
-// Pantalla de la cocina: se abre con el enlace secreto (/k/…) en cualquier
-// celular viejo, tableta o televisor, sin usuario ni clave. Letra grande, un
-// cuadro por comanda, y un toque para marcar lo que ya salió.
+// Pantalla de la cocina: se abre con el código corto (/c/abc234) o el enlace
+// largo de antes (/k/…) en cualquier celular viejo, tableta o televisor, sin
+// usuario ni clave. Letra grande, un cuadro por comanda, y un toque para marcar
+// lo que ya salió. Se sirve como página aparte (cocina.html, ver cocina.jsx)
+// para que cargue liviana: sin el resto de la app ni el service worker.
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useParams } from 'react-router-dom'
 import { Check, Undo2, Volume2, VolumeX, ZoomIn, ZoomOut, Maximize, BellRing, Bike, QrCode, UserRound, Pencil } from 'lucide-react'
 import { desbloquearSonido, sonarTimbre, probarModo, elegirModo, modoSonido, diagnostico, MODOS } from '../servicios/sonido'
 import { textoOpciones } from '../servicios/platos'
+import '../cocina.css'
+
+// Cada cuánto pregunta si hay pedidos nuevos.
+const CADA = 8000
 
 async function api(metodo, ruta, cuerpo) {
   const r = await fetch('/api/publico' + ruta, {
@@ -20,7 +25,7 @@ const leer = (k, d) => { try { return localStorage.getItem(k) ?? d } catch { ret
 const guardar = (k, v) => { try { localStorage.setItem(k, v) } catch {} }
 
 export default function Cocina() {
-  const { token } = useParams()
+  const token = decodeURIComponent(location.pathname.split('/')[2] || '')
   const [datos, setDatos] = useState(null)
   const [error, setError] = useState('')
   const [sinSenal, setSinSenal] = useState(false)
@@ -40,11 +45,15 @@ export default function Cocina() {
   const sonar = useCallback(async () => setBloqueado(!(await sonarTimbre())), [])
   const bloqueo = useRef(null)
 
+  const ultimo = useRef('')
   const cargar = useCallback(async () => {
     try {
       const d = await api('GET', `/cocina/${token}`)
       setDesfase(new Date(d.ahora) - Date.now())
-      setDatos(d); setError(''); setSinSenal(false)
+      // Si nada cambió, no se vuelve a dibujar la pantalla (ahorra procesador).
+      const firma = JSON.stringify([d.negocio, d.comandas])
+      if (firma !== ultimo.current) { ultimo.current = firma; setDatos(d) }
+      setError(''); setSinSenal(false)
     } catch (e) {
       if (e.estado === 404) setError(e.message)
       else setSinSenal(true)
@@ -53,7 +62,7 @@ export default function Cocina() {
 
   useEffect(() => {
     cargar()
-    const t = setInterval(cargar, 5000)
+    const t = setInterval(cargar, CADA)
     const r = setInterval(() => setTic(x => x + 1), 30000)
     return () => { clearInterval(t); clearInterval(r) }
   }, [cargar])
