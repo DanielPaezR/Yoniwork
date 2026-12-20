@@ -1761,39 +1761,78 @@ body:has(.carta-tema-noche) { --c-fondo-body: #110f1a; }
 .tema-disco .plano-pista { color: #a99cc7; }
 
 /* ---------- plano con el aspecto del restaurante (El Mirador) ----------
-   Piso de madera clara, mesas de madera, ventanales con vista, matas,
-   columnas de madera y la cocina en baldosa. */
+   Como el local: piso de baldosa roja con su boquilla, paredes blancas,
+   mesas pintadas de colores (naranja, con sillas azules, amarillas, verdes
+   y rojas) y mesas largas de pino natural; ventanales de marco rojizo con
+   baranda negra y las matas de plátano afuera; la barra con su mural del
+   pueblo y la cascada; columnas blancas y la puerta de reja de madera.
+   El centro de cada mesa sigue con el color de su estado. */
 .plano.tema-restaurante {
-  --e-libre: #fffaf1; --e-libre-b: #c79a66;
-  border-color: #d9c3a3;
+  --e-libre: #fffaf1; --e-libre-b: #c76a2a;
+  border: 6px solid #f2ebdf; box-shadow: inset 0 0 0 1px #d8cbb6;
   background:
-    radial-gradient(ellipse 60% 40% at 85% 35%, rgba(255, 230, 160, .35), transparent 70%),
-    repeating-linear-gradient(90deg, rgba(120, 80, 40, .10) 0 1px, transparent 1px 34px),
-    repeating-linear-gradient(0deg, transparent 0 11px, rgba(120, 80, 40, .07) 11px 12px),
-    linear-gradient(180deg, #f3e2c7, #ead4b2);
+    radial-gradient(ellipse 70% 45% at 100% 0%, rgba(255, 236, 190, .35), transparent 70%),
+    repeating-linear-gradient(90deg, rgba(70, 25, 12, .38) 0 1.5px, transparent 1.5px 26px),
+    repeating-linear-gradient(0deg, rgba(70, 25, 12, .38) 0 1.5px, transparent 1.5px 26px),
+    linear-gradient(160deg, #b5523a, #a3442c 60%, #983e28);
 }
-.tema-restaurante .mesa-plano { box-shadow: 0 2px 5px rgba(110, 70, 30, .18); }
-.tema-restaurante .mesa-plano.e-libre { background: linear-gradient(135deg, #fffaf1, #f6ead6); }
-.tema-restaurante .mesa-plano.e-libre small { color: #8a6a48; }
-.tema-restaurante .mesa-plano.redonda { box-shadow: 0 2px 5px rgba(110, 70, 30, .18), 0 0 0 5px rgba(160, 110, 60, .14); }
-.tema-restaurante .mesa-plano.sofa { border-top-color: #a4462e; }
-.tema-restaurante .el-pared { background: repeating-linear-gradient(90deg, #b5654a 0 12px, #a05640 12px 13px); }
-.tema-restaurante .el-ventana { background: linear-gradient(90deg, #bfe6ff, #e6f6ff 45%, #a9dbff); border: 2px solid #8b6a4a; color: #2b6c99; }
-.tema-restaurante .el-ventana.vertical { background: linear-gradient(180deg, #bfe6ff, #e6f6ff 30%, #b6e2c4 70%, #8fcf9e); }
-.tema-restaurante .el-cuadro { border: 2px solid #7a5530; color: #fff; font-weight: 700; text-shadow: 0 1px 2px rgba(0,0,0,.45);
-  background: linear-gradient(135deg, #2e9e5b, #f2c14e 45%, #e4572e 75%, #3a86ff); }
+.plano.tema-restaurante.editando { border-color: var(--primario-oscuro); }
+/* Mesas pintadas: borde de madera naranja y sillas de colores arriba y abajo. */
+.tema-restaurante .mesa-plano { border-width: 4px; border-color: #e0662a; box-shadow: 0 3px 6px rgba(40, 10, 0, .35); }
+.tema-restaurante .mesa-plano.e-libre { background: #fff6ea; border-color: #e0662a; }
+.tema-restaurante .mesa-plano.e-libre small { color: #8a5a3a; }
+.tema-restaurante .mesa-plano::after { content: ''; position: absolute; inset: -9px -2px; z-index: -1; pointer-events: none;
+  --s1: #1f6fd1; --s2: #f2c218;
+  background:
+    linear-gradient(var(--s1) 0 0) 18% 0 / 28% 6px no-repeat, linear-gradient(var(--s2) 0 0) 82% 0 / 28% 6px no-repeat,
+    linear-gradient(var(--s2) 0 0) 18% 100% / 28% 6px no-repeat, linear-gradient(var(--s1) 0 0) 82% 100% / 28% 6px no-repeat; }
+.tema-restaurante .mesa-plano:nth-of-type(3n+1)::after { --s1: #2e9d48; --s2: #e0452a; }
+.tema-restaurante .mesa-plano:nth-of-type(3n+2)::after { --s1: #f2c218; --s2: #1f6fd1; }
+/* Mesas largas (juntas) y redondas: pino natural con sillas de madera. */
+.tema-restaurante .mesa-plano.juntas, .tema-restaurante .mesa-plano.redonda { border-color: #d9a066; }
+.tema-restaurante .mesa-plano.juntas.e-libre, .tema-restaurante .mesa-plano.redonda.e-libre {
+  background: repeating-linear-gradient(90deg, #f6dcb4 0 9px, #f1d2a4 9px 10px); }
+.tema-restaurante .mesa-plano.juntas::after { --s1: #c98a4f; --s2: #c98a4f;
+  background: repeating-linear-gradient(90deg, transparent 0 6%, #c98a4f 6% 20%, transparent 20% 25%) 0 0 / 100% 6px no-repeat,
+              repeating-linear-gradient(90deg, transparent 0 6%, #c98a4f 6% 20%, transparent 20% 25%) 0 100% / 100% 6px no-repeat; }
+.tema-restaurante .mesa-plano.redonda::after { inset: -8px; border-radius: 50%; background: none; border: 5px dotted #c98a4f; }
+.tema-restaurante .mesa-plano.sofa { border-top-color: #8a3b22; }
+.tema-restaurante .mesa-plano strong { color: #2a1a10; }
+/* Cosas del salón */
+.tema-restaurante .el-pared { background: #f2ebdf; box-shadow: 0 1px 0 #cbbca5; }
+.tema-restaurante .el-ventana { border: 3px solid #8b2f1d; color: #fff; font-weight: 700; text-shadow: 0 1px 2px rgba(0,0,0,.6);
+  background:
+    repeating-linear-gradient(90deg, transparent 0 7px, #1d1d1d 7px 9px) 0 100% / 100% 30% no-repeat,
+    radial-gradient(circle at 30% 70%, #4f9a3a 0 18%, transparent 19%), radial-gradient(circle at 75% 60%, #6cb34a 0 16%, transparent 17%),
+    linear-gradient(180deg, #dff0f7, #b9d9c6 45%, #5e9a4b); }
+.tema-restaurante .el-ventana.vertical { border-width: 3px;
+  background:
+    repeating-linear-gradient(0deg, transparent 0 7px, #1d1d1d 7px 9px) 0 0 / 30% 100% no-repeat,
+    repeating-linear-gradient(0deg, transparent 0 22px, #8b2f1d 22px 26px),
+    radial-gradient(ellipse at 70% 30%, #6cb34a 0 14%, transparent 15%), radial-gradient(ellipse at 60% 75%, #4f9a3a 0 16%, transparent 17%),
+    linear-gradient(90deg, #5e9a4b, #b9d9c6 55%, #dff0f7); }
+.tema-restaurante .el-cuadro { border: 2px solid #5b3a1f; color: #fff; font-weight: 700; text-shadow: 0 1px 2px rgba(0,0,0,.7);
+  background: conic-gradient(from 90deg at 50% 50%, #e0452a 25%, #f2c218 0 50%, #1f6fd1 0 75%, #2e9d48 0) 0 0 / 12px 12px; }
+.tema-restaurante .el-cuadro[data-nombre*="loro"], .tema-restaurante .el-cuadro[data-nombre*="pájaro"], .tema-restaurante .el-cuadro[data-nombre*="barranquero"] {
+  background: radial-gradient(circle at 40% 45%, #f2c218 0 12%, #2e9d48 13% 30%, transparent 31%), linear-gradient(135deg, #2f6b3a, #8fbf6a); }
 .tema-restaurante .el-cuadro i { display: none; }
-.tema-restaurante .el-poste { background: repeating-linear-gradient(90deg, #7a5230 0 3px, #8f6239 3px 6px); border: 1px solid #5b3a1f; }
-.tema-restaurante .el-barra { color: #fff6e6; font-weight: 700; border: 1.5px solid #5b3a1f;
-  background: repeating-linear-gradient(0deg, #9a6a3f 0 5px, #8a5d36 5px 9px, #a87447 9px 12px); }
-.tema-restaurante .el-barra::after { content: ''; position: absolute; pointer-events: none; left: 6%; right: 6%; bottom: 100%; height: 12px; margin-bottom: 3px;
-  background: radial-gradient(circle, #c98d4f 3.5px, #5b3a1f 4.5px, transparent 5px) 0 50% / 20px 12px repeat-x; }
-.tema-restaurante .el-cocina { color: #46596b; border: 1.5px solid #9fb0bf;
+.tema-restaurante .el-poste { background: #f7f2ea; border: 1px solid #cbbca5; color: #8a6a48; box-shadow: 2px 3px 5px rgba(40,10,0,.35); }
+.tema-restaurante .el-barra { color: #fff; font-weight: 800; text-shadow: 0 1px 3px rgba(0,0,0,.8); border: 2px solid #5b3a1f;
+  background:
+    linear-gradient(#c8622a, #a8501f) 0 0 / 100% 28% no-repeat,
+    linear-gradient(100deg, transparent 52%, rgba(255,255,255,.75) 54% 57%, transparent 59%),
+    linear-gradient(180deg, #a9c9d8 28%, #6f9b5a 50%, #4c7a3c 75%, #b98b6a 90%); }
+.tema-restaurante .el-barra.vertical { background:
+    linear-gradient(90deg, #c8622a, #a8501f) 0 0 / 28% 100% no-repeat,
+    linear-gradient(10deg, transparent 52%, rgba(255,255,255,.75) 54% 57%, transparent 59%),
+    linear-gradient(90deg, #a9c9d8 28%, #6f9b5a 50%, #4c7a3c 75%, #b98b6a 90%); }
+.tema-restaurante .el-cocina { color: #46596b; font-weight: 700; border: 2px solid #9fb0bf;
   background: repeating-linear-gradient(90deg, transparent 0 9px, #d9e2ea 9px 10px), repeating-linear-gradient(0deg, #fbfdff 0 9px, #d9e2ea 9px 10px); }
-.tema-restaurante .el-puerta { border-color: #8a6a48; color: #6b4a2b; }
-.tema-restaurante .el-planta { font-size: 18px; filter: drop-shadow(0 2px 2px rgba(60,90,40,.3)); }
-.tema-restaurante .el-texto { color: #8a6a48; }
-.tema-restaurante .celda { border-color: #cfb48e; background: rgba(255,255,255,.3); color: #b08f69; }
+.tema-restaurante .el-puerta { border: 0; color: #fff; font-weight: 700; text-shadow: 0 1px 2px rgba(0,0,0,.7); border-radius: 2px;
+  background: repeating-linear-gradient(90deg, #7a3a1c 0 3px, transparent 3px 8px), repeating-linear-gradient(0deg, #7a3a1c 0 3px, transparent 3px 8px), #e9d8bd; }
+.tema-restaurante .el-planta { font-size: 18px; filter: drop-shadow(0 2px 2px rgba(0,0,0,.4)); }
+.tema-restaurante .el-texto { color: #fff3e6; text-shadow: 0 1px 2px rgba(0,0,0,.6); }
+.tema-restaurante .celda { border-color: rgba(255,230,210,.55); background: rgba(255,255,255,.12); color: #ffe3cf; }
 /* Vista previa de las tarjetas QR con el diseño del negocio. */
 .qr-tarjeta.diseño { padding: 8px; gap: 8px; }
 .qr-tarjeta.diseño img, .qr-tarjeta.diseño .qr-vacio { max-width: 240px; aspect-ratio: 530 / 787; border-radius: 12px; }
