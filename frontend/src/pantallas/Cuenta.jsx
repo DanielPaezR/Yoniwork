@@ -15,10 +15,10 @@ const minDesde = f => Math.max(0, Math.floor((Date.now() - new Date(f)) / 60000)
 
 // Lo que el mesero va anotando antes de mandarlo a cocina queda guardado en
 // el teléfono: si se cierra la app o se va la señal, no se pierde.
-function useBorrador(clave) {
-  const k = `borrador_${clave}`
-  const [lineas, setLineas] = useState(() => { try { return JSON.parse(localStorage.getItem(k)) || [] } catch { return [] } })
-  useEffect(() => { try { lineas.length ? localStorage.setItem(k, JSON.stringify(lineas)) : localStorage.removeItem(k) } catch {} }, [k, lineas])
+function useBorrador(clave, vacio = []) {
+  const k = clave
+  const [lineas, setLineas] = useState(() => { try { return JSON.parse(localStorage.getItem(k)) || vacio } catch { return vacio } })
+  useEffect(() => { try { Object.keys(lineas).length ? localStorage.setItem(k, JSON.stringify(lineas)) : localStorage.removeItem(k) } catch {} }, [k, lineas])
   return [lineas, setLineas]
 }
 
@@ -35,7 +35,10 @@ export default function Cuenta() {
   const [puesto, setPuesto] = useState(null)
   const [puestos, setPuestos] = useState(2)
   const [eligiendo, setEligiendo] = useState(null) // { plato, linea? }
-  const [borrador, setBorrador] = useBorrador(ref)
+  const [borrador, setBorrador] = useBorrador(`borrador_${ref}`)
+  // Las bebidas del día se anotan al final, cuando el mesero las ofrece:
+  // { 'Jugo del día': 2, 'Guandolo': 1 }. Al enviar se reparten en los platos.
+  const [bebidasPedidas, setBebidasPedidas] = useBorrador(`bebidas_${ref}`, {})
   const [enviada, setEnviada] = useState(null) // comanda recién enviada, para mostrarla en grande
   const [enviando, setEnviando] = useState(false)
   const [hojaMesa, setHojaMesa] = useState(false)
@@ -107,6 +110,41 @@ export default function Cuenta() {
   const refC = refCuenta(cuenta)
   const anticipo = cuenta.anticipo || 0
   const faltaMinimo = Math.max(0, (cuenta.consumo_minimo || 0) - total)
+  const platoDe = id => caja.menu?.items.find(p => p.id === id)
+  const lineasConBebida = borrador.filter(l => !l.bebida && platoDe(l.menu_item_id)?.bebidas?.length)
+  const bebidasNecesarias = lineasConBebida.reduce((a, l) => a + l.cantidad, 0)
+  const opcionesBebida = [...new Set(lineasConBebida.flatMap(l => platoDe(l.menu_item_id).bebidas))]
+  const bebidasAnotadas = opcionesBebida.reduce((a, b) => a + (bebidasPedidas[b] || 0), 0)
+  const faltanBebidas = Math.max(0, bebidasNecesarias - bebidasAnotadas)
+  const sumarBebida = (b, d) => setBebidasPedidas(m => {
+    const n = Math.max(0, (m[b] || 0) + d)
+    const { [b]: _, ...resto } = m
+    return n ? { ...resto, [b]: n } : resto
+  })
+  // Reparte las bebidas anotadas en los platos que las incluyen; si un plato
+  // va por varios con bebidas distintas, se separa en una línea por bebida.
+  function conBebidas(lineas) {
+    const bolsa = opcionesBebida.flatMap(b => Array(Math.min(bebidasPedidas[b] || 0, 50)).fill(b))
+    const salida = []
+    for (const l of lineas) {
+      const disponibles = platoDe(l.menu_item_id)?.bebidas || []
+      if (l.bebida || !disponibles.length || !bolsa.length) { salida.push(l); continue }
+      let resto = l.cantidad
+      let primera = true
+      while (resto > 0) {
+        const clave = primera ? l.clave : uuid()
+        primera = false
+        const b = bolsa[0]
+        if (!b || !disponibles.includes(b)) { salida.push({ ...l, cantidad: resto, clave }); break }
+        let n = 0
+        while (n < resto && bolsa[0] === b) { bolsa.shift(); n++ }
+        salida.push({ ...l, cantidad: n, bebida: b, opciones: { ...(l.opciones || {}), bebida: b }, clave })
+        resto -= n
+      }
+    }
+    return salida
+  }
+  const limpiarBorrador = () => { setBorrador([]); setBebidasPedidas({}) }
 
   async function completarMinimo() {
     if (!confirm(`Se agrega "Consumo mínimo (diferencia)" por ${pesos(faltaMinimo)}. ¿Sigo?`)) return
@@ -155,11 +193,12 @@ export default function Cuenta() {
       // Cambiar un plato ya pedido por este.
       const r = reemplazo
       setReemplazo(null)
-      const base = { cantidad: r.cantidad, puesto: r.puesto || null, llevar: !!r.opciones?.llevar, notas: r.notas || '' }
-      if (tieneOpciones(p, generalesDe(p, caja.menu))) return setEligiendo({ plato: p, enviado: r, linea: base, nuevo: true })
+      const base = { cantidad: r.cantidad, puesto: r.puesto || null, llevar: !!r.opciones?.llevar, notas: r.notas || '', bebida: r.opciones?.bebida || null }
+      if (tieneOpciones({ ...p, bebidas: [] }, generalesDe(p, caja.menu))) return setEligiendo({ plato: p, enviado: r, linea: base, nuevo: true })
       return guardarEnviado(r, { ...base, menu_item_id: p.id, sin: [], extras: [], adiciones: [] })
     }
-    if (tieneOpciones(p, generalesDe(p, caja.menu))) setEligiendo({ plato: p, linea: llevarModo ? { llevar: true } : undefined, nuevoConModo: true })
+    // La bebida del día no se pregunta aquí: se anota al final del pedido.
+    if (tieneOpciones({ ...p, bebidas: [] }, generalesDe(p, caja.menu))) setEligiendo({ plato: p, linea: llevarModo ? { llevar: true } : undefined, nuevoConModo: true })
     else anotar(p)
   }
 
@@ -167,10 +206,15 @@ export default function Cuenta() {
 
   async function enviar() {
     if (!borrador.length || enviando) return
+    if (faltanBebidas && !confirm(`Faltan ${faltanBebidas} bebida${faltanBebidas === 1 ? '' : 's'} del día por anotar (están abajo, al final de los platos). ¿Enviar así?`)) {
+      document.getElementById('bebidas-pedido')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      return
+    }
     setEnviando(true)
+    const lineas = conBebidas(borrador)
     const cuerpo = {
       client_uuid: uuid(),
-      items: borrador.map(l => ({
+      items: lineas.map(l => ({
         client_uuid: l.clave, menu_item_id: l.menu_item_id, presentacion_id: l.presentacion_id, elegidas: l.elegidas, sin: l.sin, extras: l.extras, adiciones: l.adiciones, bebida: l.bebida, llevar: !!l.llevar,
         cantidad: l.cantidad, notas: l.notas, puesto: l.puesto,
         // Para verlo al instante aunque no haya señal:
@@ -179,8 +223,8 @@ export default function Cuenta() {
     }
     try {
       const r = await escribir(`/caja/cuentas/${refC}/comanda`, cuerpo, { descripcion: `${titulo}: comanda de ${borrador.length} plato${borrador.length === 1 ? '' : 's'}` })
-      setEnviada({ numero: r.pendiente ? null : r.datos?.numero, lineas: borrador, pendiente: r.pendiente })
-      setBorrador([])
+      setEnviada({ numero: r.pendiente ? null : r.datos?.numero, lineas, pendiente: r.pendiente })
+      limpiarBorrador()
       setPuesto(null)
     } catch (e) { alert(e.message) }
     setEnviando(false)
@@ -247,7 +291,7 @@ export default function Cuenta() {
     } else if (!confirm('¿Quitar esta cuenta vacía?')) return
     try {
       await escribir(`/caja/cuentas/${refC}/anular`, { motivo }, { descripcion: `Anular ${titulo}` })
-      setBorrador([])
+      limpiarBorrador()
       navegar('/caja')
     } catch (e) { alert(e.message) }
   }
@@ -376,6 +420,11 @@ export default function Cuenta() {
             })}
           </div>
         ))}
+        {bebidasNecesarias > 0 && (
+          <button className={`bebidas-aviso ${faltanBebidas ? '' : 'completo'}`} onClick={() => document.getElementById('bebidas-pedido')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>
+            🥤 {faltanBebidas ? `Faltan ${faltanBebidas} bebida${faltanBebidas === 1 ? '' : 's'} del día · anotar abajo` : `Bebidas: ${opcionesBebida.filter(b => bebidasPedidas[b]).map(b => `${bebidasPedidas[b]} ${b.toLowerCase()}`).join(', ')} ✓`}
+          </button>
+        )}
         {enCocina > 0 && <small className="tenue en-cocina-resumen"><ChefHat size={13} /> {enCocina} en cocina</small>}
       </section>
 
@@ -411,16 +460,37 @@ export default function Cuenta() {
           return (
             <button key={p.id} className={`plato ${p.disponible && !sinPrecio(p) ? "" : "agotado"} dest-${destinoDe(p)}`} onClick={() => tocarPlato(p)}>
               <span>{p.nombre}</span>
-              <small>{p.disponible ? precios : 'Agotado'}{p.disponible && !sinPrecio(p) && tieneOpciones(p) ? ' · opciones' : ''}</small>
+              <small>{p.disponible ? precios : 'Agotado'}{p.disponible && !sinPrecio(p) && tieneOpciones({ ...p, bebidas: [] }) ? ' · opciones' : ''}</small>
               {n > 0 && <b className="insignia">{n}</b>}
             </button>
           )
         })}
       </div>
 
+      {bebidasNecesarias > 0 && (
+        <section id="bebidas-pedido" className="tarjeta bebidas-pedido">
+          <div className="fila-titulo">
+            <strong>🥤 ¿Qué bebidas pidieron?</strong>
+            <small className={faltanBebidas ? 'aviso-texto' : 'positivo'}>{bebidasAnotadas} de {bebidasNecesarias}{faltanBebidas ? ` · faltan ${faltanBebidas}` : ' ✓'}</small>
+          </div>
+          <small className="tenue">Vienen con {bebidasNecesarias === 1 ? 'el plato' : `los ${bebidasNecesarias} platos`} del día. Al enviar se reparten solas.</small>
+          {opcionesBebida.map(b => (
+            <div key={b} className="bebida-fila">
+              <span className="crece">{b}</span>
+              <div className="contador grande">
+                <button onClick={() => sumarBebida(b, -1)} disabled={!bebidasPedidas[b]} aria-label={`Una ${b} menos`}><Minus size={18} /></button>
+                <span>{bebidasPedidas[b] || 0}</span>
+                <button onClick={() => sumarBebida(b, 1)} disabled={!faltanBebidas} aria-label={`Una ${b} más`}><Plus size={18} /></button>
+              </div>
+            </div>
+          ))}
+          {bebidasAnotadas > bebidasNecesarias && <small className="aviso-texto">Sobran {bebidasAnotadas - bebidasNecesarias}: quita las que no van.</small>}
+        </section>
+      )}
+
       {borrador.length > 0 ? (
         <div className="barra-cobro envio">
-          <button className="boton secundario" onClick={() => confirm('¿Borrar lo anotado sin enviar?') && setBorrador([])} aria-label="Borrar lo anotado"><X size={18} /></button>
+          <button className="boton secundario" onClick={() => confirm('¿Borrar lo anotado sin enviar?') && limpiarBorrador()} aria-label="Borrar lo anotado"><X size={18} /></button>
           <button className="boton primario crece enviar-cocina" disabled={enviando} onClick={enviar}>
             <Send size={18} /> {borrador.some(l => l.destino === 'cocina') ? 'Enviar a cocina' : 'Enviar a barra'} ({borrador.reduce((a, l) => a + l.cantidad, 0)}) · {pesosCorto(totalBorrador)}
           </button>
@@ -437,6 +507,7 @@ export default function Cuenta() {
       {eligiendo && (
         <ElegirPlato plato={eligiendo.plato} inicial={eligiendo.linea} generales={generalesDe(eligiendo.plato, caja.menu)}
           repartir={!eligiendo.enviado && !(eligiendo.linea && !eligiendo.nuevoConModo)}
+          conBebida={!!eligiendo.enviado && !eligiendo.nuevo}
           textoBoton={eligiendo.enviado ? (eligiendo.nuevo ? 'Cambiar' : 'Guardar cambio') : eligiendo.linea && !eligiendo.nuevoConModo ? 'Guardar' : 'Agregar'}
           puestos={eligiendo.enviado && !esDomicilio ? puestoMax : 0}
           aviso={eligiendo.enviado && eligiendo.enviado.estado !== 'entregado' && eligiendo.enviado.destino === 'cocina'
@@ -461,7 +532,7 @@ export default function Cuenta() {
       {cobrando && (
         <Cobrar negocioId={negocioId} cuenta={cuenta} titulo={titulo} total={total} anticipo={anticipo}
           alCerrar={() => setCobrando(false)}
-          alCobrar={() => { setCobrando(false); setBorrador([]); caja.recargar(); navegar('/caja') }} />
+          alCobrar={() => { setCobrando(false); limpiarBorrador(); caja.recargar(); navegar('/caja') }} />
       )}
     </>
   )

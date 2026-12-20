@@ -1730,3 +1730,10 @@ body:has(.carta-tema-noche) { --c-fondo-body: #110f1a; }
 /* Enlace corto de la cocina */
 .enlace-caja.enlace-corto { font-size: 20px; font-weight: 800; text-align: center; letter-spacing: .02em; word-break: break-all; }
 .codigo-cocina { font-family: ui-monospace, monospace; font-size: 16px; letter-spacing: .12em; color: var(--texto); }
+
+/* Bebidas del día: se anotan al final del pedido */
+.bebidas-pedido { margin-top: 14px; display: flex; flex-direction: column; gap: 8px; border: 2px solid #8fd3ff; }
+.bebidas-pedido .bebida-fila { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px solid var(--borde); font-size: 17px; font-weight: 600; }
+.bebidas-pedido .contador button:disabled { opacity: .35; }
+.bebidas-aviso { display: block; width: 100%; margin-top: 8px; text-align: left; border: 0; border-radius: 10px; padding: 8px 12px; background: #fff3d6; color: #6b4a00; font-weight: 600; font-size: 14px; }
+.bebidas-aviso.completo { background: #e4f7ea; color: #1d6b38; }

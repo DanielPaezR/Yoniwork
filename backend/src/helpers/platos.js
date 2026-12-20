@@ -130,11 +130,13 @@ async function armarLinea(db, negocioId, linea, { publico = false } = {}) {
   const elegidas = elegirDeGrupos(gruposDe(completo.ingredientes, g => aplica(g) && !quitados.has((g.grupo || '').trim().toLowerCase())), ids(linea.elegidas), plato.nombre);
   precio += elegidas.reduce((a, e) => a + e.precio, 0);
   precio += extras.reduce((a, g) => a + g.precio, 0);
-  // Bebida del día: si hoy hay bebidas escritas, se elige una.
+  // Bebida del día: si hoy hay bebidas escritas, se elige una. El cliente
+  // (QR, domicilio) la elige con el plato; el mesero la puede anotar al
+  // final, cuando ofrece las bebidas, así que para él no es obligatoria.
   let bebida = null;
   if (completo.bebidas.length) {
     bebida = completo.bebidas.find(b => b.toLowerCase() === String(linea.bebida || '').trim().toLowerCase()) || null;
-    if (!bebida) throw new ErrorLinea(`Elige la bebida del día de ${plato.nombre}`);
+    if (!bebida && publico) throw new ErrorLinea(`Elige la bebida del día de ${plato.nombre}`);
   }
 
   const llevar = linea.llevar === true || linea.opciones?.llevar === true;

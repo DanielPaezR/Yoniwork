@@ -12,14 +12,16 @@ const NOTAS_RAPIDAS = ['Sin sal', 'Poco picante', 'Bien asado', 'Término medio'
 // generales = adiciones de la carta (porción de arroz, huevo…) que se pueden sumar.
 // puestos = cuántos puestos tiene la mesa (para pasar el plato a otra persona).
 // alCambiarPlato = el cliente cambió de opinión: cambiarlo por otro plato.
-export default function ElegirPlato({ plato, inicial = {}, generales = [], publico = false, repartir = true, aviso = null, textoBoton = 'Agregar', puestos = 0, alAgregar, alQuitar, alCambiarPlato, alCerrar }) {
+export default function ElegirPlato({ plato, inicial = {}, generales = [], publico = false, conBebida = publico, repartir = true, aviso = null, textoBoton = 'Agregar', puestos = 0, alAgregar, alQuitar, alCambiarPlato, alCerrar }) {
   const [presId, setPresId] = useState(inicial.presentacion_id || presentacionDe(plato)?.id || null)
   const [sin, setSin] = useState(inicial.sin || [])
   const [elegidas, setElegidas] = useState(inicial.elegidas || [])
   const [extras, setExtras] = useState(inicial.extras || [])
   const [adics, setAdics] = useState(inicial.adiciones || [])
-  const bebidas = plato.bebidas || []
-  const [bebida, setBebida] = useState(bebidas.includes(inicial.bebida) ? inicial.bebida : null)
+  // El mesero anota las bebidas al final del pedido (no con cada plato);
+  // aquí solo se muestran al cliente o al cambiar un plato ya enviado.
+  const bebidas = conBebida ? plato.bebidas || [] : []
+  const [bebida, setBebida] = useState((plato.bebidas || []).includes(inicial.bebida) ? inicial.bebida : null)
   const [notas, setNotas] = useState(inicial.notas || '')
   const [cantidad, setCantidad] = useState(inicial.cantidad || 1)
   const [llevar, setLlevar] = useState(!!inicial.llevar)
@@ -67,7 +69,7 @@ export default function ElegirPlato({ plato, inicial = {}, generales = [], publi
     ? (repartidas < cantidad ? `Faltan ${cantidad - repartidas} por elegir` : `Elegiste ${repartidas} de ${cantidad}`) : null
   const falta = enReparto
     ? (repartoFalta ? null : linea.faltan.filter(g => g !== objetivo.grupo?.grupo)[0] || null)
-    : linea.faltan[0] || (bebidas.length > 0 && !bebida ? 'la bebida' : null)
+    : linea.faltan[0] || (publico && bebidas.length > 0 && !bebida ? 'la bebida' : null)
   const total = enReparto
     ? Object.entries(reparto).reduce((a, [k, n]) => a + (n ? lineaCon(k).precio * n : 0), 0)
     : linea.precio * cantidad
@@ -146,7 +148,7 @@ export default function ElegirPlato({ plato, inicial = {}, generales = [], publi
 
         {bebidas.length > 0 && !(enReparto && objetivo.tipo === 'bebida') && (
           <>
-            <h3>{publico ? '¿Qué bebida quieres?' : 'Bebida del día'} <small className="ep-requerido">{bebida ? '✓' : 'Elige una'}</small></h3>
+            <h3>{publico ? '¿Qué bebida quieres?' : 'Bebida del día'} <small className="ep-requerido">{bebida ? '✓' : publico ? 'Elige una' : 'Opcional'}</small></h3>
             <div className="ep-ingredientes">
               {bebidas.map(b => (
                 <button key={b} className={`ep-ing bebida ${bebida === b ? 'activo' : ''}`} onClick={() => setBebida(b)}>🥤 {b}</button>
