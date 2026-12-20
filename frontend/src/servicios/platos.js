@@ -1,7 +1,7 @@
 // Presentaciones e ingredientes de un plato: lo mismo que calcula el
 // servidor (helpers/platos.js), para mostrar el precio al instante y sin señal.
 
-export const tieneOpciones = (p, generales = []) => (p.presentaciones?.length || 0) > 1 || (p.ingredientes?.length || 0) > 0 || generales.length > 0 || (p.bebidas?.length || 0) > 0
+export const tieneOpciones = (p, generales = []) => (p.platos_dia?.length || 0) > 1 || (p.presentaciones?.length || 0) > 1 || (p.ingredientes?.length || 0) > 0 || generales.length > 0 || (p.bebidas?.length || 0) > 0
 
 // Grupos de opciones para elegir una (Sabor, Proteína…) que aplican a la
 // presentación: [{ grupo, opciones: [{ id, nombre, precio }] }].
@@ -70,15 +70,24 @@ export function armar(p, sel = {}, generales = []) {
   const elegidasOp = grupos.map(g => g.opciones.find(o => (sel.elegidas || []).includes(o.id))).filter(Boolean)
   const faltan = grupos.filter(g => !g.opciones.some(o => (sel.elegidas || []).includes(o.id))).map(g => g.grupo)
   const recargo = elegidasOp.reduce((a, o) => a + o.precio, 0)
+  // Menú del día: cuál de los platos de hoy (si hay uno solo, ese).
+  const delDia = p.platos_dia || []
+  const platoDia = delDia.length === 1 ? delDia[0] : delDia.find(x => x.nombre === sel.plato_dia) || null
+  if (delDia.length > 1 && !platoDia) faltan.unshift('el plato del día')
+  const elegidasTodas = [
+    ...(platoDia ? [{ grupo: 'Plato del día', nombre: platoDia.nombre, precio: 0 }] : []),
+    ...elegidasOp.map(o => ({ grupo: (o.grupo || 'Opción').trim(), nombre: nombreElegida(o.grupo, o.nombre), precio: o.precio })),
+  ]
   const op = {
     ...(pres && p.presentaciones.length > 1 ? { presentacion: pres.nombre } : {}),
-    ...(elegidasOp.length ? { elegidas: elegidasOp.map(o => ({ grupo: (o.grupo || 'Opción').trim(), nombre: nombreElegida(o.grupo, o.nombre), precio: o.precio })) } : {}),
+    ...(elegidasTodas.length ? { elegidas: elegidasTodas } : {}),
     ...(sin.length ? { sin: sin.map(g => g.nombre) } : {}),
     ...(todas.length ? { extras: todas.map(g => ({ nombre: g.nombre, precio: g.precio })) } : {}),
     ...(bebida ? { bebida } : {}),
     ...(sel.llevar ? { llevar: true } : {}),
   }
   return {
+    plato_dia: platoDia?.nombre || null,
     bebida,
     llevar: !!sel.llevar,
     precio: precio + recargo,
@@ -106,7 +115,8 @@ export function eleccionDe(item, p, generales = []) {
     else { const g = generales.find(x => igual(x.nombre, e.nombre)); if (g) adiciones.push(g.id) }
   }
   const elegidas = (item.opciones?.elegidas || []).map(e => gruposDe(p, presentacion_id, sin).find(g => igual(g.grupo, e.grupo))?.opciones.find(o => igual(o.nombre, e.nombre) || igual(nombreElegida(g.grupo, o.nombre), e.nombre))?.id).filter(Boolean)
-  return { presentacion_id, elegidas, sin, extras, adiciones, bebida: item.opciones?.bebida || null, llevar: !!item.opciones?.llevar, puesto: item.puesto || null, notas: item.notas || '', cantidad: item.cantidad }
+  const plato_dia = (item.opciones?.elegidas || []).find(e => e.grupo === 'Plato del día')?.nombre || null
+  return { presentacion_id, plato_dia, elegidas, sin, extras, adiciones, bebida: item.opciones?.bebida || null, llevar: !!item.opciones?.llevar, puesto: item.puesto || null, notas: item.notas || '', cantidad: item.cantidad }
 }
 
 // "Media · sin chicharrón · + huevo"
@@ -123,7 +133,7 @@ export function textoOpciones(op) {
 }
 
 // Dos líneas iguales (mismo plato, misma forma, mismas notas y puesto) se suman.
-export const claveLinea = l => JSON.stringify([l.menu_item_id, l.presentacion_id || null, [...(l.elegidas || [])].sort(), [...(l.sin || [])].sort(), [...(l.extras || [])].sort(), [...(l.adiciones || [])].sort(), l.bebida || null, l.notas || '', l.puesto || null, !!(l.llevar || l.opciones?.llevar)])
+export const claveLinea = l => JSON.stringify([l.menu_item_id, l.plato_dia || null, l.presentacion_id || null, [...(l.elegidas || [])].sort(), [...(l.sin || [])].sort(), [...(l.extras || [])].sort(), [...(l.adiciones || [])].sort(), l.bebida || null, l.notas || '', l.puesto || null, !!(l.llevar || l.opciones?.llevar)])
 
 // De la descripción de la carta salen los ingredientes que se pueden quitar.
 export function ingredientesDeTexto(t) {

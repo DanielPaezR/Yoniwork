@@ -37,9 +37,26 @@ function etiquetaBebidas(valor, permitidas) {
   return [...cuenta].map(([b, n]) => (n > 1 ? `${n}× ${b}` : b)).join(' + ');
 }
 
+// El menú del día se escoge por plato: los platos que el ciclo trae para
+// hoy (Pollo sudado, Cerdo asado…). La sopa y lo que acompaña no se escoge.
+const ACOMPANA_RE = /^\s*(sopa|crema|caldo|consom|jugo|bebida|postre|entrada|principio|acompa)/i;
+async function platosDelDia(db, negocioId) {
+  const { cicloDe } = require('../rutas/dia');
+  const c = await cicloDe(db, negocioId);
+  const d = c?.dias.find(x => x.fecha === c.hoy);
+  return (d?.platos || [])
+    .map(p => ({ nombre: String(p.nombre || '').trim(), incluye: String(p.incluye || '').trim() }))
+    .filter(p => p.nombre && !ACOMPANA_RE.test(p.nombre));
+}
+
 async function conOpciones(db, items) {
   if (!items.length) return items;
   const ids = items.map(i => i.id);
+  const { rows: menusDia } = await db.query('SELECT id, negocio_id FROM menu_items WHERE id = ANY($1::int[]) AND nombre ~* $2',
+    [ids, '^[[:space:]]*(men[uú][[:space:]]+del[[:space:]]+d[ií]a|almuerzo[[:space:]]+del[[:space:]]+d[ií]a|corrientazo)']);
+  const delDia = {};
+  for (const n of new Set(menusDia.map(x => x.negocio_id))) delDia[n] = await platosDelDia(db, n);
+  const deMenuDia = new Map(menusDia.map(x => [x.id, delDia[x.negocio_id]]));
   // Platos que traen bebida del día: se les pegan las bebidas de hoy.
   const { rows: conBebida } = await db.query(
     'SELECT id, negocio_id FROM menu_items WHERE id = ANY($1::int[]) AND incluye_bebida', [ids]);
@@ -58,6 +75,7 @@ async function conOpciones(db, items) {
     ...i,
     presentaciones: pres.rows.filter(p => p.item_id === i.id).map(({ item_id, ...p }) => p),
     ingredientes: ings.rows.filter(g => g.item_id === i.id).map(({ item_id, ...g }) => g),
+    platos_dia: deMenuDia.get(i.id) || [],
     incluye_bebida: deBebida.has(i.id),
     bebidas: deBebida.get(i.id) || [],
   }));
@@ -148,6 +166,15 @@ async function armarLinea(db, negocioId, linea, { publico = false } = {}) {
   // Un grupo que se llama como algo que quitaron (Chocolate) ya no aplica.
   const quitados = new Set(sin.map(g => g.nombre.trim().toLowerCase()));
   const elegidas = elegirDeGrupos(gruposDe(completo.ingredientes, g => aplica(g) && !quitados.has((g.grupo || '').trim().toLowerCase())), ids(linea.elegidas), plato.nombre);
+  // Menú del día: cuál de los platos de hoy (si hay uno solo, ese).
+  if (completo.platos_dia.length) {
+    const pedido = String(linea.plato_dia || '').trim();
+    const pd = completo.platos_dia.length === 1 ? completo.platos_dia[0]
+      : completo.platos_dia.find(p => p.nombre.toLowerCase() === pedido.toLowerCase())
+        || (!publico && pedido ? { nombre: pedido.slice(0, 60) } : null); // uno de otro día, al cambiar algo ya pedido
+    if (!pd) throw new ErrorLinea(`Elige cuál plato del día es ${plato.nombre}`);
+    elegidas.unshift({ grupo: 'Plato del día', nombre: pd.nombre, precio: 0 });
+  }
   precio += elegidas.reduce((a, e) => a + e.precio, 0);
   precio += extras.reduce((a, g) => a + g.precio, 0);
   // Bebida del día: si hoy hay bebidas escritas, se elige una. El cliente

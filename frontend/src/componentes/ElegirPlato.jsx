@@ -16,6 +16,8 @@ export default function ElegirPlato({ plato, inicial = {}, generales = [], publi
   const [presId, setPresId] = useState(inicial.presentacion_id || presentacionDe(plato)?.id || null)
   const [sin, setSin] = useState(inicial.sin || [])
   const [elegidas, setElegidas] = useState(inicial.elegidas || [])
+  const delDia = plato.platos_dia || []
+  const [platoDia, setPlatoDia] = useState(delDia.some(x => x.nombre === inicial.plato_dia) ? inicial.plato_dia : null)
   const [extras, setExtras] = useState(inicial.extras || [])
   const [adics, setAdics] = useState(inicial.adiciones || [])
   // El mesero anota las bebidas al final del pedido (no con cada plato);
@@ -26,7 +28,7 @@ export default function ElegirPlato({ plato, inicial = {}, generales = [], publi
   const [cantidad, setCantidad] = useState(inicial.cantidad || 1)
   const [llevar, setLlevar] = useState(!!inicial.llevar)
   const [puesto, setPuesto] = useState(inicial.puesto || null)
-  const linea = useMemo(() => armar(plato, { presentacion_id: presId, elegidas, sin, extras, adiciones: adics, bebida, llevar }, generales), [plato, presId, elegidas, sin, extras, adics, bebida, llevar, generales])
+  const linea = useMemo(() => armar(plato, { plato_dia: platoDia, presentacion_id: presId, elegidas, sin, extras, adiciones: adics, bebida, llevar }, generales), [plato, platoDia, presId, elegidas, sin, extras, adics, bebida, llevar, generales])
   const aplican = ingredientesDe(plato, presId)
   const grupos = gruposDe(plato, presId, sin)
   // Elegir una opción del grupo (reemplaza la que estaba de ese grupo).
@@ -61,6 +63,7 @@ export default function ElegirPlato({ plato, inicial = {}, generales = [], publi
     if (d > 0 && repartidas + 1 > cantidad) setCantidad(c => Math.min(50, c + 1))
   }
   const lineaCon = k => armar(plato, {
+    plato_dia: platoDia,
     presentacion_id: presId, sin, extras, adiciones: adics, llevar,
     bebida: objetivo?.tipo === 'bebida' ? k : bebida,
     elegidas: objetivo?.tipo === 'grupo' ? [...elegidas.filter(x => !objetivo.grupo.opciones.some(o => o.id === x)), Number(k)] : elegidas,
@@ -129,6 +132,18 @@ export default function ElegirPlato({ plato, inicial = {}, generales = [], publi
           </div>
         )}
 
+        {delDia.length > 1 && (
+          <div>
+            <h3>{publico ? '¿Cuál plato del día?' : 'Plato del día'} <small className="ep-requerido">{platoDia ? '✓' : 'Elige uno'}</small></h3>
+            <div className="ep-ingredientes">
+              {delDia.map(x => (
+                <button key={x.nombre} className={`ep-ing elegir ${platoDia === x.nombre ? 'activo' : ''}`} onClick={() => setPlatoDia(x.nombre)}>
+                  {x.nombre}{x.incluye && <small> · {x.incluye}</small>}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         {enReparto && Reparto()}
         {grupos.filter(g => !(enReparto && objetivo.tipo === 'grupo' && objetivo.grupo.grupo === g.grupo)).map(g => {
           const hecho = g.opciones.some(o => elegidas.includes(o.id))

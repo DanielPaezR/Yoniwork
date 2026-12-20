@@ -103,12 +103,15 @@ export default function Cuenta() {
   // Platos del día (los que traen bebida: menú, bandejas…), con un botón por
   // cada opción de carne para anotarlos de un toque.
   const platosDia = useMemo(() => (caja.menu?.items || [])
-    .filter(p => p.bebidas?.length && p.disponible && !sinPrecio(p))
+    .filter(p => (p.bebidas?.length || p.platos_dia?.length) && p.disponible && !sinPrecio(p))
+    .sort((a, b) => (b.platos_dia?.length ? 1 : 0) - (a.platos_dia?.length ? 1 : 0))
     .map(p => {
       const grupos = gruposDe(p)
       const g = grupos.find(x => /carne|prote|seco|pesc|pollo/i.test(x.grupo)) || grupos[0]
       const corto = n => n.replace(/^con (carne de |la |el )?/i, '').replace(/^./, c => c.toUpperCase())
-      const botones = (p.presentaciones?.length || 0) > 1
+      const botones = (p.platos_dia?.length || 0) > 1
+        ? p.platos_dia.map(x => ({ k: `d${x.nombre}`, nombre: x.nombre, eleccion: { plato_dia: x.nombre, nombre: x.nombre }, es: l => l.plato_dia === x.nombre }))
+        : (p.presentaciones?.length || 0) > 1
         ? p.presentaciones.filter(x => x.precio > 0).map(x => ({ k: `p${x.id}`, nombre: corto(x.nombre), eleccion: { presentacion_id: x.id, nombre: x.nombre }, es: l => l.presentacion_id === x.id }))
         : g ? g.opciones.map(o => ({ k: `o${o.id}`, nombre: o.nombre, extra: o.precio, eleccion: { opcion_id: o.id, nombre: o.nombre }, es: l => (l.elegidas || []).includes(o.id) }))
         : null
@@ -195,7 +198,7 @@ export default function Cuenta() {
   // Agrega una línea al pedido por enviar (o directo a la cuenta si no hay cocina).
   async function anotar(plato, linea) {
     const l = {
-      menu_item_id: plato.id, nombre: plato.nombre, precio: linea?.precio ?? plato.precio,
+      menu_item_id: plato.id, nombre: plato.nombre, precio: linea?.precio ?? plato.precio, plato_dia: linea?.plato_dia || null,
       presentacion_id: linea?.presentacion_id || null, elegidas: linea?.elegidas || [], sin: linea?.sin || [], extras: linea?.extras || [], adiciones: linea?.adiciones || [], bebida: linea?.bebida || null,
       opciones: linea?.opciones || null, notas: linea?.notas || null, cantidad: linea?.cantidad || 1,
       puesto, destino: destinoDe(plato), llevar: linea ? !!linea.llevar : llevarModo,
@@ -227,7 +230,7 @@ export default function Cuenta() {
   // eleccion = { presentacion_id?, opcion_id?, nombre? } (lo del botón tocado).
   function anotarRapido(p, eleccion = {}) {
     const generales = generalesDe(p, caja.menu)
-    const a = armar(p, { presentacion_id: eleccion.presentacion_id, elegidas: eleccion.opcion_id ? [eleccion.opcion_id] : [], llevar: llevarModo }, generales)
+    const a = armar(p, { plato_dia: eleccion.plato_dia, presentacion_id: eleccion.presentacion_id, elegidas: eleccion.opcion_id ? [eleccion.opcion_id] : [], llevar: llevarModo }, generales)
     // Con varias presentaciones y sin escoger una, queda pendiente de escoger.
     const sinEscoger = (p.presentaciones?.length || 0) > 1 && !eleccion.presentacion_id
     let opciones = a.opciones
@@ -292,7 +295,7 @@ export default function Cuenta() {
     const cuerpo = {
       client_uuid: uuid(),
       items: lineas.map(l => ({
-        client_uuid: l.clave, menu_item_id: l.menu_item_id, presentacion_id: l.presentacion_id, elegidas: l.elegidas, sin: l.sin, extras: l.extras, adiciones: l.adiciones, bebida: l.bebida, llevar: !!l.llevar,
+        client_uuid: l.clave, menu_item_id: l.menu_item_id, plato_dia: l.plato_dia, presentacion_id: l.presentacion_id, elegidas: l.elegidas, sin: l.sin, extras: l.extras, adiciones: l.adiciones, bebida: l.bebida, llevar: !!l.llevar,
         cantidad: l.cantidad, notas: l.notas, puesto: l.puesto,
         // Para verlo al instante aunque no haya señal:
         nombre: l.nombre, precio: l.precio, opciones: l.opciones, destino: l.destino,
@@ -326,7 +329,7 @@ export default function Cuenta() {
     setEligiendo({ plato, enviado: i, linea: eleccionDe(i, plato, generales) })
   }
   async function guardarEnviado(i, l) {
-    const linea = { menu_item_id: l.menu_item_id || i.menu_item_id, presentacion_id: l.presentacion_id, elegidas: l.elegidas, sin: l.sin, extras: l.extras, adiciones: l.adiciones,
+    const linea = { menu_item_id: l.menu_item_id || i.menu_item_id, plato_dia: l.plato_dia, presentacion_id: l.presentacion_id, elegidas: l.elegidas, sin: l.sin, extras: l.extras, adiciones: l.adiciones,
       bebida: l.bebida, notas: l.notas, llevar: !!l.llevar, ...('puesto' in l ? { puesto: l.puesto } : {}) }
     try {
       await escribir(`/caja/items/${refItem(i)}`, { linea, cantidad: l.cantidad },
