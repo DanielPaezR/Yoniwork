@@ -3,7 +3,7 @@
 // usuario ni clave. Letra grande, un cuadro por comanda, y un toque para marcar
 // lo que ya salió. Se sirve como página aparte (cocina.html, ver cocina.jsx)
 // para que cargue liviana: sin el resto de la app ni el service worker.
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Check, Undo2, Volume2, VolumeX, ZoomIn, ZoomOut, Maximize, BellRing, Bike, QrCode, UserRound, Pencil } from 'lucide-react'
 import { desbloquearSonido, sonarTimbre, probarModo, elegirModo, modoSonido, diagnostico, MODOS } from '../servicios/sonido'
 import { textoOpciones } from '../servicios/platos'
@@ -109,6 +109,25 @@ export default function Cocina() {
     document.addEventListener('visibilitychange', alVolver)
     return () => { document.removeEventListener('visibilitychange', alVolver); bloqueo.current?.release?.() }
   }, [empezado])
+
+  // Cada tarjeta va del alto de la pantalla: si los platos no caben, se le
+  // suman columnas (más ancha) hasta que se vea todo. Solo se mide cuando
+  // cambian los pedidos, la letra o el tamaño de la pantalla.
+  const fila = useRef(null)
+  const acomodar = useCallback(() => {
+    for (const s of fila.current?.children || []) {
+      const ul = s.querySelector('ul')
+      if (!ul) continue
+      let c = 1
+      s.style.setProperty('--cols', c)
+      while (c < 4 && (ul.scrollWidth > ul.clientWidth + 1 || ul.scrollHeight > ul.clientHeight + 1)) s.style.setProperty('--cols', ++c)
+    }
+  }, [])
+  useLayoutEffect(acomodar, [datos, letra, ocultas, nuevas, cambios, error, acomodar])
+  useEffect(() => {
+    addEventListener('resize', acomodar)
+    return () => removeEventListener('resize', acomodar)
+  }, [acomodar])
 
   useEffect(() => { document.title = datos ? `Cocina · ${datos.negocio.nombre}` : 'Cocina' }, [datos])
 
@@ -230,7 +249,7 @@ export default function Cocina() {
 
       {pendientes.length === 0 && <div className="cocina-vacia"><span>🍳</span>Sin pedidos por ahora<small>Cuando llegue uno suena el timbre</small></div>}
 
-      <main className="cocina-comandas">
+      <main className="cocina-comandas" ref={fila}>
         {pendientes.map(c => {
           const m = minutos(c.creado_en)
           const hechos = c.items.filter(i => i.estado === 'listo').length
