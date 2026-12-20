@@ -119,19 +119,34 @@ export default function Cocina() {
   // Cada tarjeta va del alto de la pantalla: si los platos no caben, se le
   // suman columnas (más ancha) hasta que se vea todo. Solo se mide cuando
   // cambian los pedidos, la letra o el tamaño de la pantalla.
+  // Además, solo se muestran las tarjetas que caben completas: las demás
+  // quedan para la página siguiente (flechas ◀ ▶ abajo).
   const fila = useRef(null)
+  const [desde, setDesde] = useState(0) // primer pedido que se muestra
+  const [caben, setCaben] = useState(0) // cuántos caben completos desde ahí
   const acomodar = useCallback(() => {
     const f = fila.current
-    if (f) f.style.setProperty('--alto', `${f.clientHeight - 28}px`)
-    for (const s of f?.children || []) {
+    if (!f) return
+    const estilo = getComputedStyle(f)
+    f.style.setProperty('--alto', `${f.clientHeight - parseFloat(estilo.paddingTop) - parseFloat(estilo.paddingBottom)}px`)
+    const tarjetas = [...f.children]
+    for (const s of tarjetas) {
+      s.style.display = ''
       const ul = s.querySelector('ul')
       if (!ul) continue
       let c = 1
       s.style.setProperty('--cols', c)
       while (c < 4 && (ul.scrollWidth > ul.clientWidth + 1 || ul.scrollHeight > ul.clientHeight + 1)) s.style.setProperty('--cols', ++c)
     }
+    const limite = f.getBoundingClientRect().bottom - parseFloat(estilo.paddingBottom) + 2
+    let n = 0, cortar = false
+    for (const s of tarjetas) {
+      if (!cortar && (n === 0 || s.getBoundingClientRect().bottom <= limite)) n++
+      else { cortar = true; s.style.display = 'none' }
+    }
+    setCaben(n)
   }, [])
-  useLayoutEffect(acomodar, [datos, letra, ocultas, nuevas, cambios, error, conResumen, acomodar])
+  useLayoutEffect(acomodar, [datos, letra, ocultas, nuevas, cambios, error, conResumen, desde, acomodar])
   useEffect(() => {
     addEventListener('resize', acomodar)
     return () => removeEventListener('resize', acomodar)
@@ -196,11 +211,14 @@ export default function Cocina() {
     x.cantidad += i.cantidad; x.pescado ||= esPescado(i)
     return m.set(i.nombre, x)
   }, new Map()).values()]
+  const inicio = Math.min(desde, Math.max(0, pendientes.length - 1))
   const verPedido = clave => {
-    const t = fila.current?.querySelector(`[data-clave="${clave}"]`)
-    if (!t) return
-    t.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-    t.classList.remove('senalada'); void t.offsetWidth; t.classList.add('senalada')
+    const i = pendientes.findIndex(c => c.clave === clave)
+    if (i >= 0 && (i < inicio || i >= inicio + caben)) setDesde(i)
+    setTimeout(() => {
+      const t = fila.current?.querySelector(`[data-clave="${clave}"]`)
+      if (t) { t.classList.remove('senalada'); void t.offsetWidth; t.classList.add('senalada') }
+    }, 60)
   }
   const pedidoCorto = c => (
     <button key={c.clave} className={`lc-pedido ${c.domicilio ? 'domicilio' : ''} ${minutos(c.creado_en) >= 25 ? 'tarde' : minutos(c.creado_en) >= 15 ? 'demora' : ''}`} onClick={() => verPedido(c.clave)}>
@@ -302,8 +320,9 @@ export default function Cocina() {
       )}
       {pendientes.length === 0 && <div className="cocina-vacia"><span>🍳</span>Sin pedidos por ahora<small>Cuando llegue uno suena el timbre</small></div>}
 
+      <div className="cocina-derecha">
       <main className="cocina-comandas" ref={fila}>
-        {pendientes.map(c => {
+        {pendientes.slice(inicio).map(c => {
           const m = minutos(c.creado_en)
           const hechos = c.items.filter(i => i.estado === 'listo').length
           const vivos = x => x.items.filter(i => i.estado !== 'anulado')
@@ -312,7 +331,7 @@ export default function Cocina() {
             <section key={c.clave} data-clave={c.clave} onClick={() => (nuevas.includes(c.clave) || cambios.includes(c.clave)) && visto(c.clave)}
               className={`comanda ${c.cancelada ? 'cancelada' : m >= 25 ? 'tarde' : m >= 15 ? 'demora' : ''} ${nuevas.includes(c.clave) ? 'nueva' : ''} ${cambios.includes(c.clave) ? 'cambiada' : ''} ${c.domicilio ? 'domicilio' : ''}`}>
               <div className="comanda-cabeza">
-                <Icono size={22} className="comanda-icono" />
+                <Icono size={16} className="comanda-icono" />
                 <div className="crece">
                   <strong>{nombreDe(c)}</strong>
                   <small>{[c.numero && `Comanda #${c.numero}`, c.domicilio ? 'Domicilio' : c.origen === 'qr' ? 'Pedido por QR' : null, c.zona].filter(Boolean).join(' · ')}</small>
@@ -359,6 +378,14 @@ export default function Cocina() {
           )
         })}
       </main>
+      {(inicio > 0 || inicio + caben < pendientes.length) && (
+        <div className="cocina-paginas">
+          <button disabled={inicio === 0} onClick={() => setDesde(Math.max(0, inicio - Math.max(1, caben)))}>◀ Anteriores</button>
+          <span>Pedidos {inicio + 1}–{inicio + caben} de {pendientes.length}</span>
+          <button disabled={inicio + caben >= pendientes.length} onClick={() => setDesde(inicio + caben)}>Siguientes ▶</button>
+        </div>
+      )}
+      </div>
       </div>
 
       {listas.length > 0 && (

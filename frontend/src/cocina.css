@@ -46,7 +46,7 @@
    tantos platos que no cabe en el alto de la pantalla, se ensancha y los
    reparte en 2, 3 o 4 columnas (lo calcula Cocina.jsx con --cols y --alto).
    Si no caben todas, se baja para ver las demás. */
-.cocina-comandas { flex: 1; min-height: 0; display: flex; flex-wrap: wrap; align-items: flex-start; align-content: flex-start; gap: 14px 10px; padding: 16px 10px 12px; overflow-y: auto; overflow-x: hidden; }
+.cocina-comandas { flex: 1; min-height: 0; display: flex; flex-wrap: wrap; align-items: flex-start; align-content: flex-start; gap: 14px 10px; padding: 14px 10px 54px; overflow: hidden; }
 .cocina-comandas > .comanda { --cols: 1; flex: none; width: calc((230px * var(--letra) + 8px) * var(--cols)); max-width: 100%; max-height: var(--alto, none); }
 .comanda { position: relative; background: #fff; color: #10202f; border-radius: 16px; display: flex; flex-direction: column; }
 .comanda-cabeza { display: flex; align-items: center; gap: 10px; padding: 12px 14px; background: #8fcdf3; color: #10202f; border-radius: 16px 16px 0 0; }
@@ -160,3 +160,19 @@
 .comanda.senalada { animation: senalada 1s ease-in-out 2; }
 @keyframes senalada { 50% { outline: 6px solid #fff; } }
 .cocina-cabecera .cocina-probar.activo { background: #8fcdf3; color: #0b2236; }
+
+/* Lo que se muestra va completo; el resto, en la página siguiente */
+.cocina-derecha { flex: 1; min-width: 0; position: relative; display: flex; }
+.cocina-paginas { position: absolute; left: 10px; right: 10px; bottom: 8px; display: flex; align-items: center; justify-content: center; gap: 14px; font-size: .9em; color: #b6c8d8; font-weight: 700; }
+.cocina-paginas button { border: 0; border-radius: 10px; padding: 7px 16px; background: #8fcdf3; color: #0b2236; font-weight: 800; }
+.cocina-paginas button:disabled { background: #1c3245; color: #5d7890; }
+/* Cabecera de la tarjeta en una sola línea y pequeña: para dónde va y el tiempo */
+.comanda-cabeza { flex-wrap: nowrap; padding: 5px 10px; gap: 6px; }
+.comanda-cabeza .crece { min-width: 0; }
+.comanda-cabeza strong, .comanda-cabeza .crece strong { font-size: 1em; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.comanda-cabeza small { font-size: .6em; margin-top: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.comanda-cabeza .comanda-min { flex: none; font-size: .78em; padding: 1px 8px; }
+.comanda-cabeza .comanda-min b { font-size: 1.1em; }
+.comanda-nueva { top: -9px; font-size: 11px; padding: 1px 8px; }
+/* El televisor recorta un poco los bordes */
+.cocina-lateral { padding-left: 14px; }
