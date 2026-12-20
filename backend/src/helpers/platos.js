@@ -38,9 +38,7 @@ function etiquetaBebidas(valor, permitidas) {
 }
 
 // El menú del día se escoge por plato: los platos que el ciclo trae para
-// hoy (Pollo sudado, Cerdo asado…). La sopa y lo que acompaña no se escoge.
-// Lo que viene con todos los almuerzos (la sopa): va junto al título, no como botón.
-const ACOMPANA_RE = /^\s*(sopa|crema|consom)/i;
+// hoy (Sopa, Pollo sudado, Cerdo asado…), cada uno con su botón.
 async function platosDelDia(db, negocioId) {
   const { cicloDe } = require('../rutas/dia');
   const c = await cicloDe(db, negocioId);
@@ -48,8 +46,8 @@ async function platosDelDia(db, negocioId) {
   const todos = (d?.platos || [])
     .map(p => ({ nombre: String(p.nombre || '').trim(), incluye: String(p.incluye || '').trim() }))
     .filter(p => p.nombre);
-  // platos: para escoger; acompanan: lo que viene con todos (la sopa…).
-  return { platos: todos.filter(p => !ACOMPANA_RE.test(p.nombre)), acompanan: todos.filter(p => ACOMPANA_RE.test(p.nombre)) };
+  // Todo lo que está en el ciclo es un plato para escoger (un botón cada uno).
+  return { platos: todos, acompanan: [] };
 }
 
 async function conOpciones(db, items) {
