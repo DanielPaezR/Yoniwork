@@ -41,13 +41,13 @@
 .cocina-vacia span { font-size: 64px; }
 .cocina-vacia small { font-size: 15px; color: #6c8aa3; }
 
-/* Las tarjetas van en fila, de izquierda (la más vieja) a derecha, y cada
-   una ocupa el alto de la pantalla. Si un pedido trae muchos platos, la
-   tarjeta se ensancha y los reparte en 2, 3 o 4 columnas (lo calcula
-   Cocina.jsx con --cols) para que se vea todo sin bajar. Si hay más pedidos
-   de los que caben, la fila se corre hacia la derecha. */
-.cocina-comandas { flex: 1; min-height: 0; display: flex; align-items: stretch; gap: 12px; padding: 16px 12px 12px; overflow-x: auto; overflow-y: hidden; }
-.cocina-comandas > .comanda { --cols: 1; flex: none; width: calc((280px * var(--letra) + 10px) * var(--cols)); }
+/* Muchos pedidos a la vez: tarjetas angostas en filas, de izquierda (la más
+   vieja) a derecha. Cada tarjeta mide lo que necesita; si un pedido trae
+   tantos platos que no cabe en el alto de la pantalla, se ensancha y los
+   reparte en 2, 3 o 4 columnas (lo calcula Cocina.jsx con --cols y --alto).
+   Si no caben todas, se baja para ver las demás. */
+.cocina-comandas { flex: 1; min-height: 0; display: flex; flex-wrap: wrap; align-items: flex-start; align-content: flex-start; gap: 14px 10px; padding: 16px 10px 12px; overflow-y: auto; overflow-x: hidden; }
+.cocina-comandas > .comanda { --cols: 1; flex: none; width: calc((230px * var(--letra) + 8px) * var(--cols)); max-width: 100%; max-height: var(--alto, none); }
 .comanda { position: relative; background: #fff; color: #10202f; border-radius: 16px; display: flex; flex-direction: column; }
 .comanda-cabeza { display: flex; align-items: center; gap: 10px; padding: 12px 14px; background: #8fcdf3; color: #10202f; border-radius: 16px 16px 0 0; }
 .comanda.demora .comanda-cabeza { background: #f2c94c; }
@@ -69,7 +69,7 @@
 .comanda-llevar.cancelada { background: #ffd6d6; color: #8a1c1c; }
 .comanda-avance { height: 5px; background: #e3ecf4; }
 .comanda-avance i { display: block; height: 100%; background: var(--positivo); }
-.comanda ul { flex: 1 1 auto; min-height: 0; overflow: hidden; list-style: none; margin: 6px 0 0; padding: 0; column-count: var(--cols, 1); column-gap: 0; column-rule: 1px solid #e3ecf4; column-fill: auto; }
+.comanda ul { flex: 1 1 auto; min-height: 0; overflow: hidden; list-style: none; margin: 6px 0 0; padding: 0; column-count: var(--cols, 1); column-gap: 0; column-rule: 1px solid #e3ecf4; column-fill: balance; }
 .comanda li { break-inside: avoid; -webkit-column-break-inside: avoid; }
 .comanda li + li { border-top: 1px solid #e3ecf4; }
 .comanda-item { display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 12px 14px; border: 0; background: none; text-align: left; font-size: 1em; color: #10202f; }
@@ -129,3 +129,20 @@
 .comanda-cabeza .crece { min-width: 6.5em; }
 .comanda-cabeza .crece strong { white-space: nowrap; }
 .comanda-cabeza .comanda-min { font-size: 1em; }
+
+/* Compacto para ver más pedidos */
+.cocina { font-size: calc(16px * var(--letra)); }
+.comanda-cabeza { padding: 8px 10px; gap: 8px; }
+.comanda-cabeza strong { font-size: 1.3em; }
+.comanda-item { padding: 7px 10px; gap: 8px; }
+.ci-nombre { font-size: 1.12em; }
+.ci-cant { min-width: 1.6em; height: 1.6em; border-radius: 8px; font-size: 1.05em; }
+.comanda-listo { margin: 6px 8px 8px; padding: 9px; font-size: 1em; }
+.comanda-avance { height: 4px; }
+/* Resumen: total de cada plato por preparar entre todos los pedidos */
+.cocina-resumen { flex: none; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; padding: 8px 12px; background: #16293b; border-bottom: 1px solid #22384b; font-size: 1em; color: #dce8f2; }
+.cocina-resumen > b { color: #8fcdf3; font-size: .85em; text-transform: uppercase; letter-spacing: .05em; }
+.cocina-resumen span { background: #213a52; padding: 3px 10px; border-radius: 99px; font-weight: 700; }
+.cocina-resumen small { font-weight: 600; color: #a9c3d9; font-size: .82em; }
+.cr-total { display: inline-block; min-width: 1.5em; text-align: center; background: #ffe8a3; color: #10202f; border-radius: 6px; margin-right: 3px; }
+.cocina-cabecera .cocina-probar.activo { background: #8fcdf3; color: #0b2236; }

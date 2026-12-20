@@ -34,6 +34,7 @@ export default function Cocina() {
   const [letra, setLetra] = useState(() => Number(leer('cocina_letra', 1)) || 1)
   const [sonido, setSonido] = useState(() => leer('cocina_sonido', '1') === '1')
   const [empezado, setEmpezado] = useState(false)
+  const [conResumen, setConResumen] = useState(() => leer('cocina_resumen', '1') === '1')
   const [ocupado, setOcupado] = useState({})
   const vistos = useRef(null)
   // Comandas nuevas: suena UN tono al llegar y quedan marcadas como "NUEVO"
@@ -115,7 +116,9 @@ export default function Cocina() {
   // cambian los pedidos, la letra o el tamaño de la pantalla.
   const fila = useRef(null)
   const acomodar = useCallback(() => {
-    for (const s of fila.current?.children || []) {
+    const f = fila.current
+    if (f) f.style.setProperty('--alto', `${f.clientHeight - 28}px`)
+    for (const s of f?.children || []) {
       const ul = s.querySelector('ul')
       if (!ul) continue
       let c = 1
@@ -123,7 +126,7 @@ export default function Cocina() {
       while (c < 4 && (ul.scrollWidth > ul.clientWidth + 1 || ul.scrollHeight > ul.clientHeight + 1)) s.style.setProperty('--cols', ++c)
     }
   }, [])
-  useLayoutEffect(acomodar, [datos, letra, ocultas, nuevas, cambios, error, acomodar])
+  useLayoutEffect(acomodar, [datos, letra, ocultas, nuevas, cambios, error, conResumen, acomodar])
   useEffect(() => {
     addEventListener('resize', acomodar)
     return () => removeEventListener('resize', acomodar)
@@ -173,6 +176,23 @@ export default function Cocina() {
   const pendientes = datos.comandas.filter(c => !c.listo && !(c.cancelada && ocultas.includes(c.clave)))
   const listas = datos.comandas.filter(c => c.listo).slice(-6).reverse()
   const tarde = pendientes.filter(c => !c.cancelada && minutos(c.creado_en) >= 25).length
+  // Resumen para adelantar por tandas: cuánto hay de cada plato por preparar
+  // entre todos los pedidos, con el detalle de cómo lo pidieron.
+  const resumen = (() => {
+    const platos = new Map()
+    for (const c of pendientes) {
+      if (c.cancelada) continue
+      for (const i of c.items) {
+        if (i.estado !== 'pendiente') continue
+        const p = platos.get(i.nombre) || { nombre: i.nombre, total: 0, formas: new Map() }
+        p.total += i.cantidad
+        const forma = [i.opciones?.presentacion, ...(i.opciones?.elegidas || []).map(e => e.nombre)].filter(Boolean).join(', ').toLowerCase()
+        if (forma) p.formas.set(forma, (p.formas.get(forma) || 0) + i.cantidad)
+        platos.set(i.nombre, p)
+      }
+    }
+    return [...platos.values()].sort((a, b) => b.total - a.total)
+  })()
   const nombreDe = c => c.domicilio ? (c.nombre || 'Domicilio') : c.mesa ? (/^\d+$/.test(c.mesa) ? `Mesa ${c.mesa}` : c.mesa) : c.nombre || 'Para llevar'
 
   return (
@@ -196,6 +216,7 @@ export default function Cocina() {
         <button onClick={() => cambiarLetra(-0.1)} aria-label="Letra más pequeña"><ZoomOut size={20} /></button>
         <button onClick={() => cambiarLetra(0.1)} aria-label="Letra más grande"><ZoomIn size={20} /></button>
         <button onClick={cambiarSonido} aria-label={sonido ? 'Silenciar' : 'Activar sonido'}>{sonido ? <Volume2 size={20} /> : <VolumeX size={20} />}</button>
+        <button className={`cocina-probar ${conResumen ? 'activo' : ''}`} onClick={() => { const v = !conResumen; setConResumen(v); guardar('cocina_resumen', v ? '1' : '0') }}>Resumen</button>
         <button className="cocina-probar" onClick={probar}><BellRing size={18} /> Probar sonido</button>
         <button onClick={pantallaCompleta} aria-label="Pantalla completa"><Maximize size={20} /></button>
       </header>
@@ -247,6 +268,19 @@ export default function Cocina() {
         </button>
       )}
 
+      {conResumen && resumen.length > 0 && (
+        <div className="cocina-resumen">
+          <b>Por preparar:</b>
+          {resumen.map(p => (
+            <span key={p.nombre}>
+              <b className="cr-total">{p.total}</b> {p.nombre}
+              {p.formas.size > 1 || (p.formas.size === 1 && [...p.formas.values()][0] < p.total)
+                ? <small> ({[...p.formas].map(([f, n]) => `${n} ${f}`).join(' · ')})</small>
+                : p.formas.size === 1 ? <small> ({[...p.formas.keys()][0]})</small> : null}
+            </span>
+          ))}
+        </div>
+      )}
       {pendientes.length === 0 && <div className="cocina-vacia"><span>🍳</span>Sin pedidos por ahora<small>Cuando llegue uno suena el timbre</small></div>}
 
       <main className="cocina-comandas" ref={fila}>
