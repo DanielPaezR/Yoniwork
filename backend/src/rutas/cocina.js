@@ -41,8 +41,9 @@ r.get('/cocina/:token', async (req, res) => {
        AND (i.estado = 'pendiente'
             OR (i.estado IN ('listo', 'entregado') AND EXISTS (
               SELECT 1 FROM cuenta_items f LEFT JOIN comandas kf ON kf.id = f.comanda_id WHERE f.cuenta_id = i.cuenta_id AND COALESCE(kf.adicional_de, kf.id) IS NOT DISTINCT FROM kr.id AND f.estado = 'pendiente'))
-            -- Lo que el personal quitó mientras estaba en la cocina se ve tachado 10 minutos.
-            OR (i.estado = 'anulado' AND i.anulado_en > now() - interval '10 minutes'))
+            -- Lo que el personal quitó mientras estaba en la cocina se ve tachado 2 minutos, para que
+            -- dejen de prepararlo, y desaparece.
+            OR (i.estado = 'anulado' AND i.anulado_en > now() - interval '2 minutes'))
      ORDER BY COALESCE(kr.orden, extract(epoch FROM COALESCE(kr.creado_en, i.creado_en))), kr.id, k.adicional_de IS NOT NULL, i.id`, [n.id]);
   // Agrupar por comanda (lo viejo sin comanda, por cuenta).
   const grupos = new Map();

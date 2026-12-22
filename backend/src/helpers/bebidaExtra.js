@@ -28,6 +28,21 @@ function bebidasIncluidas(items) {
   return n;
 }
 
+// Si de un plato quitan unidades, se van también sus bebidas (si no, la que
+// sobra se cobraría como extra). Las que ya eran de más se conservan.
+function recortarBebidas(etiqueta, antes, ahora) {
+  const total = contarBebidas(etiqueta);
+  let sobran = total - Math.max(total - (antes - ahora), ahora);
+  if (ahora >= antes || sobran <= 0) return etiqueta;
+  return etiqueta.split(' + ').reverse().map(p => {
+    const m = p.match(/^(\d+)×\s*(.+)$/), n = m ? Number(m[1]) : 1, b = m ? m[2] : p
+    if (/jarra de /i.test(b)) return p;
+    const quita = Math.min(n, sobran);
+    sobran -= quita;
+    return n - quita > 1 ? `${n - quita}× ${b}` : n - quita ? b : null;
+  }).filter(Boolean).reverse().join(' + ') || null;
+}
+
 // Deja la línea "Jugo extra" en lo que toca. Dentro de una transacción.
 async function cuadrarExtras(db, cuentaId) {
   const { rows: [c] } = await db.query(
@@ -53,4 +68,4 @@ async function cuadrarExtras(db, cuentaId) {
   }
 }
 
-module.exports = { NOMBRE_EXTRA: NOMBRE, cuadrarExtras };
+module.exports = { NOMBRE_EXTRA: NOMBRE, cuadrarExtras, recortarBebidas };

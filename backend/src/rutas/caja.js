@@ -12,7 +12,7 @@ const { autenticar, requiereRol, puedeVerNegocio } = require('../middleware/auth
 const { avisar } = require('../helpers/notificaciones');
 const { clienteParaFiar } = require('../helpers/clientes');
 const { armarLinea, ErrorLinea, nuevaComanda, bebidasDeHoy, etiquetaBebidas } = require('../helpers/platos');
-const { cuadrarExtras, NOMBRE_EXTRA } = require('../helpers/bebidaExtra');
+const { cuadrarExtras, recortarBebidas, NOMBRE_EXTRA } = require('../helpers/bebidaExtra');
 const { cicloDe, textoDia, textoHoy } = require('./dia');
 
 const r = express.Router();
@@ -373,7 +373,7 @@ const MINUTOS_CAMBIO = 10;
 r.patch('/items/:ref', h(async (req, res) => {
   const porUuid = UUID_RE.test(req.params.ref);
   const { rows: [item] } = await pool.query(
-    `SELECT i.id, i.menu_item_id, i.nombre, i.cantidad, i.opciones, i.notas, i.estado AS estado_item, i.puesto, i.comanda_id, i.cuenta_id,
+    `SELECT i.id, i.menu_item_id, i.nombre, i.cantidad, i.opciones, i.notas, i.estado AS estado_item, i.puesto, i.comanda_id, i.cuenta_id, mi.incluye_bebida,
             c.negocio_id, c.estado,
             COALESCE(mc.destino, 'cocina') = 'cocina' AND k.creado_en < now() - make_interval(mins => ${MINUTOS_CAMBIO}) AS vencido
      FROM cuenta_items i JOIN cuentas_mesa c ON c.id = i.cuenta_id
@@ -437,14 +437,17 @@ r.patch('/items/:ref', h(async (req, res) => {
     await pool.query(
       `UPDATE cuenta_items SET estado = 'anulado', anulado_en = CASE WHEN estado IN ('pendiente', 'listo') THEN now() END WHERE id = $1`, [item.id]);
   } else if (cantidad !== item.cantidad) {
+    const { bebida, ...resto } = item.opciones || {};
+    const queda = item.incluye_bebida && bebida ? recortarBebidas(bebida, item.cantidad, cantidad) : bebida;
+    const opciones = queda ? { ...resto, bebida: queda } : resto;
     // Si piden más de algo que ya estaba listo, lo nuevo hay que prepararlo.
     await pool.query(
-      `UPDATE cuenta_items SET cantidad = $2,
+      `UPDATE cuenta_items SET cantidad = $2, opciones = $5,
          estado = CASE WHEN estado = 'listo' AND $2 > cantidad THEN 'pendiente' ELSE estado END,
          listo_en = CASE WHEN estado = 'listo' AND $2 > cantidad THEN NULL ELSE listo_en END,
          cambiado_en = CASE WHEN $3 THEN now() ELSE cambiado_en END,
          cambio = CASE WHEN $3 THEN $4 ELSE cambio END
-       WHERE id = $1`, [item.id, cantidad, enCocina, antes]);
+       WHERE id = $1`, [item.id, cantidad, enCocina, antes, Object.keys(opciones).length ? JSON.stringify(opciones) : null]);
   }
   await responder({ ok: true });
 }));

@@ -1,7 +1,7 @@
 // Estado de la caja con lo que está pendiente por enviar ya aplicado, para
 // que el encargado vea sus mesas al día aunque no tenga señal.
 import { useMemo } from 'react'
-import { bebidasIncluidas, contarBebidas, esJugoExtra, JUGO_EXTRA } from './platos'
+import { bebidasIncluidas, contarBebidas, esJugoExtra, JUGO_EXTRA, recortarBebidas } from './platos'
 import { useDatos, usePendientes, sesion } from './api'
 
 const vacioResumen = base => ({
@@ -111,6 +111,7 @@ export function aplicarPendientes(estado, pendientes, negocioId) {
         const item = c.items.find(i => coincide(i, ref))
         if (item) {
           if ('bebida' in b && !b.linea) item.opciones = { ...(item.opciones || {}), bebida: b.bebida }
+          if (b.cantidad > 0 && !b.linea && item.trae_bebida && item.opciones?.bebida) item.opciones = { ...item.opciones, bebida: recortarBebidas(item.opciones.bebida, item.cantidad, Number(b.cantidad)) }
           if (b.cantidad != null) item.cantidad = Number(b.cantidad)
           c.items = c.items.filter(i => i.cantidad > 0)
           cuadrarExtras(c, e.precio_bebida_extra)

@@ -49,6 +49,7 @@ export default function Cuenta() {
   // { 'Jugo del día': 2, 'Guandolo': 1 }. Al enviar se reparten en los platos.
   const [vienenConPlato, setVienenConPlato] = useState(false) // las de más no se cobran
   const [bebidasPedidas, setBebidasPedidas] = useBorrador(`bebidas_${ref}`, {})
+  const [corrigiendo, setCorrigiendo] = useState(null) // plato entregado al que le dieron "Deshacer"
   const [enviada, setEnviada] = useState(null) // comanda recién enviada, para mostrarla en grande
   const [enviando, setEnviando] = useState(false)
   const [hojaMesa, setHojaMesa] = useState(false)
@@ -446,9 +447,9 @@ export default function Cuenta() {
     caja.recargar()
   }
 
-  async function cambiar(item, cantidad) {
-    if (cantidad < item.cantidad && item.estado && item.estado !== 'entregado' && item.destino === 'cocina' && cantidad === 0
-      && !confirm(`¿Quitar ${item.nombre}? Avísale a la cocina si ya lo están preparando.`)) return
+  async function cambiar(item, cantidad, seguro) {
+    // Quitarlo del todo: sale de la cocina, de Pedidos y de la cuenta.
+    if (cantidad <= 0 && !seguro && !confirm(`¿Quitar ${item.cantidad > 1 ? `${item.cantidad}× ` : ''}${tituloPlato(item).nombre}?\n\nSale${item.opciones?.bebida ? ' con su bebida' : ''} de la cuenta (−${pesos(item.precio * item.cantidad)})${item.estado !== 'entregado' && item.destino === 'cocina' ? ' y de la cocina. Si ya lo están preparando, avísales.' : '.'}`)) return
     try {
       await escribir(`/caja/items/${refItem(item)}`, { cantidad },
         { metodo: 'PATCH', descripcion: `${titulo}: ${item.nombre} ×${cantidad}` })
@@ -538,7 +539,8 @@ export default function Cuenta() {
           {i.adicional && <small className="tag-adicional">➕ Adicional</small>}
           {(textoOpciones(t.opciones) || i.notas) && <small className="opciones-item">{[textoOpciones(t.opciones), i.notas].filter(Boolean).join(' · ')}</small>}
           {i.cambiado_en && i.estado !== 'entregado' && <small className="tag-cambio" title={i.cambio || ''}>✏️ Cambió{i.cambio ? ` · ${i.cambio.replace(/^Antes: /, 'antes ')}` : ''}</small>}
-          <Estado item={i} domicilio={esDomicilio} alMarcar={estado => marcarPlato(i, estado)} />
+          <Estado item={i} domicilio={esDomicilio} alMarcar={estado => marcarPlato(i, estado)}
+            alQuitar={cerrado ? null : () => cambiar(i, 0)} alDeshacer={() => setCorrigiendo(i)} />
           {queda > 0 && i.estado !== 'entregado' && <small className="tenue">Se puede cambiar {queda} min más</small>}
         </div>
         {cerrado
@@ -877,6 +879,18 @@ export default function Cuenta() {
 
       {enviada && <ComandaEnviada comanda={enviada} titulo={titulo} alCerrar={() => setEnviada(null)} />}
 
+      {corrigiendo && (() => {
+        const i = corrigiendo, cerrar = () => setCorrigiendo(null), cerrado = quedaParaCambiar(i) === 0
+        return (
+          <Hoja titulo={`${i.cantidad > 1 ? `${i.cantidad}× ` : ''}${tituloPlato(i).nombre}`} alCerrar={cerrar}>
+            {cerrado
+              ? <p className="aviso">Pasaron más de {MINUTOS_CAMBIO} minutos desde que se envió a la cocina: para quitarlo de la cuenta, pídeselo a Yoni.</p>
+              : <button className="boton peligro grande" onClick={() => { cerrar(); cambiar(i, 0, true) }}><Trash2 size={18} /> Quitar de la cuenta · −{pesos(i.precio * i.cantidad)}</button>}
+            <button className="boton grande" onClick={() => { cerrar(); marcarPlato(i, 'pendiente') }}>Todavía no ha salido: devolver a {i.destino === 'barra' ? 'la barra' : 'la cocina'}</button>
+            {!cerrado && <p className="tenue pequeño">Si lo devuelves, se sigue cobrando.</p>}
+          </Hoja>
+        )
+      })()}
       {cobrando && (
         <Cobrar negocioId={negocioId} cuenta={cuenta} titulo={titulo} total={total} anticipo={anticipo}
           alCerrar={() => setCobrando(false)}
@@ -886,7 +900,7 @@ export default function Cuenta() {
   )
 }
 
-function Estado({ item, domicilio, alMarcar }) {
+function Estado({ item, domicilio, alMarcar, alQuitar, alDeshacer }) {
   if (!item.menu_item_id) return null
   if (item.pendiente) return <span className="estado-pill enviando"><Clock size={11} /> Sin señal, se envía solo</span>
   // Un solo toque: lo que sale de la cocina se lleva de una a la mesa (en un
@@ -899,13 +913,14 @@ function Estado({ item, domicilio, alMarcar }) {
       <span className="estado-fila">
         <span className={`estado-pill preparando ${m >= 20 ? 'tarde' : ''}`}>{donde}{m !== null ? ` · ${m} min` : ''}{item.comanda ? ` · #${item.comanda}` : ''}</span>
         <button className="boton chico exito" onClick={() => alMarcar('entregado')}><Check size={13} /> {hecho}</button>
+        {alQuitar && <button className="texto-boton deshacer" onClick={alQuitar}>Quitar</button>}
       </span>
     )
   }
   if (item.estado === 'entregado') return (
     <span className="estado-fila">
       <span className="estado-pill entregado"><Check size={11} /> {hecho}</span>
-      <button className="texto-boton deshacer" onClick={() => confirm(`¿${item.nombre} todavía no ha salido? Vuelve a aparecer en la cocina.`) && alMarcar('pendiente')}>Deshacer</button>
+      <button className="texto-boton deshacer" onClick={alDeshacer}>Deshacer</button>
     </span>
   )
   return null

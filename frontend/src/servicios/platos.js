@@ -219,6 +219,21 @@ export function parteSuelta(i) {
 // Cuántas bebidas dice una etiqueta: "2× Jugo del día + Guandolo" → 3 (la jarra no cuenta).
 export const contarBebidas = t => (t ? t.split(' + ').reduce((a, x) => a + (esJarra(x) ? 0 : Number(x.match(/^(\d+)×/)?.[1] || 1)), 0) : 0)
 
+// Si de un plato quitan unidades, se van también sus bebidas (si no, la que
+// sobra se cobraría como extra). Las que ya eran de más se conservan.
+export function recortarBebidas(etiqueta, antes, ahora) {
+  const total = contarBebidas(etiqueta)
+  let sobran = total - Math.max(total - (antes - ahora), ahora)
+  if (ahora >= antes || sobran <= 0) return etiqueta
+  return etiqueta.split(' + ').reverse().map(p => {
+    const m = p.match(/^(\d+)×\s*(.+)$/), n = m ? Number(m[1]) : 1, b = m ? m[2] : p
+    if (esJarra(b)) return p
+    const quita = Math.min(n, sobran)
+    sobran -= quita
+    return n - quita > 1 ? `${n - quita}× ${b}` : n - quita ? b : null
+  }).filter(Boolean).reverse().join(' + ') || null
+}
+
 // Cuántas bebidas vienen con lo pedido; las de más se cobran como "Jugo extra".
 // OJO: igual que backend/src/helpers/bebidaExtra.js.
 export const JUGO_EXTRA = 'Jugo extra'
