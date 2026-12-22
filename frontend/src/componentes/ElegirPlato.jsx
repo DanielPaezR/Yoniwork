@@ -3,7 +3,7 @@
 // (en el menú QR).
 import { useMemo, useState } from 'react'
 import { Minus, Plus, X } from 'lucide-react'
-import { armar, ingredientesDe, presentacionDe, gruposDe, porTipoDia } from '../servicios/platos'
+import { armar, ingredientesDe, presentacionDe, gruposDe, porTipoDia, precioSolo } from '../servicios/platos'
 import { pesos } from '../utils/formato'
 
 const NOTAS_RAPIDAS = ['Sin sal', 'Poco picante', 'Bien asado', 'Término medio', 'Aparte la salsa']
@@ -164,7 +164,7 @@ export default function ElegirPlato({ plato: platoCarta, inicial = {}, generales
                   </button>
                 ))}
                 <button className={`ep-ing elegir ${dia[k] === '' ? 'activo' : ''}`} onClick={() => setDia(d => ({ ...d, [k]: '' }))}>
-                  {k === 'sopa' ? 'Sin sopa' : 'Sin seco'}{k === 'seco' && partes.solo_sopa && <small> · {pesos(partes.solo_sopa)}</small>}
+                  {k === 'sopa' ? 'Sin sopa' : 'Sin seco'}{precioSolo(partes, k, dia.sopa) && <small> · {pesos(precioSolo(partes, k, dia.sopa))}</small>}
                 </button>
               </div>
             </div>

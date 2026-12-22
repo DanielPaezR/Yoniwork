@@ -138,6 +138,7 @@ function EditarPlato({ plato, categorias, negocioId, alCerrar, alGuardar }) {
   const [costoAfuera, setCostoAfuera] = useState(plato.costo_afuera || 0)
   const [fijoDia, setFijoDia] = useState(!!plato.fijo_dia)
   const [soloSopa, setSoloSopa] = useState(plato.precio_solo_sopa || 0)
+  const [soloSeco, setSoloSeco] = useState(plato.precio_solo_seco || 0)
   const [fijoTipo, setFijoTipo] = useState(plato.fijo_dia_tipo || null)
   const [conBebida, setConBebida] = useState(!!plato.incluye_bebida)
   // Presentaciones (Normal, Media…) e ingredientes: "en" = posiciones de las
@@ -169,7 +170,7 @@ function EditarPlato({ plato, categorias, negocioId, alCerrar, alGuardar }) {
   async function guardar() {
     if (!nombre.trim()) return alert('Escribe el nombre')
     const conPres = presentaciones.filter(p => p.nombre.trim())
-    const cuerpo = { nombre, precio: conPres[0]?.precio ?? precio, categoria_id: categoria, disponible, descripcion, costo_afuera: costoAfuera || null, incluye_bebida: conBebida, fijo_dia: fijoDia, ...(plato.es_menu_dia ? { precio_solo_sopa: soloSopa || null } : {}), ...(fijoDia && fijoTipo ? { fijo_dia_tipo: fijoTipo } : {}) }
+    const cuerpo = { nombre, precio: conPres[0]?.precio ?? precio, categoria_id: categoria, disponible, descripcion, costo_afuera: costoAfuera || null, incluye_bebida: conBebida, fijo_dia: fijoDia, ...(plato.es_menu_dia ? { precio_solo_sopa: soloSopa || null, precio_solo_seco: soloSeco || null } : fijoDia && fijoTipo === 'sopa' ? { precio_solo_sopa: soloSopa || null } : {}), ...(fijoDia && fijoTipo ? { fijo_dia_tipo: fijoTipo } : {}) }
     setGuardando(true)
     try {
       const item = plato.nuevo
@@ -235,13 +236,18 @@ function EditarPlato({ plato, categorias, negocioId, alCerrar, alGuardar }) {
           <input className="campo" inputMode="numeric" placeholder="Precio" value={precio ? '$ ' + conPuntos(precio) : ''}
             onChange={e => setPrecio(aNumero(e.target.value))} />
         )}
-        {plato.es_menu_dia && (
+        {plato.es_menu_dia && (<>
           <label className="campo-etiquetado">
             <span>Precio de solo la sopa (sin seco)</span>
             <input className="campo" inputMode="numeric" placeholder="Si lo dejas vacío, vale lo mismo que el menú" value={soloSopa ? '$ ' + conPuntos(soloSopa) : ''}
               onChange={e => setSoloSopa(aNumero(e.target.value))} />
-            <small className="tenue">Solo el seco vale lo del menú. Con una sopa fija (frijoles) vale lo de esa sopa.</small>
           </label>
+          <label className="campo-etiquetado">
+            <span>Precio de solo el seco (sin sopa)</span>
+            <input className="campo" inputMode="numeric" placeholder="Si lo dejas vacío, vale lo mismo que el menú" value={soloSeco ? '$ ' + conPuntos(soloSeco) : ''}
+              onChange={e => setSoloSeco(aNumero(e.target.value))} />
+            <small className="tenue">Una sopa fija (frijoles) tiene sus precios en su propio plato.</small>
+          </label></>
         )}
         <input className="campo" placeholder="Descripción (opcional, para el menú QR)" value={descripcion} onChange={e => setDescripcion(e.target.value)} />
         <label className="campo-etiquetado">
@@ -321,6 +327,14 @@ function EditarPlato({ plato, categorias, negocioId, alCerrar, alGuardar }) {
               <button key={k} type="button" className={`chip ${fijoTipo === k ? 'activo' : ''}`} aria-pressed={fijoTipo === k} onClick={() => setFijoTipo(k)}>{t}</button>
             ))}
           </div>
+        )}
+        {fijoDia && fijoTipo === 'sopa' && (
+          <label className="campo-etiquetado">
+            <span>Precio de solo la sopa (sin seco)</span>
+            <input className="campo" inputMode="numeric" placeholder="Si lo dejas vacío, vale lo de la carta" value={soloSopa ? '$ ' + conPuntos(soloSopa) : ''}
+              onChange={e => setSoloSopa(aNumero(e.target.value))} />
+            <small className="tenue">Con seco vale el precio de arriba.</small>
+          </label>
         )}
         <button className="boton primario grande" onClick={guardar} disabled={guardando || preparando}>{guardando ? 'Guardando…' : 'Guardar'}</button>
         {!plato.nuevo && <button className="boton peligro grande" onClick={eliminar}>Quitar del menú</button>}

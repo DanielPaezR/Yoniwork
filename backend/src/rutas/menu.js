@@ -115,7 +115,7 @@ r.put('/menu/items/:id', delMenu('menu_items', true), async (req, res) => {
   if (req.body?.fijo_dia_tipo && !TIPOS.includes(req.body.fijo_dia_tipo)) return res.status(400).json({ error: 'Elige sopa o seco' });
   // Yoni y el encargado (en su negocio) cambian todo; otros roles del negocio, solo agotado / disponible.
   const permitidos = ['admin', 'encargado'].includes(req.usuario.rol)
-    ? ['nombre', 'precio', 'categoria_id', 'descripcion', 'disponible', 'visible_publico', 'orden', 'activo', 'costo_afuera', 'incluye_bebida', 'fijo_dia', 'fijo_dia_tipo', 'precio_solo_sopa']
+    ? ['nombre', 'precio', 'categoria_id', 'descripcion', 'disponible', 'visible_publico', 'orden', 'activo', 'costo_afuera', 'incluye_bebida', 'fijo_dia', 'fijo_dia_tipo', 'precio_solo_sopa', 'precio_solo_seco']
     : ['disponible'];
   const fila = await actualizar('menu_items', req.params.id, req.body || {}, permitidos);
   fila ? res.json({ ...fila, precio: Number(fila.precio), costo_afuera: fila.costo_afuera == null ? null : Number(fila.costo_afuera) }) : res.status(404).json({ error: 'No existe' });

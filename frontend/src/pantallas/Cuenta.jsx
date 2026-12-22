@@ -4,7 +4,7 @@ import { useNavigate, useParams, useSearchParams, Link } from 'react-router-dom'
 import { Minus, Plus, Search, Clock, Trash2, Wallet, CalendarHeart, QrCode, ChefHat, Send, Check, Maximize2, X, Pencil, ShoppingCart, UtensilsCrossed, ChevronDown, Combine, Bike, Bell, Receipt } from 'lucide-react'
 import { escribir, uuid, pedir, sesion } from '../servicios/api'
 import { useCaja, refCuenta, refItem, totalDe } from '../servicios/caja'
-import { tieneOpciones, textoOpciones, claveLinea, generalesDe, sinPrecio, eleccionDe, armar, gruposDe, tituloPlato } from '../servicios/platos'
+import { tieneOpciones, textoOpciones, claveLinea, generalesDe, sinPrecio, eleccionDe, armar, gruposDe, tituloPlato, precioSolo } from '../servicios/platos'
 import { pesos, pesosCorto } from '../utils/formato'
 import Cobrar from '../componentes/Cobrar'
 import ElegirPlato from '../componentes/ElegirPlato'
@@ -276,9 +276,6 @@ export default function Cuenta() {
     if ((sopas.length && v.sopa === null) || (secos.length && v.seco === null)) return setPar(v)
     setPar({ sopa: null, seco: null })
     if (!v.sopa && !v.seco) return
-    // La sopa fija sin seco es el plato de la carta, tal como viene.
-    const fija = v.seco === '' && sopas.find(x => x.nombre === v.sopa)?.item_id
-    if (fija && platoDe(fija)) return anotarRapido(platoDe(fija))
     anotarRapido(p, { dia: v })
   }
   // Escoge lo que le falta a una línea anotada, de a un plato por toque: con
@@ -611,8 +608,8 @@ export default function Cuenta() {
                               )
                             })}
                             {p.partes_dia[lista === 'sopas' ? 'secos' : 'sopas'].length > 0 && (
-                              <button className={`hoy-btn luego ${par[k] === '' ? 'elegido' : ''}`} disabled={par[otro] === ''} aria-pressed={par[k] === ''} onClick={() => tocarPar(p, k, '')}>
-                                {sin}{k === 'seco' && p.partes_dia.solo_sopa && <small>{pesosCorto(p.partes_dia.solo_sopa)}</small>}
+                              <button className={`hoy-btn luego ${par[k] === '' ? 'elegido' : par[k] === null && par[otro] ? 'sugerido' : ''}`} disabled={par[otro] === ''} aria-pressed={par[k] === ''} onClick={() => tocarPar(p, k, '')}>
+                                {par[k] === null && par[otro] ? (k === 'seco' ? 'Solo la sopa' : 'Solo el seco') : sin}{precioSolo(p.partes_dia, k, par.sopa) && <small>{pesosCorto(precioSolo(p.partes_dia, k, par.sopa))}</small>}
                               </button>
                             )}
                           </div>

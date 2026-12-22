@@ -1864,3 +1864,4 @@ body:has(.carta-tema-noche) { --c-fondo-body: #110f1a; }
 .detalle-fila[open] > summary svg { transform: rotate(180deg); }
 .detalle-fila .detalle-cuenta { padding: 0 0 14px 10px; }
 .detalle-cuenta { color: var(--texto); }
+.hoy-btn.luego.sugerido { background: var(--amarillo, #ffe9a8); color: #10202f; border-color: #e0b93f; }

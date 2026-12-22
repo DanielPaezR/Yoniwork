@@ -19,13 +19,17 @@ export function partesElegidas(partes, dia) {
   if (!faltan.length && !v.sopa && !v.seco) faltan.push('la sopa o el seco')
   return {
     dia: v, faltan,
-    precio: sopa?.precio || (v.sopa && v.seco === '' && partes.solo_sopa) || null,
+    precio: (v.sopa ? (v.seco === '' ? sopa?.solo || partes.solo_sopa : sopa?.precio) : v.sopa === '' && v.seco ? partes.solo_seco : null) || null,
     elegidas: [
       ...(v.sopa === null ? [] : [{ grupo: 'Sopa del día', nombre: v.sopa || 'Sin sopa', precio: 0 }]),
       ...(v.seco === null ? [] : [{ grupo: 'Seco del día', nombre: v.seco ? nombreSeco(v.seco) : 'Sin seco', precio: 0 }]),
     ],
   }
 }
+
+// Lo que vale el botón "Sin seco" (según la sopa) o "Sin sopa"; null = el menú.
+export const precioSolo = (partes, k, sopa) => (k === 'sopa' ? partes.solo_seco
+  : sopa ? partes.sopas.find(x => x.nombre === sopa)?.solo || partes.solo_sopa : partes.solo_sopa) || null
 
 export const tieneOpciones = (p, generales = []) => !!p.partes_dia || (p.platos_dia?.length || 0) > 1 || (p.platos_dia || []).some(x => x.secos?.length > 1) || (p.presentaciones?.length || 0) > 1 || (p.ingredientes?.length || 0) > 0 || generales.length > 0 || (p.bebidas?.length || 0) > 0
 
