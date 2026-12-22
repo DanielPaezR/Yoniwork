@@ -70,14 +70,15 @@ const RUTAS_MESERO = [
   ['POST', /^\/api\/caja\/cuentas\/[^/]+\/(items|comanda|entregar|estado-items|presencia|enviado|anular)$/],
   ['PATCH', /^\/api\/caja\/cuentas\/[^/]+$/],
   ['PUT', /^\/api\/caja\/cuentas\/[^/]+\/domicilio$/],
+  ['GET', /^\/api\/caja\/barrios$/],
   ['PATCH', /^\/api\/caja\/items\/[^/]+$/],
   ['POST', /^\/api\/mesas\/\d+\/limpia$/],
   ['POST', /^\/api\/barra\/llamados\/\d+\/atender$/],
-  // Pedidos: ver lo que está en preparación, marcar listo / entregado y
-  // confirmar lo que piden por QR.
+  // Pedidos: ver lo que está en preparación, marcar listo / entregado,
+  // confirmar lo que piden por QR y cambiar el orden de la cocina.
   ['GET', /^\/api\/barra$/],
   ['PATCH', /^\/api\/barra\/items\/\d+$/],
-  ['POST', /^\/api\/barra\/(entregar-todo|confirmar)$/],
+  ['POST', /^\/api\/barra\/(entregar-todo|confirmar|orden)$/],
   // Menú del día (lo que hay hoy, bebidas, enlace de domicilios) y su ciclo.
   ['GET', /^\/api\/caja\/menu-dia$/],
   ['PUT', /^\/api\/caja\/menu-dia(\/bebidas|\/bebidas-fijas)?$/],

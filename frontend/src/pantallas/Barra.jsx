@@ -16,7 +16,6 @@ const haceMin = f => {
 // Pedidos: lo que piden las mesas por QR (confirmar), lo que hay que
 // preparar en barra o cocina, y las mesas que llaman.
 export default function Barra() {
-  const esMesero = sesion.usuario()?.rol === 'mesero' // el orden lo cambia el encargado o Yoni
   const esAdmin = sesion.usuario()?.rol === 'admin'
   const { datos: negocios } = useDatos('/negocios')
   const [negocioId, setNegocioId] = useState(negocioCaja())
@@ -137,7 +136,7 @@ export default function Barra() {
           </button>
         )}
       </div>
-      {!esMesero && enCocina.length > 1 && <button className="boton grande" onClick={() => setOrdenando(true)}><ArrowUpDown size={16} /> Cambiar el orden de la cocina</button>}
+      {enCocina.length > 1 && <button className="boton grande" onClick={() => setOrdenando(true)}><ArrowUpDown size={16} /> Cambiar el orden de la cocina</button>}
       {ordenando && (
         <Hoja titulo="Orden de la cocina" alCerrar={() => setOrdenando(false)}>
           <p className="tenue pequeño">El primero es el que la cocina hace primero. Al mover uno, cambia de una en la pantalla de la cocina.</p>
