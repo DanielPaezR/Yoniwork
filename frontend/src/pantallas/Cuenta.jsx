@@ -522,6 +522,8 @@ export default function Cuenta() {
 
   // Lo enviado a la cocina se cambia solo en los primeros 10 minutos (igual que
   // el servidor); Yoni puede siempre. null = sin límite; 0 = ya no se puede.
+  // Pasado ese tiempo el encargado solo puede quitar.
+  const puedeQuitar = sesion.usuario()?.rol !== 'mesero'
   const quedaParaCambiar = i => (i.destino !== 'cocina' || !i.enviado_en || sesion.usuario()?.rol === 'admin' ? null
     : Math.max(0, Math.ceil(MINUTOS_CAMBIO - (Date.now() - new Date(i.enviado_en)) / 60000)))
 
@@ -540,15 +542,16 @@ export default function Cuenta() {
           {(textoOpciones(t.opciones) || i.notas) && <small className="opciones-item">{[textoOpciones(t.opciones), i.notas].filter(Boolean).join(' · ')}</small>}
           {i.cambiado_en && i.estado !== 'entregado' && <small className="tag-cambio" title={i.cambio || ''}>✏️ Cambió{i.cambio ? ` · ${i.cambio.replace(/^Antes: /, 'antes ')}` : ''}</small>}
           <Estado item={i} domicilio={esDomicilio} alMarcar={estado => marcarPlato(i, estado)}
-            alQuitar={cerrado ? null : () => cambiar(i, 0)} alDeshacer={() => setCorrigiendo(i)} />
+            alQuitar={cerrado && !puedeQuitar ? null : () => cambiar(i, 0)} alDeshacer={() => setCorrigiendo(i)} />
           {queda > 0 && i.estado !== 'entregado' && <small className="tenue">Se puede cambiar {queda} min más</small>}
+          {cerrado && puedeQuitar && i.estado !== 'entregado' && <small className="tenue">Pasaron {MINUTOS_CAMBIO} min: solo se puede quitar</small>}
         </div>
-        {cerrado
-          ? <button className="cerrado-cambio" aria-label="Ya no se puede cambiar" onClick={() => alert(`Pasaron más de ${MINUTOS_CAMBIO} minutos desde que se envió a la cocina: ya no se puede cambiar ni quitar.\n\nSi quieren algo más, agrégalo desde Platos.`)}><Lock size={15} /></button>
+        {cerrado && !puedeQuitar
+          ? <button className="cerrado-cambio" aria-label="Ya no se puede cambiar" onClick={() => alert(`Pasaron más de ${MINUTOS_CAMBIO} minutos desde que se envió a la cocina: ya no se puede cambiar. Si hay que quitarlo, pídeselo a un encargado.\n\nSi quieren algo más, agrégalo desde Platos.`)}><Lock size={15} /></button>
           : <div className="contador">
           <button onClick={() => cambiar(i, i.cantidad - 1)} aria-label="Menos"><Minus size={16} /></button>
           <span>{i.cantidad}</span>
-          <button onClick={() => cambiar(i, i.cantidad + 1)} aria-label="Más"><Plus size={16} /></button>
+          <button onClick={() => cambiar(i, i.cantidad + 1)} disabled={cerrado} aria-label="Más"><Plus size={16} /></button>
         </div>}
         <strong className="item-total">{pesos(i.precio * i.cantidad)}</strong>
       </div>
@@ -880,11 +883,11 @@ export default function Cuenta() {
       {enviada && <ComandaEnviada comanda={enviada} titulo={titulo} alCerrar={() => setEnviada(null)} />}
 
       {corrigiendo && (() => {
-        const i = corrigiendo, cerrar = () => setCorrigiendo(null), cerrado = quedaParaCambiar(i) === 0
+        const i = corrigiendo, cerrar = () => setCorrigiendo(null), cerrado = quedaParaCambiar(i) === 0 && !puedeQuitar
         return (
           <Hoja titulo={`${i.cantidad > 1 ? `${i.cantidad}× ` : ''}${tituloPlato(i).nombre}`} alCerrar={cerrar}>
             {cerrado
-              ? <p className="aviso">Pasaron más de {MINUTOS_CAMBIO} minutos desde que se envió a la cocina: para quitarlo de la cuenta, pídeselo a Yoni.</p>
+              ? <p className="aviso">Pasaron más de {MINUTOS_CAMBIO} minutos desde que se envió a la cocina: para quitarlo de la cuenta, pídeselo a un encargado.</p>
               : <button className="boton peligro grande" onClick={() => { cerrar(); cambiar(i, 0, true) }}><Trash2 size={18} /> Quitar de la cuenta · −{pesos(i.precio * i.cantidad)}</button>}
             <button className="boton grande" onClick={() => { cerrar(); marcarPlato(i, 'pendiente') }}>Todavía no ha salido: devolver a {i.destino === 'barra' ? 'la barra' : 'la cocina'}</button>
             {!cerrado && <p className="tenue pequeño">Si lo devuelves, se sigue cobrando.</p>}

@@ -405,8 +405,10 @@ r.patch('/items/:ref', h(async (req, res) => {
     return responder({ ok: true, bebida });
   }
 
-  if (item.vencido && item.estado_item !== 'anulado' && req.usuario.rol !== 'admin') {
-    throw new ErrorNegocio(`Ese plato se envió a la cocina hace más de ${MINUTOS_CAMBIO} minutos y ya no se puede cambiar. Si quieren algo más, agrégalo desde Platos.`);
+  // Pasado el tiempo, el encargado todavía puede quitar (todo o unidades), no cambiar ni sumar.
+  const quita = !req.body.linea && Number(req.body.cantidad) >= 0 && Number(req.body.cantidad) < item.cantidad;
+  if (item.vencido && item.estado_item !== 'anulado' && req.usuario.rol !== 'admin' && !(req.usuario.rol === 'encargado' && quita)) {
+    throw new ErrorNegocio(`Ese plato se envió a la cocina hace más de ${MINUTOS_CAMBIO} minutos y ya no se puede cambiar. ${req.usuario.rol === 'encargado' ? 'Puedes quitarlo' : 'Un encargado puede quitarlo'}; si quieren algo más, agrégalo desde Platos.`);
   }
   if (req.body.linea && typeof req.body.linea === 'object') {
     if (!item.menu_item_id) throw new ErrorNegocio('Ese cobro no se puede cambiar');
