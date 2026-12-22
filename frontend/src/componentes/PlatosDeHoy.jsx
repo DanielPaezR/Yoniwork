@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { Check, Pencil, Plus, Trash2, X } from 'lucide-react'
 import { useDatos, pedir } from '../servicios/api'
+import { porTipoDia } from '../servicios/platos'
 
 export default function PlatosDeHoy({ negocioId, alCambiar }) {
   const { datos: bajados } = useDatos(`/menu-platos?negocio_id=${negocioId}`)
@@ -26,14 +27,15 @@ export default function PlatosDeHoy({ negocioId, alCambiar }) {
       return false
     } finally { setOcupado(false) }
   }
-  const abrir = p => { setSeco(''); setForm(p ? { ...p } : { nombre: '', incluye: '', secos: [] }) }
+  const abrir = p => { setSeco(''); setForm(p ? { ...p } : { nombre: '', incluye: '', secos: [], tipo: null }) }
   // Lo que quedó escrito sin tocar "Agregar" también cuenta.
   const secosDe = () => {
     const t = seco.trim()
     return t && !form.secos.some(s => s.toLowerCase() === t.toLowerCase()) ? [...form.secos, t] : form.secos
   }
   async function guardar(hoy) {
-    const cuerpo = { nombre: form.nombre, incluye: form.incluye, secos: secosDe(), hoy }
+    if (!form.tipo) return alert('Elige si es sopa o seco')
+    const cuerpo = { tipo: form.tipo, nombre: form.nombre, incluye: form.incluye, secos: secosDe(), hoy }
     if (await mandar(form.id ? 'PUT' : 'POST', form.id ? `/menu-platos/${form.id}` : '/menu-platos', cuerpo)) setForm(null)
   }
 
@@ -43,10 +45,17 @@ export default function PlatosDeHoy({ negocioId, alCambiar }) {
         <h3>{form.id ? 'Cambiar plato' : 'Plato nuevo'}</h3>
         <label className="campo-etiquetado"><span>Nombre</span>
           <input className="campo" placeholder="Ej. Sopa de guineo" value={form.nombre} maxLength={80} onChange={e => setForm({ ...form, nombre: e.target.value })} /></label>
+        <div className="campo-etiquetado"><span>¿Es sopa o seco?</span>
+          <div className="chips">
+            {[['sopa', '🍲 Sopa'], ['seco', '🍽️ Seco']].map(([k, t]) => (
+              <button key={k} type="button" className={`chip ${form.tipo === k ? 'activo' : ''}`} aria-pressed={form.tipo === k} onClick={() => setForm({ ...form, tipo: k })}>{t}</button>
+            ))}
+          </div></div>
         <label className="campo-etiquetado"><span>Qué incluye</span>
           <input className="campo" placeholder="Ej. arroz, ensalada y tajada" value={form.incluye} maxLength={200} onChange={e => setForm({ ...form, incluye: e.target.value })} /></label>
+        {(form.tipo === 'sopa' || form.secos.length > 0) && (
         <div className="campo-etiquetado"><span>Secos para escoger</span>
-          <small className="tenue">Si trae dos o más, al pedirlo se pregunta cuál. Si no hay que escoger, déjalo vacío.</small>
+          <small className="tenue">Los que van con esta sopa. Salen en los botones de Secos y también se pueden pedir solos o con otra sopa.</small>
           {form.secos.length > 0 && (
             <div className="chips">
               {form.secos.map(s => <button key={s} type="button" className="chip activo" aria-label={`Quitar ${s}`} onClick={() => setForm({ ...form, secos: form.secos.filter(x => x !== s) })}>{s} <X size={13} /></button>)}
@@ -57,6 +66,7 @@ export default function PlatosDeHoy({ negocioId, alCambiar }) {
             <button className="boton" disabled={!seco.trim()}>Agregar</button>
           </form>
         </div>
+        )}
         {form.id
           ? <button className="boton primario grande" disabled={ocupado || !form.nombre.trim()} onClick={() => guardar()}>Guardar</button>
           : <>
@@ -80,9 +90,11 @@ export default function PlatosDeHoy({ negocioId, alCambiar }) {
           ? <><b>Hoy hay:</b> {datos.hoy.map(p => p.nombre).join(' · ')}{datos.de === 'ciclo' && <span className="tenue"> (del ciclo)</span>}</>
           : datos.platos.length ? 'Hoy no hay platos marcados. Toca los que hay hoy.' : 'La lista está vacía. Agrega el primer plato.'}
       </p>
-      {datos.fijos?.length > 0 && <p className="tenue pequeño">📌 Todos los días va también: {datos.fijos.join(' · ')}</p>}
+      {datos.fijos?.length > 0 && <p className="tenue pequeño">📌 Todos los días va también: {datos.fijos.map(f => f.nombre).join(' · ')}</p>}
+      {porTipoDia(datos.platos).map(g => (<div key={g.k}>
+      <small className="hoy-tipo">{g.titulo}</small>
       <div className="platos-hoy-lista">
-        {datos.platos.map(p => (
+        {g.lista.map(p => (
           <div key={p.id} className={`plato-hoy ${esHoy(p) ? 'activo' : ''}`}>
             <button className="plato-hoy-marcar" aria-pressed={esHoy(p)} disabled={ocupado} onClick={() => mandar('PUT', '/menu-platos/hoy', { id: p.id, hoy: !esHoy(p) })}>
               <span className="plato-hoy-check">{esHoy(p) && <Check size={16} />}</span>
@@ -95,7 +107,7 @@ export default function PlatosDeHoy({ negocioId, alCambiar }) {
             <button className="icono" onClick={() => abrir(p)} aria-label={`Cambiar ${p.nombre}`}><Pencil size={16} /></button>
           </div>
         ))}
-      </div>
+      </div></div>))}
       <div className="fila envolver">
         <button className="boton chico" onClick={() => abrir(null)}><Plus size={14} /> Plato nuevo</button>
         {datos.de === 'lista' && datos.ciclo_hoy && <button className="boton chico" disabled={ocupado} onClick={() => mandar('PUT', '/menu-platos/hoy', { ciclo: true })}>Usar los del ciclo</button>}

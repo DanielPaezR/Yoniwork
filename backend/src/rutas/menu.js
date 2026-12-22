@@ -6,6 +6,8 @@ const { pool, transaccion } = require('../db');
 const { conOpciones } = require('../helpers/platos');
 const { autenticar, requiereRol, puedeVerNegocio } = require('../middleware/auth');
 
+const { TIPOS } = require('../helpers/tipoDia');
+
 const r = express.Router();
 r.use(autenticar);
 
@@ -104,15 +106,16 @@ r.post('/menu/items', async (req, res) => {
      RETURNING id, categoria_id, nombre, descripcion, precio::float AS precio, foto_url, disponible, visible_publico, orden, costo_afuera::float AS costo_afuera`,
     [negocioId, categoria_id || null, nombre.trim(), Number(precio), descripcion?.trim() || null, Number(costo_afuera) > 0 ? Number(costo_afuera) : null]
   );
-  if (req.body.fijo_dia === true) await pool.query('UPDATE menu_items SET fijo_dia = true WHERE id = $1', [rows[0].id]);
+  if (req.body.fijo_dia === true) await pool.query('UPDATE menu_items SET fijo_dia = true, fijo_dia_tipo = $2 WHERE id = $1', [rows[0].id, TIPOS.includes(req.body.fijo_dia_tipo) ? req.body.fijo_dia_tipo : null]);
   if (req.body.incluye_bebida === true) await pool.query('UPDATE menu_items SET incluye_bebida = true WHERE id = $1', [rows[0].id]);
   res.status(201).json(rows[0]);
 });
 
 r.put('/menu/items/:id', delMenu('menu_items', true), async (req, res) => {
+  if (req.body?.fijo_dia_tipo && !TIPOS.includes(req.body.fijo_dia_tipo)) return res.status(400).json({ error: 'Elige sopa o seco' });
   // Yoni y el encargado (en su negocio) cambian todo; otros roles del negocio, solo agotado / disponible.
   const permitidos = ['admin', 'encargado'].includes(req.usuario.rol)
-    ? ['nombre', 'precio', 'categoria_id', 'descripcion', 'disponible', 'visible_publico', 'orden', 'activo', 'costo_afuera', 'incluye_bebida', 'fijo_dia']
+    ? ['nombre', 'precio', 'categoria_id', 'descripcion', 'disponible', 'visible_publico', 'orden', 'activo', 'costo_afuera', 'incluye_bebida', 'fijo_dia', 'fijo_dia_tipo', 'precio_solo_sopa']
     : ['disponible'];
   const fila = await actualizar('menu_items', req.params.id, req.body || {}, permitidos);
   fila ? res.json({ ...fila, precio: Number(fila.precio), costo_afuera: fila.costo_afuera == null ? null : Number(fila.costo_afuera) }) : res.status(404).json({ error: 'No existe' });

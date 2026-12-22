@@ -3,7 +3,7 @@
 // (en el menú QR).
 import { useMemo, useState } from 'react'
 import { Minus, Plus, X } from 'lucide-react'
-import { armar, ingredientesDe, presentacionDe, gruposDe } from '../servicios/platos'
+import { armar, ingredientesDe, presentacionDe, gruposDe, porTipoDia } from '../servicios/platos'
 import { pesos } from '../utils/formato'
 
 const NOTAS_RAPIDAS = ['Sin sal', 'Poco picante', 'Bien asado', 'Término medio', 'Aparte la salsa']
@@ -16,6 +16,11 @@ export default function ElegirPlato({ plato: platoCarta, inicial = {}, generales
   // Al cambiar algo ya pedido, su plato del día sigue saliendo aunque ya lo
   // hayan quitado de los de hoy.
   const plato = useMemo(() => {
+    const pt = platoCarta.partes_dia
+    if (pt) {
+      const mas = (lista, n) => (!publico && n && !lista.some(x => x.nombre === n) ? [...lista, { nombre: n, incluye: '', secos: [] }] : lista)
+      return { ...platoCarta, partes_dia: { ...pt, sopas: mas(pt.sopas, inicial.dia?.sopa), secos: mas(pt.secos, inicial.dia?.seco) } }
+    }
     const lista = platoCarta.platos_dia || []
     if (publico || !inicial.plato_dia || lista.some(x => x.nombre === inicial.plato_dia)) return platoCarta
     return { ...platoCarta, platos_dia: [...lista, { nombre: inicial.plato_dia, incluye: '', secos: inicial.seco ? [inicial.seco] : [] }] }
@@ -23,9 +28,11 @@ export default function ElegirPlato({ plato: platoCarta, inicial = {}, generales
   const [presId, setPresId] = useState(inicial.presentacion_id || presentacionDe(plato)?.id || null)
   const [sin, setSin] = useState(inicial.sin || [])
   const [elegidas, setElegidas] = useState(inicial.elegidas || [])
-  const delDia = plato.platos_dia || []
+  const partes = plato.partes_dia
+  const [dia, setDia] = useState(inicial.dia || { sopa: null, seco: null })
+  const delDia = partes ? [] : plato.platos_dia || []
   const [platoDia, setPlatoDia] = useState(delDia.some(x => x.nombre === inicial.plato_dia) ? inicial.plato_dia : delDia.length === 1 ? delDia[0].nombre : null)
-  const [seco, setSeco] = useState(inicial.seco || null)
+  const [seco, setSeco] = useState(partes ? null : inicial.seco || null)
   const secos = delDia.find(x => x.nombre === platoDia)?.secos || []
   const [extras, setExtras] = useState(inicial.extras || [])
   const [adics, setAdics] = useState(inicial.adiciones || [])
@@ -37,7 +44,7 @@ export default function ElegirPlato({ plato: platoCarta, inicial = {}, generales
   const [cantidad, setCantidad] = useState(inicial.cantidad || 1)
   const [llevar, setLlevar] = useState(!!inicial.llevar)
   const [puesto, setPuesto] = useState(inicial.puesto || null)
-  const linea = useMemo(() => armar(plato, { plato_dia: platoDia, seco, presentacion_id: presId, elegidas, sin, extras, adiciones: adics, bebida, llevar }, generales), [plato, platoDia, seco, presId, elegidas, sin, extras, adics, bebida, llevar, generales])
+  const linea = useMemo(() => armar(plato, { dia, plato_dia: platoDia, seco, presentacion_id: presId, elegidas, sin, extras, adiciones: adics, bebida, llevar }, generales), [plato, dia, platoDia, seco, presId, elegidas, sin, extras, adics, bebida, llevar, generales])
   const aplican = ingredientesDe(plato, presId)
   const grupos = gruposDe(plato, presId, sin)
   // Elegir una opción del grupo (reemplaza la que estaba de ese grupo).
@@ -72,7 +79,7 @@ export default function ElegirPlato({ plato: platoCarta, inicial = {}, generales
     if (d > 0 && repartidas + 1 > cantidad) setCantidad(c => Math.min(50, c + 1))
   }
   const lineaCon = k => armar(plato, {
-    plato_dia: platoDia, seco,
+    dia, plato_dia: platoDia, seco,
     presentacion_id: presId, sin, extras, adiciones: adics, llevar,
     bebida: objetivo?.tipo === 'bebida' ? k : bebida,
     elegidas: objetivo?.tipo === 'grupo' ? [...elegidas.filter(x => !objetivo.grupo.opciones.some(o => o.id === x)), Number(k)] : elegidas,
@@ -141,16 +148,39 @@ export default function ElegirPlato({ plato: platoCarta, inicial = {}, generales
           </div>
         )}
 
+        {/* Menú del día: la sopa y el seco se escogen aparte. */}
+        {partes && [['sopa', 'sopas', '🍲'], ['seco', 'secos', '🍽️']].map(([k, lista, icono]) => {
+          if (!partes[lista].length) return null
+          const suyos = k === 'seco' ? partes.sopas.find(x => x.nombre === dia.sopa)?.secos || [] : []
+          const orden = [...partes[lista]].sort((a, b) => suyos.includes(b.nombre) - suyos.includes(a.nombre))
+          return (
+            <div key={k}>
+              <h3>{icono} {publico ? `¿Qué ${k}?` : k === 'sopa' ? 'Sopa' : 'Seco'} <small className="ep-requerido">{dia[k] === null ? 'Elige una opción' : '✓'}</small></h3>
+              <div className="ep-ingredientes">
+                {orden.map(x => (
+                  <button key={x.nombre} className={`ep-ing elegir ${dia[k] === x.nombre ? 'activo' : ''}`} onClick={() => setDia(d => ({ ...d, [k]: x.nombre }))}>
+                    {x.nombre}{x.precio > 0 && x.precio !== plato.precio && <small> · {pesos(x.precio)}</small>}{x.incluye && <small> · {x.incluye}</small>}
+                  </button>
+                ))}
+                <button className={`ep-ing elegir ${dia[k] === '' ? 'activo' : ''}`} onClick={() => setDia(d => ({ ...d, [k]: '' }))}>
+                  {k === 'sopa' ? 'Sin sopa' : 'Sin seco'}{k === 'seco' && partes.solo_sopa && <small> · {pesos(partes.solo_sopa)}</small>}
+                </button>
+              </div>
+            </div>
+          )
+        })}
         {delDia.length > 1 && (
           <div>
             <h3>{publico ? '¿Cuál plato del día?' : 'Plato del día'} <small className="ep-requerido">{platoDia ? '✓' : 'Elige uno'}</small></h3>
+            {porTipoDia(delDia).map(t => (<div key={t.k}>
+            <small className="hoy-tipo">{t.titulo}</small>
             <div className="ep-ingredientes">
-              {delDia.map(x => (
+              {t.lista.map(x => (
                 <button key={x.nombre} className={`ep-ing elegir ${platoDia === x.nombre ? 'activo' : ''}`} onClick={() => setPlatoDia(x.nombre)}>
                   {x.nombre}{x.incluye && <small> · {x.incluye}</small>}
                 </button>
               ))}
-            </div>
+            </div></div>))}
           </div>
         )}
         {secos.length > 1 && (

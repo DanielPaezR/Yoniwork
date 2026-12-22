@@ -4,7 +4,30 @@
 // "Carne molida" → "Seco con carne molida".
 export const nombreSeco = s => (/^seco/i.test(s) ? s : `Seco ${/^(con|de) /i.test(s) ? '' : 'con '}${s.charAt(0).toLowerCase()}${s.slice(1)}`)
 
-export const tieneOpciones = (p, generales = []) => (p.platos_dia?.length || 0) > 1 || (p.platos_dia || []).some(x => x.secos?.length > 1) || (p.presentaciones?.length || 0) > 1 || (p.ingredientes?.length || 0) > 0 || generales.length > 0 || (p.bebidas?.length || 0) > 0
+// El menú del día va separado: primero las sopas, luego los secos.
+export const TIPOS_DIA = [['sopa', '🍲 Sopas'], ['seco', '🍽️ Secos']]
+export const porTipoDia = (lista, tipo = x => x.tipo) => TIPOS_DIA
+  .map(([k, titulo]) => ({ k, titulo, lista: lista.filter(x => (tipo(x) === 'sopa' ? 'sopa' : 'seco') === k) }))
+  .filter(g => g.lista.length)
+
+// Sopa y seco del menú del día: { sopa, seco } con el nombre; '' = sin ella y
+// null = falta escoger. Lo mismo que calcula el servidor (elegirPartes).
+export function partesElegidas(partes, dia) {
+  const v = { sopa: partes.sopas.length ? dia?.sopa ?? null : dia?.sopa || null, seco: partes.secos.length ? dia?.seco ?? null : dia?.seco || null }
+  const sopa = partes.sopas.find(x => x.nombre === v.sopa)
+  const faltan = [...(partes.sopas.length && v.sopa === null ? ['la sopa (o sin sopa)'] : []), ...(partes.secos.length && v.seco === null ? ['el seco (o sin seco)'] : [])]
+  if (!faltan.length && !v.sopa && !v.seco) faltan.push('la sopa o el seco')
+  return {
+    dia: v, faltan,
+    precio: sopa?.precio || (v.sopa && v.seco === '' && partes.solo_sopa) || null,
+    elegidas: [
+      ...(v.sopa === null ? [] : [{ grupo: 'Sopa del día', nombre: v.sopa || 'Sin sopa', precio: 0 }]),
+      ...(v.seco === null ? [] : [{ grupo: 'Seco del día', nombre: v.seco ? nombreSeco(v.seco) : 'Sin seco', precio: 0 }]),
+    ],
+  }
+}
+
+export const tieneOpciones = (p, generales = []) => !!p.partes_dia || (p.platos_dia?.length || 0) > 1 || (p.platos_dia || []).some(x => x.secos?.length > 1) || (p.presentaciones?.length || 0) > 1 || (p.ingredientes?.length || 0) > 0 || generales.length > 0 || (p.bebidas?.length || 0) > 0
 
 // Grupos de opciones para elegir una (Sabor, Proteína…) que aplican a la
 // presentación: [{ grupo, opciones: [{ id, nombre, precio }] }].
@@ -65,7 +88,8 @@ export function armar(p, sel = {}, generales = []) {
   const extras = aplican.filter(g => g.tipo === 'extra' && g.precio > 0 && (sel.extras || []).includes(g.id))
   const adiciones = generales.filter(g => (sel.adiciones || []).includes(g.id))
   const todas = [...extras, ...adiciones]
-  const precio = (pres ? pres.precio : p.precio) + todas.reduce((a, g) => a + g.precio, 0)
+  const partes = p.partes_dia && !(sel.plato_dia && !sel.dia) ? partesElegidas(p.partes_dia, sel.dia) : null
+  const precio = (partes?.precio || (pres ? pres.precio : p.precio)) + todas.reduce((a, g) => a + g.precio, 0)
   // Una bebida, o varias ya anotadas ("2× Jugo del día + Guandolo").
   const bebida = (p.bebidas || []).length && sel.bebida ? sel.bebida : null
   // Una opción por grupo (sabor…). faltan = grupos sin elegir.
@@ -74,7 +98,8 @@ export function armar(p, sel = {}, generales = []) {
   const faltan = grupos.filter(g => !g.opciones.some(o => (sel.elegidas || []).includes(o.id))).map(g => g.grupo)
   const recargo = elegidasOp.reduce((a, o) => a + o.precio, 0)
   // Menú del día: cuál de los platos de hoy (si hay uno solo, ese).
-  const delDia = p.platos_dia || []
+  const delDia = partes ? [] : p.platos_dia || []
+  if (partes) faltan.unshift(...partes.faltan)
   const platoDia = delDia.find(x => x.nombre === sel.plato_dia) || (delDia.length === 1 && !sel.plato_dia ? delDia[0] : null)
   // El seco de ese plato (con carne molida, con res…): si hay uno solo, ese.
   const secos = platoDia?.secos || []
@@ -82,6 +107,7 @@ export function armar(p, sel = {}, generales = []) {
   if (secos.length > 1 && !seco) faltan.unshift('el seco')
   if (delDia.length && !platoDia) faltan.unshift('el plato del día')
   const elegidasTodas = [
+    ...(partes?.elegidas || []),
     ...(platoDia ? [{ grupo: 'Plato del día', nombre: platoDia.nombre, precio: 0 }] : []),
     ...(seco ? [{ grupo: 'Seco del día', nombre: nombreSeco(seco), precio: 0 }] : []),
     ...elegidasOp.map(o => ({ grupo: (o.grupo || 'Opción').trim(), nombre: nombreElegida(o.grupo, o.nombre), precio: o.precio })),
@@ -95,6 +121,7 @@ export function armar(p, sel = {}, generales = []) {
     ...(sel.llevar ? { llevar: true } : {}),
   }
   return {
+    dia: partes?.dia || null,
     plato_dia: platoDia?.nombre || null,
     seco,
     bebida,
@@ -127,6 +154,16 @@ export function eleccionDe(item, p, generales = []) {
   const plato_dia = (item.opciones?.elegidas || []).find(e => e.grupo === 'Plato del día')?.nombre || null
   const secoTexto = (item.opciones?.elegidas || []).find(e => e.grupo === 'Seco del día')?.nombre || null
   const seco = secoTexto && ((p.platos_dia || []).find(x => x.nombre === plato_dia)?.secos?.find(s => igual(nombreSeco(s), secoTexto)) || secoTexto)
+  // Sopa y seco aparte. Lo pedido con la app anterior trae "Plato del día".
+  let dia = null
+  if (p.partes_dia) {
+    const { sopas, secos } = p.partes_dia
+    const sopaDia = (item.opciones?.elegidas || []).find(e => e.grupo === 'Sopa del día')?.nombre
+    const nombreDe = t => (t === 'Sin seco' ? '' : secos.find(s => igual(nombreSeco(s.nombre), t))?.nombre || t.replace(/^seco con /i, '').replace(/^./, c => c.toUpperCase()))
+    dia = { sopa: sopaDia === 'Sin sopa' ? '' : sopaDia || null, seco: secoTexto ? nombreDe(secoTexto) : null }
+    if (plato_dia) sopas.some(x => x.nombre === plato_dia) ? (dia.sopa = plato_dia) : (dia.seco = plato_dia)
+    return { presentacion_id, dia, plato_dia: null, seco: null, elegidas, sin, extras, adiciones, bebida: item.opciones?.bebida || null, llevar: !!item.opciones?.llevar, puesto: item.puesto || null, notas: item.notas || '', cantidad: item.cantidad }
+  }
   return { presentacion_id, plato_dia, seco, elegidas, sin, extras, adiciones, bebida: item.opciones?.bebida || null, llevar: !!item.opciones?.llevar, puesto: item.puesto || null, notas: item.notas || '', cantidad: item.cantidad }
 }
 
@@ -144,7 +181,7 @@ export function textoOpciones(op) {
 }
 
 // Dos líneas iguales (mismo plato, misma forma, mismas notas y puesto) se suman.
-export const claveLinea = l => JSON.stringify([l.menu_item_id, l.plato_dia || null, l.seco || null, l.presentacion_id || null, [...(l.elegidas || [])].sort(), [...(l.sin || [])].sort(), [...(l.extras || [])].sort(), [...(l.adiciones || [])].sort(), l.bebida || null, l.notas || '', l.puesto || null, !!(l.llevar || l.opciones?.llevar)])
+export const claveLinea = l => JSON.stringify([l.menu_item_id, l.dia ? [l.dia.sopa, l.dia.seco] : null, l.plato_dia || null, l.seco || null, l.presentacion_id || null, [...(l.elegidas || [])].sort(), [...(l.sin || [])].sort(), [...(l.extras || [])].sort(), [...(l.adiciones || [])].sort(), l.bebida || null, l.notas || '', l.puesto || null, !!(l.llevar || l.opciones?.llevar)])
 
 // De la descripción de la carta salen los ingredientes que se pueden quitar.
 export function ingredientesDeTexto(t) {

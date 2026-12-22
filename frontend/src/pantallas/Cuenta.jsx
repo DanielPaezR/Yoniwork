@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import Cabecera from '../componentes/Cabecera'
 import { useNavigate, useParams, useSearchParams, Link } from 'react-router-dom'
 import { Minus, Plus, Search, Clock, Trash2, Wallet, CalendarHeart, QrCode, ChefHat, Send, Check, Maximize2, X, Pencil, Combine, Bike, Bell, Receipt } from 'lucide-react'
 import { escribir, uuid, pedir, sesion } from '../servicios/api'
 import { useCaja, refCuenta, refItem, totalDe } from '../servicios/caja'
-import { tieneOpciones, textoOpciones, claveLinea, generalesDe, sinPrecio, eleccionDe, armar, gruposDe } from '../servicios/platos'
+import { tieneOpciones, textoOpciones, claveLinea, generalesDe, sinPrecio, eleccionDe, armar, gruposDe, TIPOS_DIA } from '../servicios/platos'
 import { pesos, pesosCorto } from '../utils/formato'
 import Cobrar from '../componentes/Cobrar'
 import ElegirPlato from '../componentes/ElegirPlato'
@@ -32,6 +32,16 @@ export default function Cuenta() {
   const [buscar, setBuscar] = useState('')
   const [categoria, setCategoria] = useState(null)
   const esMesero = sesion.usuario()?.rol === 'mesero' // toma pedidos pero no cobra
+  // La lista de lo pedido está arriba de los botones: al anotar crece, y la
+  // página se corre lo mismo para que el botón siga debajo del dedo.
+  const listaPedido = useRef(null)
+  const quieto = useRef(null)
+  useLayoutEffect(() => {
+    if (quieto.current === null || !listaPedido.current) return
+    const crecio = listaPedido.current.offsetHeight - quieto.current
+    quieto.current = null
+    if (crecio) window.scrollBy({ top: crecio, behavior: 'instant' })
+  })
   const [cobrando, setCobrando] = useState(params.get('cobrar') === '1' && !esMesero)
   const [puesto, setPuesto] = useState(null)
   const [puestos, setPuestos] = useState(2)
@@ -104,6 +114,29 @@ export default function Cuenta() {
 
   // Platos del día (los que traen bebida: menú, bandejas…), con un botón por
   // cada opción de carne para anotarlos de un toque.
+  // Menú del día: la sopa y el seco se escogen aparte. Al tocar una sopa se
+  // abre con qué seco va; al tocar un seco, con qué sopa (o solo).
+  const botonesPartes = p => {
+    const { sopas, secos } = p.partes_dia
+    const par = (sopa, seco) => ({ eleccion: { dia: { sopa, seco }, nombre: [sopa || (sopa === '' && 'solo el seco'), seco || (seco === '' && 'sola')].filter(Boolean).join(' + ') }, es: l => l.dia?.sopa === sopa && l.dia?.seco === seco })
+    const de = (x, tipo) => ({
+      k: `${tipo}${x.nombre}`, tipo, nombre: x.nombre, detalle: x.incluye || (x.precio ? pesosCorto(x.precio) : ''), fija: x.item_id,
+      es: l => l.dia?.[tipo] === x.nombre || (x.item_id && l.menu_item_id === x.item_id),
+    })
+    return [
+      ...sopas.map(x => ({ ...de(x, 'sopa'), ...(secos.length ? { titulo: 'con qué seco', con: [
+        ...(x.item_id ? [{ nombre: 'Así como viene', fija: x.item_id, es: l => l.menu_item_id === x.item_id }] : []),
+        ...[...secos].sort((a, b) => x.secos.includes(b.nombre) - x.secos.includes(a.nombre)).map(s => ({ nombre: s.nombre, ...par(x.nombre, s.nombre) })),
+        ...(x.item_id ? [] : [{ nombre: 'Solo la sopa', detalle: p.partes_dia.solo_sopa ? pesosCorto(p.partes_dia.solo_sopa) : '', ...par(x.nombre, '') }]),
+        { nombre: 'Aún no sabe', luego: true, ...par(x.nombre, null) },
+      ] } : { eleccion: par(x.nombre, null).eleccion }) })),
+      ...secos.map(x => ({ ...de(x, 'seco'), ...(sopas.length ? { titulo: 'con qué sopa', con: [
+        ...sopas.map(s => ({ nombre: s.nombre, detalle: s.precio ? pesosCorto(s.precio) : '', ...par(s.nombre, x.nombre) })),
+        { nombre: 'Solo el seco', ...par('', x.nombre) },
+        { nombre: 'Aún no sabe', luego: true, ...par(null, x.nombre) },
+      ] } : { eleccion: par(null, x.nombre).eleccion }) })),
+    ]
+  }
   const platosDia = useMemo(() => (caja.menu?.items || [])
     .filter(p => (p.bebidas?.length || p.es_menu_dia) && !(p.fijo_dia && !p.es_menu_dia) && p.disponible && !sinPrecio(p))
     .sort((a, b) => (b.es_menu_dia ? 1 : 0) - (a.es_menu_dia ? 1 : 0))
@@ -111,8 +144,8 @@ export default function Cuenta() {
       const grupos = gruposDe(p)
       const g = grupos.find(x => /carne|prote|seco|pesc|pollo/i.test(x.grupo)) || grupos[0]
       const corto = n => n.replace(/^con (carne de |la |el )?/i, '').replace(/^./, c => c.toUpperCase())
-      const botones = p.platos_dia?.length
-        ? p.platos_dia.map(x => ({ k: `d${x.nombre}`, nombre: x.nombre, detalle: x.incluye, secos: x.secos?.length > 1 ? x.secos : null, eleccion: { plato_dia: x.nombre, nombre: x.nombre }, es: l => l.plato_dia === x.nombre }))
+      const botones = p.partes_dia ? botonesPartes(p) : p.platos_dia?.length
+        ? p.platos_dia.map(x => ({ k: `d${x.nombre}`, tipo: x.tipo, nombre: x.nombre, detalle: x.incluye, secos: x.secos?.length > 1 ? x.secos : null, eleccion: { plato_dia: x.nombre, nombre: x.nombre }, es: l => l.plato_dia === x.nombre }))
         : (p.presentaciones?.length || 0) > 1
         ? p.presentaciones.filter(x => x.precio > 0).map(x => ({ k: `p${x.id}`, nombre: corto(x.nombre), eleccion: { presentacion_id: x.id, nombre: x.nombre }, es: l => l.presentacion_id === x.id }))
         : g ? g.opciones.map(o => ({ k: `o${o.id}`, nombre: o.nombre, extra: o.precio, eleccion: { opcion_id: o.id, nombre: o.nombre }, es: l => (l.elegidas || []).includes(o.id) }))
@@ -122,7 +155,8 @@ export default function Cuenta() {
   // Platos de la carta que van todos los días junto a los del menú del día.
   const fijosDia = (caja.menu?.items || []).filter(p => p.fijo_dia && !p.es_menu_dia && p.disponible && !sinPrecio(p))
 
-  const botonesFijos = () => fijosDia.map(p => {
+  const conPartes = platosDia.some(x => x.plato.partes_dia)
+  const botonesFijos = tipo => fijosDia.filter(p => !(conPartes && p.fijo_dia_tipo === 'sopa')).filter(p => !tipo || (p.fijo_dia_tipo === 'sopa' ? 'sopa' : 'seco') === tipo).map(p => {
     const n = borrador.filter(l => l.menu_item_id === p.id).reduce((a, l) => a + l.cantidad, 0)
     return (
       <button key={`f${p.id}`} className={`hoy-btn ${n ? 'con' : ''}`} onClick={() => anotarRapido(p)}>
@@ -210,7 +244,7 @@ export default function Cuenta() {
   // Agrega una línea al pedido por enviar (o directo a la cuenta si no hay cocina).
   async function anotar(plato, linea) {
     const l = {
-      menu_item_id: plato.id, nombre: plato.nombre, precio: linea?.precio ?? plato.precio, plato_dia: linea?.plato_dia || null, seco: linea?.seco || null,
+      menu_item_id: plato.id, nombre: plato.nombre, precio: linea?.precio ?? plato.precio, dia: linea?.dia || null, plato_dia: linea?.plato_dia || null, seco: linea?.seco || null,
       presentacion_id: linea?.presentacion_id || null, elegidas: linea?.elegidas || [], sin: linea?.sin || [], extras: linea?.extras || [], adiciones: linea?.adiciones || [], bebida: linea?.bebida || null,
       opciones: linea?.opciones || null, notas: linea?.notas || null, cantidad: linea?.cantidad || 1,
       puesto, destino: destinoDe(plato), llevar: linea ? !!linea.llevar : llevarModo,
@@ -241,8 +275,9 @@ export default function Cuenta() {
   // que falte escoger o quitar/adicionar se arregla tocando la línea.
   // eleccion = { presentacion_id?, opcion_id?, nombre? } (lo del botón tocado).
   function anotarRapido(p, eleccion = {}) {
+    quieto.current = listaPedido.current?.offsetHeight ?? null
     const generales = generalesDe(p, caja.menu)
-    const a = armar(p, { plato_dia: eleccion.plato_dia, seco: eleccion.seco, presentacion_id: eleccion.presentacion_id, elegidas: eleccion.opcion_id ? [eleccion.opcion_id] : [], llevar: llevarModo }, generales)
+    const a = armar(p, { dia: eleccion.dia, plato_dia: eleccion.plato_dia, seco: eleccion.seco, presentacion_id: eleccion.presentacion_id, elegidas: eleccion.opcion_id ? [eleccion.opcion_id] : [], llevar: llevarModo }, generales)
     // Con varias presentaciones y sin escoger una, queda pendiente de escoger.
     const sinEscoger = (p.presentaciones?.length || 0) > 1 && !eleccion.presentacion_id
     let opciones = a.opciones
@@ -253,6 +288,7 @@ export default function Cuenta() {
   }
   function deshacerUltimo() {
     if (!deshacer) return
+    quieto.current = listaPedido.current?.offsetHeight ?? null
     setBorrador(bs => {
       const i = bs.findIndex(b => claveLinea(b) === deshacer.k)
       if (i < 0) return bs
@@ -307,7 +343,7 @@ export default function Cuenta() {
     const cuerpo = {
       client_uuid: uuid(),
       items: lineas.map(l => ({
-        client_uuid: l.clave, menu_item_id: l.menu_item_id, plato_dia: l.plato_dia, seco: l.seco, presentacion_id: l.presentacion_id, elegidas: l.elegidas, sin: l.sin, extras: l.extras, adiciones: l.adiciones, bebida: l.bebida, llevar: !!l.llevar,
+        client_uuid: l.clave, menu_item_id: l.menu_item_id, dia: l.dia, plato_dia: l.plato_dia, seco: l.seco, presentacion_id: l.presentacion_id, elegidas: l.elegidas, sin: l.sin, extras: l.extras, adiciones: l.adiciones, bebida: l.bebida, llevar: !!l.llevar,
         cantidad: l.cantidad, notas: l.notas, puesto: l.puesto,
         // Para verlo al instante aunque no haya señal:
         nombre: l.nombre, precio: l.precio, opciones: l.opciones, destino: l.destino,
@@ -341,7 +377,7 @@ export default function Cuenta() {
     setEligiendo({ plato, enviado: i, linea: eleccionDe(i, plato, generales) })
   }
   async function guardarEnviado(i, l) {
-    const linea = { menu_item_id: l.menu_item_id || i.menu_item_id, plato_dia: l.plato_dia, seco: l.seco, presentacion_id: l.presentacion_id, elegidas: l.elegidas, sin: l.sin, extras: l.extras, adiciones: l.adiciones,
+    const linea = { menu_item_id: l.menu_item_id || i.menu_item_id, dia: l.dia, plato_dia: l.plato_dia, seco: l.seco, presentacion_id: l.presentacion_id, elegidas: l.elegidas, sin: l.sin, extras: l.extras, adiciones: l.adiciones,
       bebida: l.bebida, notas: l.notas, llevar: !!l.llevar, ...('puesto' in l ? { puesto: l.puesto } : {}) }
     try {
       await escribir(`/caja/items/${refItem(i)}`, { linea, cantidad: l.cantidad },
@@ -449,56 +485,9 @@ export default function Cuenta() {
         <Link to="/barra" className="aviso aviso-link"><QrCode size={15} /> Esta mesa pidió {cuenta.por_confirmar} cosa{cuenta.por_confirmar === 1 ? '' : 's'} por QR: confírmalas en Pedidos</Link>
       )}
 
-      {conCocina && platosDia.length + fijosDia.length > 0 && (
-        <section className="hoy-rapido">
-          {fijosDia.length > 0 && !platosDia.some(x => x.plato.es_menu_dia) && <div className="hoy-botones">{botonesFijos()}</div>}
-          {platosDia.map(({ plato: p, botones: opciones }) => {
-            const cuantos = f => borrador.filter(l => l.menu_item_id === p.id && f(l)).reduce((a, l) => a + l.cantidad, 0)
-            const botones = (opciones || [{ k: 'solo', nombre: p.nombre, es: () => true }])
-              .map(b => ({ ...b, n: cuantos(b.es), tocar: () => (b.secos ? setSecoDe(s => (s === b.k ? null : b.k)) : anotarRapido(p, b.eleccion)) }))
-            const conSeco = botones.find(b => b.secos && b.k === secoDe)
-            return (
-              <div key={p.id} className="hoy-plato">
-                {(opciones || p.es_menu_dia) && (
-                  <small className="hoy-nombre">{p.nombre}
-                    {p.es_menu_dia && <button className="hoy-cambiar" onClick={() => setHojaPlatos(true)}><Pencil size={11} /> {opciones ? 'Cambiar los de hoy' : 'Escoger los de hoy'}</button>}
-                  </small>
-                )}
-                <div className="hoy-botones">
-                  {botones.map(b => (
-                    <button key={b.k} className={`hoy-btn ${b.n ? 'con' : ''} ${conSeco === b ? 'abierto' : ''}`} aria-expanded={b.secos ? conSeco === b : undefined} onClick={b.tocar}>
-                      {b.nombre}{b.detalle && <small>{b.detalle}</small>}{!opciones && <small>{pesosCorto(p.precio)}</small>}{b.extra > 0 && <small> +{pesosCorto(b.extra)}</small>}
-                      {b.n > 0 && <b className="insignia">{b.n}</b>}
-                    </button>
-                  ))}
-                  {p === platosDia.find(x => x.plato.es_menu_dia)?.plato && botonesFijos()}
-                </div>
-                {conSeco && (
-                  <div className="hoy-secos">
-                    <small><b>{conSeco.nombre}</b> con seco de…</small>
-                    <div className="hoy-botones">
-                      {conSeco.secos.map(s => {
-                        const n = cuantos(l => conSeco.es(l) && l.seco === s)
-                        return (
-                          <button key={s} className={`hoy-btn ${n ? 'con' : ''}`} onClick={() => anotarRapido(p, { ...conSeco.eleccion, seco: s, nombre: `${conSeco.nombre} · ${s}` })}>
-                            {s}{n > 0 && <b className="insignia">{n}</b>}
-                          </button>
-                        )
-                      })}
-                      <button className="hoy-btn luego" onClick={() => anotarRapido(p, conSeco.eleccion)}>
-                        Aún no sabe{cuantos(l => conSeco.es(l) && !l.seco) > 0 && <b className="insignia">{cuantos(l => conSeco.es(l) && !l.seco)}</b>}
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            )
-          })}
-        </section>
-      )}
-
-      <section className="tarjeta pedido-mesa">
-        {grupos.length === 0 && <p className="tenue">Toca un botón de arriba por cada plato que digan (o búscalo abajo). Lo que quiten o adicionen, se arregla tocando el plato aquí.</p>}
+      {/* Lo pedido va de primero, para encontrarlo de una. */}
+      <section className="tarjeta pedido-mesa" ref={listaPedido}>
+        {grupos.length === 0 && <p className="tenue">Aquí queda lo que pidan. Toca abajo un botón por cada plato que digan; lo que quiten o adicionen, se arregla tocando el plato aquí.</p>}
         {grupos.map(g => (
           <div key={g.p} className="grupo-puesto">
             <div className="grupo-titulo">
@@ -550,6 +539,80 @@ export default function Cuenta() {
         ))}
         {enCocina > 0 && <small className="tenue en-cocina-resumen"><ChefHat size={13} /> {enCocina} en cocina</small>}
       </section>
+
+      {conCocina && platosDia.length + fijosDia.length > 0 && (
+        <section className="hoy-rapido">
+          {fijosDia.length > 0 && !platosDia.some(x => x.plato.es_menu_dia) && <div className="hoy-botones">{botonesFijos()}</div>}
+          {platosDia.map(({ plato: p, botones: opciones }) => {
+            const cuantos = f => borrador.filter(l => (l.menu_item_id === p.id || p.partes_dia) && f(l)).reduce((a, l) => a + l.cantidad, 0)
+            const botones = (opciones || [{ k: 'solo', nombre: p.nombre, es: () => true }])
+              .map(b => ({ ...b, n: cuantos(b.es), tocar: () => (b.secos || b.con ? setSecoDe(s => (s === b.k ? null : b.k)) : anotarRapido(p, b.eleccion)) }))
+            const conSeco = botones.find(b => (b.secos || b.con) && b.k === secoDe)
+            // Menú del día: sopas y secos aparte, con los fijos en el suyo.
+            const conFijos = p === platosDia.find(x => x.plato.es_menu_dia)?.plato
+            const grupos = p.partes_dia || p.platos_dia?.length
+              ? TIPOS_DIA.map(([k, titulo]) => ({ k, titulo, lista: botones.filter(b => (b.tipo === 'sopa' ? 'sopa' : 'seco') === k) }))
+                .filter(g => g.lista.length || (conFijos && botonesFijos(g.k).length))
+              : [{ k: 'todos', lista: botones }]
+            const panelSeco = () => conSeco.con ? (
+                  <div className="hoy-secos">
+                    <small><b>{conSeco.nombre}</b> · ¿{conSeco.titulo}?</small>
+                    <div className="hoy-botones">
+                      {conSeco.con.map(o => {
+                        const n = cuantos(o.es)
+                        return (
+                          <button key={o.nombre} className={`hoy-btn ${n ? 'con' : ''} ${o.luego ? 'luego' : ''}`} onClick={() => (o.fija ? anotarRapido(platoDe(o.fija)) : anotarRapido(p, o.eleccion))}>
+                            {o.nombre}{o.detalle && <small>{o.detalle}</small>}{n > 0 && <b className="insignia">{n}</b>}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
+            ) : (
+                  <div className="hoy-secos">
+                    <small><b>{conSeco.nombre}</b> con seco de…</small>
+                    <div className="hoy-botones">
+                      {conSeco.secos.map(s => {
+                        const n = cuantos(l => conSeco.es(l) && l.seco === s)
+                        return (
+                          <button key={s} className={`hoy-btn ${n ? 'con' : ''}`} onClick={() => anotarRapido(p, { ...conSeco.eleccion, seco: s, nombre: `${conSeco.nombre} · ${s}` })}>
+                            {s}{n > 0 && <b className="insignia">{n}</b>}
+                          </button>
+                        )
+                      })}
+                      <button className="hoy-btn luego" onClick={() => anotarRapido(p, conSeco.eleccion)}>
+                        Aún no sabe{cuantos(l => conSeco.es(l) && !l.seco) > 0 && <b className="insignia">{cuantos(l => conSeco.es(l) && !l.seco)}</b>}
+                      </button>
+                    </div>
+                  </div>
+            )
+            return (
+              <div key={p.id} className="hoy-plato">
+                {(opciones || p.es_menu_dia) && (
+                  <small className="hoy-nombre">{p.nombre}
+                    {p.es_menu_dia && <button className="hoy-cambiar" onClick={() => setHojaPlatos(true)}><Pencil size={11} /> {opciones ? 'Cambiar los de hoy' : 'Escoger los de hoy'}</button>}
+                  </small>
+                )}
+                {grupos.map(g => (
+                  <div key={g.k} className="hoy-grupo">
+                    {g.titulo && <small className="hoy-tipo">{g.titulo}</small>}
+                    <div className="hoy-botones">
+                      {g.lista.map(b => (
+                        <button key={b.k} className={`hoy-btn ${b.n ? 'con' : ''} ${conSeco === b ? 'abierto' : ''}`} aria-expanded={b.secos || b.con ? conSeco === b : undefined} onClick={b.tocar}>
+                          {b.nombre}{b.detalle && <small>{b.detalle}</small>}{!opciones && <small>{pesosCorto(p.precio)}</small>}{b.extra > 0 && <small> +{pesosCorto(b.extra)}</small>}
+                          {b.n > 0 && <b className="insignia">{b.n}</b>}
+                        </button>
+                      ))}
+                      {conFijos && botonesFijos(g.titulo ? g.k : null)}
+                    </div>
+                    {g.lista.includes(conSeco) && panelSeco()}
+                  </div>
+                ))}
+              </div>
+            )
+          })}
+        </section>
+      )}
 
       {bebidasNecesarias > 0 && (
         <section id="bebidas-pedido" className="tarjeta bebidas-pedido">

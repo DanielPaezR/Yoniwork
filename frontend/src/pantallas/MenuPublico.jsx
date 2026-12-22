@@ -6,7 +6,7 @@ import { useParams, Link } from 'react-router-dom'
 import { Plus, Minus, ShoppingBag, Bell, Receipt, X, Send, PartyPopper, Clock, MapPin, MessageCircle, Instagram, Facebook, Phone, Gamepad2, ChevronRight } from 'lucide-react'
 import { uuid } from '../servicios/api'
 import { pesos } from '../utils/formato'
-import { tieneOpciones, textoOpciones, claveLinea, generalesDe } from '../servicios/platos'
+import { tieneOpciones, textoOpciones, claveLinea, generalesDe, porTipoDia } from '../servicios/platos'
 import ElegirPlato from '../componentes/ElegirPlato'
 
 const ESTADO = { por_confirmar: 'Por confirmar', pendiente: 'Preparando', listo: 'Listo', entregado: 'Entregado' }
@@ -98,7 +98,7 @@ export default function MenuPublico() {
     const k = claveLinea({ ...l, notas: '' })
     setCarrito(c => ({ ...c, [k]: { ...l, notas: l.notas || c[k]?.notas || '', cantidad: (c[k]?.cantidad || 0) + l.cantidad } }))
     setEligiendo(null)
-    setAviso(`${l.plato_dia || l.nombre} agregado al pedido`)
+    setAviso(`${l.dia?.sopa || l.dia?.seco || l.plato_dia || l.nombre} agregado al pedido`)
   }
   const enCarrito = i => lineas.filter(x => x.item.id === i.id).reduce((a, x) => a + x.cantidad, 0)
   const precioDe = i => (i.presentaciones?.length > 1 ? `desde ${pesos(Math.min(...i.presentaciones.map(p => p.precio)))}` : pesos(i.precio))
@@ -115,7 +115,7 @@ export default function MenuPublico() {
       }
       const r = await api('POST', `${ruta}/pedido`, {
         client_uuid: uuid(),
-        items: lineas.map(x => ({ menu_item_id: x.item.id, cantidad: x.cantidad, notas: x.notas, plato_dia: x.plato_dia, seco: x.seco, presentacion_id: x.presentacion_id, elegidas: x.elegidas, sin: x.sin, extras: x.extras, adiciones: x.adiciones, bebida: x.bebida })),
+        items: lineas.map(x => ({ menu_item_id: x.item.id, cantidad: x.cantidad, notas: x.notas, dia: x.dia, plato_dia: x.plato_dia, seco: x.seco, presentacion_id: x.presentacion_id, elegidas: x.elegidas, sin: x.sin, extras: x.extras, adiciones: x.adiciones, bebida: x.bebida })),
         ...(dom ? { ...misDatos, entrega, pago: misDatos.pago || 'efectivo', paga_con: (misDatos.pago || 'efectivo') === 'efectivo' ? misDatos.paga_con : null } : {}),
       })
       setCarrito({})
@@ -161,11 +161,14 @@ export default function MenuPublico() {
 
   // Hoy: un acceso directo por cada plato del menú del día (abre el plato ya escogido).
   const hoy = datos.items.filter(i => i.disponible && i.platos_dia?.length)
-    .flatMap(i => i.platos_dia.map(pd => ({ item: i, plato: pd })))
+    .flatMap(i => (i.partes_dia
+      ? [...i.partes_dia.sopas.filter(x => !x.item_id).map(x => ({ item: i, plato: { ...x, tipo: 'sopa' }, inicial: { dia: { sopa: x.nombre, seco: null } } })),
+        ...i.partes_dia.secos.map(x => ({ item: i, plato: { ...x, tipo: 'seco' }, inicial: { dia: { sopa: null, seco: x.nombre } } }))]
+      : i.platos_dia.map(pd => ({ item: i, plato: pd, inicial: { plato_dia: pd.nombre } }))))
     // … y los de la carta que van fijos todos los días.
-    .concat(datos.items.filter(i => i.disponible && i.fijo_dia && !i.platos_dia?.length).map(i => ({ item: i, plato: { nombre: i.nombre, incluye: i.descripcion }, fijo: true })))
-  const enCarritoDia = (i, nombre) => Object.values(carrito).filter(l => l.menu_item_id === i.id && l.plato_dia === nombre).reduce((a, l) => a + (l.cantidad || 0), 0)
-  const tarjetaHoy = ({ item: i, plato: pd, fijo }) => {
+    .concat(datos.items.filter(i => i.disponible && i.fijo_dia && !i.platos_dia?.length).map(i => ({ item: i, plato: { nombre: i.nombre, incluye: i.descripcion, tipo: i.fijo_dia_tipo }, fijo: true })))
+  const enCarritoDia = (i, nombre) => Object.values(carrito).filter(l => l.menu_item_id === i.id && (l.plato_dia === nombre || l.dia?.sopa === nombre || l.dia?.seco === nombre)).reduce((a, l) => a + (l.cantidad || 0), 0)
+  const tarjetaHoy = ({ item: i, plato: pd, fijo, inicial }) => {
     const n = fijo ? enCarrito(i) : enCarritoDia(i, pd.nombre)
     return (
     <div key={i.id + pd.nombre} className="carta-item carta-hoy">
@@ -177,7 +180,7 @@ export default function MenuPublico() {
         <span className="carta-precio">{precioDe(i)}</span>
       </div>
       {puedePedir && (
-        <button className="carta-agregar" onClick={() => agregar(i, fijo ? {} : { plato_dia: pd.nombre })} aria-label={`Agregar ${pd.nombre}`}>
+        <button className="carta-agregar" onClick={() => agregar(i, fijo ? {} : inicial)} aria-label={`Agregar ${pd.nombre}`}>
           <Plus size={18} />{n > 0 && <b className="insignia">{n}</b>}
         </button>
       )}
@@ -292,7 +295,7 @@ export default function MenuPublico() {
         <section className="carta-grupo carta-grupo-hoy">
           <h2><span>Hoy</span></h2>
           <p className="tenue pequeño">Los platos del menú del día. Toca el que quieras.</p>
-          {hoy.map(tarjetaHoy)}
+          {porTipoDia(hoy, x => x.plato.tipo).map(g => <div key={g.k}><h3 className="hoy-tipo">{g.titulo}</h3>{g.lista.map(tarjetaHoy)}</div>)}
         </section>
       )}
 

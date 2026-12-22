@@ -41,19 +41,72 @@ function etiquetaBebidas(valor, permitidas) {
 // sudado…), cada uno con su botón y, si trae varios, los secos para escoger.
 async function platosDelDia(db, negocioId) {
   const { platosHoy } = require('../rutas/dia');
-  return (await platosHoy(db, negocioId)).platos.map(({ nombre, incluye, secos }) => ({ nombre, incluye, secos }));
+  return (await platosHoy(db, negocioId)).platos.map(({ nombre, incluye, secos, tipo }) => ({ nombre, incluye, secos, tipo }));
 }
+
+const { tipoDia } = require('./tipoDia');
 
 // "Carne molida" → "Seco con carne molida" (igual que el frontend).
 const nombreSeco = s => (/^seco/i.test(s) ? s : `Seco ${/^(con|de) /i.test(s) ? '' : 'con '}${s.charAt(0).toLowerCase()}${s.slice(1)}`);
 
+// Sopa y seco del menú del día se escogen aparte: sopa con cualquier seco,
+// solo el seco, o solo la sopa. Los secos de una sopa (con carne molida, con
+// res…) también se pueden pedir solos o con otra sopa. Las sopas que van fijas
+// (frijoles) cobran su precio de la carta en vez del precio del menú.
+function partesDia(platos, fijas, soloSopa) {
+  const igual = (a, b) => a.toLowerCase() === b.toLowerCase();
+  const sopas = platos.filter(p => p.tipo === 'sopa').map(({ nombre, incluye, secos }) => ({ nombre, incluye, secos: secos || [] }));
+  for (const f of fijas) if (!sopas.some(x => igual(x.nombre, f.nombre))) sopas.push({ nombre: f.nombre, incluye: '', secos: [], precio: f.precio, item_id: f.id });
+  const secos = [];
+  const seco = (nombre, incluye = '') => { if (!secos.some(x => igual(x.nombre, nombre))) secos.push({ nombre, incluye }); };
+  for (const x of sopas) for (const s of x.secos) seco(s);
+  for (const p of platos.filter(x => x.tipo !== 'sopa')) {
+    if (p.secos?.length > 1) for (const s of p.secos) seco(`${p.nombre} · ${s}`, p.incluye);
+    else seco(p.nombre, p.incluye);
+  }
+  return { sopas, secos, solo_sopa: soloSopa > 0 ? soloSopa : null };
+}
+
+// Lo que pidieron del menú del día: { sopa, seco } con el nombre, '' = sin ella.
+// Devuelve lo elegido (para la cuenta y la cocina) y el precio, si cambia.
+function elegirPartes(partes, dia, publico) {
+  const escoger = (lista, v, que) => {
+    if (!lista.length && !v) return null;
+    if (typeof v !== 'string') throw new ErrorLinea(`Elige ${que} del menú del día`);
+    const n = v.trim().slice(0, 80);
+    if (!n) return '';
+    const x = lista.find(o => o.nombre.toLowerCase() === n.toLowerCase());
+    if (!x && publico) throw new ErrorLinea(`${n} ya no está en el menú de hoy`);
+    return x || { nombre: n }; // uno que ya quitaron de hoy, al cambiar algo ya pedido
+  };
+  const sopa = escoger(partes.sopas, dia.sopa, 'la sopa'), seco = escoger(partes.secos, dia.seco, 'el seco');
+  if (!sopa && !seco) throw new ErrorLinea('Elige la sopa o el seco del menú del día');
+  return {
+    elegidas: [
+      ...(sopa === null ? [] : [{ grupo: 'Sopa del día', nombre: sopa ? sopa.nombre : 'Sin sopa', precio: 0 }]),
+      ...(seco === null ? [] : [{ grupo: 'Seco del día', nombre: seco ? nombreSeco(seco.nombre) : 'Sin seco', precio: 0 }]),
+    ],
+    precio: sopa?.precio || (sopa && seco === '' && partes.solo_sopa) || null,
+  };
+}
+
 async function conOpciones(db, items) {
   if (!items.length) return items;
   const ids = items.map(i => i.id);
-  const { rows: menusDia } = await db.query('SELECT id, negocio_id FROM menu_items WHERE id = ANY($1::int[]) AND nombre ~* $2',
+  const { rows: menusDia } = await db.query('SELECT id, negocio_id, precio_solo_sopa::float AS solo_sopa FROM menu_items WHERE id = ANY($1::int[]) AND nombre ~* $2',
     [ids, '^[[:space:]]*(men[uú][[:space:]]+del[[:space:]]+d[ií]a|almuerzo[[:space:]]+del[[:space:]]+d[ií]a|corrientazo)']);
-  const delDia = {};
-  for (const n of new Set(menusDia.map(x => x.negocio_id))) delDia[n] = await platosDelDia(db, n);
+  const delDia = {}, fijas = {};
+  for (const n of new Set(menusDia.map(x => x.negocio_id))) {
+    delDia[n] = await platosDelDia(db, n);
+    fijas[n] = (await db.query(
+      `SELECT id, nombre, fijo_dia_tipo, COALESCE((SELECT p.precio FROM menu_presentaciones p WHERE p.item_id = mi.id AND p.activo ORDER BY p.orden, p.id LIMIT 1), precio)::float AS precio
+         FROM menu_items mi WHERE negocio_id = $1 AND fijo_dia AND activo AND disponible ORDER BY orden, nombre`, [n]))
+      .rows.filter(x => x.precio > 0 && tipoDia(x.nombre, x.fijo_dia_tipo) === 'sopa');
+  }
+  const deSopas = new Map(menusDia.map(x => [x.id, {
+    precio_solo_sopa: x.solo_sopa,
+    ...(delDia[x.negocio_id].length ? { partes_dia: partesDia(delDia[x.negocio_id], fijas[x.negocio_id], x.solo_sopa) } : {}),
+  }]));
   const deMenuDia = new Map(menusDia.map(x => [x.id, delDia[x.negocio_id]]));
   // Platos que traen bebida del día: se les pegan las bebidas de hoy.
   const { rows: conBebida } = await db.query(
@@ -62,8 +115,8 @@ async function conOpciones(db, items) {
   for (const n of new Set(conBebida.map(x => x.negocio_id))) bebidas[n] = await bebidasDeHoy(db, n);
   const deBebida = new Map(conBebida.map(x => [x.id, bebidas[x.negocio_id]]));
   // Platos de la carta que van fijos con los botones del menú del día.
-  const { rows: fijos } = await db.query('SELECT id FROM menu_items WHERE id = ANY($1::int[]) AND fijo_dia', [ids]);
-  const deFijos = new Set(fijos.map(x => x.id));
+  const { rows: fijos } = await db.query('SELECT id, nombre, fijo_dia_tipo FROM menu_items WHERE id = ANY($1::int[]) AND fijo_dia', [ids]);
+  const deFijos = new Map(fijos.map(x => [x.id, tipoDia(x.nombre, x.fijo_dia_tipo)]));
   const [pres, ings] = await Promise.all([
     db.query(
       `SELECT id, item_id, nombre, precio::float AS precio FROM menu_presentaciones
@@ -77,9 +130,10 @@ async function conOpciones(db, items) {
     presentaciones: pres.rows.filter(p => p.item_id === i.id).map(({ item_id, ...p }) => p),
     ingredientes: ings.rows.filter(g => g.item_id === i.id).map(({ item_id, ...g }) => g),
     platos_dia: deMenuDia.get(i.id) || [],
-    ...(deMenuDia.has(i.id) ? { es_menu_dia: true } : {}), // aunque hoy no hayan escogido los platos
+    ...(deMenuDia.has(i.id) ? { es_menu_dia: true, ...deSopas.get(i.id) } : {}), // aunque hoy no hayan escogido los platos
     incluye_bebida: deBebida.has(i.id),
     fijo_dia: deFijos.has(i.id),
+    ...(deFijos.has(i.id) ? { fijo_dia_tipo: deFijos.get(i.id) } : {}),
     bebidas: deBebida.get(i.id) || [],
   }));
 }
@@ -171,7 +225,11 @@ async function armarLinea(db, negocioId, linea, { publico = false } = {}) {
   const elegidas = elegirDeGrupos(gruposDe(completo.ingredientes, g => aplica(g) && !quitados.has((g.grupo || '').trim().toLowerCase())), ids(linea.elegidas), plato.nombre);
   // Menú del día: cuál de los platos de hoy (si hay uno solo, ese) y su seco.
   const pedido = String(linea.plato_dia || '').trim();
-  if (completo.platos_dia.length || (completo.es_menu_dia && pedido && !publico)) {
+  if (completo.es_menu_dia && linea.dia && typeof linea.dia === 'object') {
+    const e = elegirPartes(completo.partes_dia || { sopas: [], secos: [] }, linea.dia, publico);
+    elegidas.unshift(...e.elegidas);
+    if (e.precio) precio = e.precio;
+  } else if (completo.platos_dia.length || (completo.es_menu_dia && pedido && !publico)) {
     const pd = completo.platos_dia.find(p => p.nombre.toLowerCase() === pedido.toLowerCase())
       || (!pedido && completo.platos_dia.length === 1 ? completo.platos_dia[0] : null)
       || (!publico && pedido ? { nombre: pedido.slice(0, 80), secos: null } : null); // uno que ya quitaron de hoy, al cambiar algo ya pedido

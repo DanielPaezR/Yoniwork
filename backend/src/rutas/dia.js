@@ -5,6 +5,7 @@ const express = require('express');
 const { pool } = require('../db');
 const { autenticar, requiereRol, puedeVerNegocio } = require('../middleware/auth');
 const { hoyColombia, masDias, diaSemana } = require('../helpers/fechas');
+const { tipoDia, TIPOS } = require('../helpers/tipoDia');
 
 const r = express.Router();
 
@@ -31,10 +32,16 @@ function fechasCiclo(inicio, n, saltaDomingo) {
   return l;
 }
 const textoSecos = s => (s?.length ? `seco: ${s.join(' o ').toLowerCase()}` : '');
-const textoDia = platos => platos.map(p => {
+const lineasDia = platos => platos.map(p => {
   const detalle = [p.incluye, textoSecos(p.secos)].filter(Boolean).join(' · ');
   return detalle ? `• ${p.nombre}: ${detalle}` : `• ${p.nombre}`;
 }).join('\n');
+// Las sopas primero y luego los secos, con su título.
+function textoDia(platos) {
+  const de = t => platos.filter(p => tipoDia(p.nombre, p.tipo) === t);
+  return [['🍲 Sopas', de('sopa')], ['🍽️ Secos', de('seco')]].filter(([, l]) => l.length)
+    .map(([titulo, l]) => `${titulo}\n${lineasDia(l)}`).join('\n\n');
+}
 
 async function cicloDe(db, negocioId) {
   const { rows: [c] } = await db.query(
@@ -60,19 +67,21 @@ async function menuDeHoy(negocioId) {
 
 // Platos de la carta que van todos los días (sopa de frijoles…).
 const fijosDia = async negocioId => (await pool.query(
-  'SELECT nombre FROM menu_items WHERE negocio_id = $1 AND fijo_dia AND activo AND disponible ORDER BY orden, nombre', [negocioId])).rows.map(x => x.nombre);
+  'SELECT nombre, fijo_dia_tipo AS tipo FROM menu_items WHERE negocio_id = $1 AND fijo_dia AND activo AND disponible ORDER BY orden, nombre', [negocioId]))
+  .rows.map(x => ({ nombre: x.nombre, tipo: tipoDia(x.nombre, x.tipo) }));
 // El menú de hoy en texto: los platos marcados y los fijos.
 async function textoHoy(negocioId) {
   const { platos } = await platosHoy(pool, negocioId);
   if (!platos.length) return '';
-  const fijos = (await fijosDia(negocioId)).filter(n => !platos.some(p => igualNombre(p.nombre, n)));
-  return textoDia([...platos, ...fijos.map(nombre => ({ nombre }))]);
+  const fijos = (await fijosDia(negocioId)).filter(f => !platos.some(p => igualNombre(p.nombre, f.nombre)));
+  return textoDia([...platos, ...fijos]);
 }
 
 // ==================== lista de platos del día ====================
 const igualNombre = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
 const listaPlatos = async (db, negocioId) => (await db.query(
-  'SELECT id, nombre, incluye, secos FROM menu_platos_dia WHERE negocio_id = $1 AND activo ORDER BY lower(nombre)', [negocioId])).rows;
+  'SELECT id, nombre, incluye, secos, tipo FROM menu_platos_dia WHERE negocio_id = $1 AND activo ORDER BY lower(nombre)', [negocioId]))
+  .rows.map(p => ({ ...p, tipo: tipoDia(p.nombre, p.tipo) }));
 
 // Los platos de hoy: los que marcaron en la lista o, si no han marcado, los
 // que trae el ciclo. de = 'lista' | 'ciclo' | null (hoy no hay ninguno).
@@ -89,7 +98,7 @@ async function platosHoy(db, negocioId) {
     .filter((p, i, l) => l.findIndex(x => igualNombre(x.nombre, p.nombre)) === i)
     .map(p => {
       const g = lista.find(x => igualNombre(x.nombre, p.nombre));
-      return { id: g?.id || null, nombre: p.nombre, incluye: p.incluye || g?.incluye || '', secos: g?.secos || [] };
+      return { id: g?.id || null, nombre: p.nombre, incluye: p.incluye || g?.incluye || '', secos: g?.secos || [], tipo: g?.tipo || tipoDia(p.nombre) };
     });
   return { de: platos.length ? 'ciclo' : null, platos, lista };
 }
@@ -149,7 +158,7 @@ async function estadoPlatos(negocioId) {
 function platoDeBody(b) {
   const secos = (Array.isArray(b.secos) ? b.secos : []).map(s => texto(s, 50)).filter(Boolean);
   return {
-    nombre: texto(b.nombre, 80), incluye: texto(b.incluye, 200),
+    nombre: texto(b.nombre, 80), incluye: texto(b.incluye, 200), tipo: TIPOS.includes(b.tipo) ? b.tipo : null,
     secos: secos.filter((s, i) => secos.findIndex(x => igualNombre(x, s)) === i).slice(0, 8),
   };
 }
@@ -182,8 +191,8 @@ r.post('/menu-platos', autenticar, async (req, res) => {
   try {
     await enTransaccion(async db => {
       const { rows: [n] } = await db.query(
-        'INSERT INTO menu_platos_dia (negocio_id, nombre, incluye, secos) VALUES ($1, $2, $3, $4) RETURNING id',
-        [negocioId, p.nombre, p.incluye, JSON.stringify(p.secos)]);
+        'INSERT INTO menu_platos_dia (negocio_id, nombre, incluye, secos, tipo) VALUES ($1, $2, $3, $4, $5) RETURNING id',
+        [negocioId, p.nombre, p.incluye, JSON.stringify(p.secos), p.tipo]);
       if (req.body.hoy) await cambiarHoy(db, negocioId, ids => [...ids.filter(x => x !== n.id), n.id]);
     });
   } catch (e) {
@@ -205,7 +214,7 @@ r.put('/menu-platos/:id', autenticar, async (req, res) => {
   if (!p.nombre) return res.status(400).json({ error: 'Escribe el nombre del plato' });
   try {
     await enTransaccion(async db => {
-      await db.query('UPDATE menu_platos_dia SET nombre = $2, incluye = $3, secos = $4 WHERE id = $1', [antes.id, p.nombre, p.incluye, JSON.stringify(p.secos)]);
+      await db.query('UPDATE menu_platos_dia SET nombre = $2, incluye = $3, secos = $4, tipo = COALESCE($5, tipo) WHERE id = $1', [antes.id, p.nombre, p.incluye, JSON.stringify(p.secos), p.tipo]);
       // El cambio también va a los días del ciclo que tienen este plato.
       const { rows } = await db.query(
         'SELECT d.ciclo_id, d.dia, d.platos FROM menu_ciclo_dias d JOIN menu_ciclos c ON c.id = d.ciclo_id WHERE c.negocio_id = $1 AND c.activo FOR UPDATE OF d', [antes.negocio_id]);
