@@ -10,6 +10,7 @@ import GastoCaja from '../componentes/GastoCaja'
 import CerrarCaja from '../componentes/CerrarCaja'
 import PorRecibir from '../componentes/PorRecibir'
 import Transferencias from '../componentes/Transferencias'
+import { CuentasAbiertas, Vendido } from '../componentes/DetalleCuenta'
 import ActivarNotificaciones from '../componentes/ActivarNotificaciones'
 import SugerenciaInstalar from '../componentes/SugerenciaInstalar'
 import PlanoMesas from '../componentes/PlanoMesas'
@@ -120,10 +121,10 @@ export default function Caja({ usuario }) {
       {e?.turno && (
         <>
           {!esMesero && <><section className="tarjeta periodo">
-            <div><small>Vendido</small><strong>{pesosCorto(e.resumen.ventas_total)}</strong>
-              <em className="tenue">{e.resumen.cuentas_pagadas} cuenta{e.resumen.cuentas_pagadas === 1 ? '' : 's'}</em></div>
-            <div><small>Abierto en mesas</small><strong>{pesosCorto(e.resumen.cuentas_abiertas_total)}</strong>
-              <em className="tenue">{e.resumen.cuentas_abiertas} abierta{e.resumen.cuentas_abiertas === 1 ? '' : 's'}</em></div>
+            <button onClick={() => setHoja('vendido')}><small>Vendido ›</small><strong>{pesosCorto(e.resumen.ventas_total)}</strong>
+              <em className="tenue">{e.resumen.cuentas_pagadas} cuenta{e.resumen.cuentas_pagadas === 1 ? '' : 's'}</em></button>
+            <button onClick={() => setHoja('abiertas')}><small>Abierto en mesas ›</small><strong>{pesosCorto(e.resumen.cuentas_abiertas_total)}</strong>
+              <em className="tenue">{e.resumen.cuentas_abiertas} abierta{e.resumen.cuentas_abiertas === 1 ? '' : 's'}</em></button>
             <div><small>Efectivo en caja</small><strong>{pesosCorto(e.resumen.efectivo_esperado)}</strong>
               <em className="tenue">base {pesosCorto(e.resumen.base)}</em></div>
           </section>
@@ -189,6 +190,9 @@ export default function Caja({ usuario }) {
 
       {id && !esMesero && <button className="boton grande" onClick={() => setHoja('transferencias')}><Smartphone size={16} /> Transferencias y comprobantes</button>}
       {hojaAbierta === 'transferencias' && <Hoja titulo="Transferencias" alCerrar={() => setHoja(null)}><Transferencias key={id} negocioId={id} /></Hoja>}
+
+      {hojaAbierta === 'vendido' && e?.turno && <Hoja titulo="Vendido en este turno" alCerrar={() => setHoja(null)}><Vendido negocioId={id} turnoId={e.turno.id} /></Hoja>}
+      {hojaAbierta === 'abiertas' && e?.turno && <Hoja titulo="Abierto en mesas" alCerrar={() => setHoja(null)}><CuentasAbiertas cuentas={e.cuentas} mesas={caja.mesas?.mesas || []} /></Hoja>}
 
       {porLimpiar && (
         <Hoja titulo={`${porLimpiar.nombre}: por limpiar`} alCerrar={() => setPorLimpiar(null)}>

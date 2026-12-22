@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { X, Banknote, CreditCard, Smartphone, HeartHandshake } from 'lucide-react'
 import { useDatos, escribir } from '../servicios/api'
 import BotonesFoto from './BotonesFoto'
+import { DetalleCuenta } from './DetalleCuenta'
 import { refCuenta } from '../servicios/caja'
 import { pesos, aNumero, conPuntos } from '../utils/formato'
 
@@ -106,6 +107,11 @@ export default function Cobrar({ negocioId, cuenta, titulo, total, anticipo = 0,
             </small>
           )}
         </div>
+
+        <details className="descuento detalle-cobro">
+          <summary>Ver cada plato y su precio</summary>
+          <DetalleCuenta items={cuenta.items} descuento={descuento} anticipo={anticipo} />
+        </details>
 
         <h3>¿Cómo pagan?</h3>
         {METODOS.map(m => (

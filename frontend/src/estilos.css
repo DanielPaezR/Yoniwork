@@ -1849,3 +1849,18 @@ body:has(.carta-tema-noche) { --c-fondo-body: #110f1a; }
 .toast-deshacer { z-index: 80; }
 .hoja:has(.carta-hoja) { min-height: 85dvh; }
 .carta-hoja { padding-bottom: 120px; }
+
+/* Detalle del total: cada plato con su precio */
+.periodo > button { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; padding: 0; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.barra-cobro .ver-detalle { background: none; border: 0; padding: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.detalle-plato { display: flex; align-items: flex-start; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--borde); font-size: 15px; }
+.detalle-plato small { display: block; color: var(--tenue); font-size: 12.5px; }
+.detalle-plato > strong { white-space: nowrap; }
+.detalle-cuenta .cuadre { margin-top: 10px; }
+.detalle-fila { border-bottom: 1px solid var(--borde); }
+.detalle-fila > summary { display: flex; align-items: center; gap: 10px; padding: 11px 0; cursor: pointer; list-style: none; }
+.detalle-fila > summary::-webkit-details-marker { display: none; }
+.detalle-fila > summary small { display: block; color: var(--tenue); font-size: 12.5px; }
+.detalle-fila[open] > summary svg { transform: rotate(180deg); }
+.detalle-fila .detalle-cuenta { padding: 0 0 14px 10px; }
+.detalle-cuenta { color: var(--texto); }

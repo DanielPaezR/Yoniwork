@@ -571,6 +571,24 @@ r.get('/comprobantes/:id', h(async (req, res) => {
   res.set('Cache-Control', 'private, no-store').json({ imagen: `data:${f.tipo};base64,${f.imagen.toString('base64')}` });
 }));
 
+// Cuentas cobradas de un turno, con cada plato, su precio y cómo pagaron.
+r.get('/ventas', h(async (req, res) => {
+  const negocioId = negocioPermitido(req);
+  if (!/^\d{1,9}$/.test(req.query.turno_id || '')) throw new ErrorNegocio('Falta el turno');
+  const { rows } = await pool.query(
+    `SELECT c.id, c.tipo, c.cerrada_en, COALESCE(m.nombre, c.nombre, 'Para llevar') AS donde,
+            c.descuento::float AS descuento, c.anticipo::float AS anticipo, c.propina::float AS propina, c.propina_metodo,
+            COALESCE((SELECT json_agg(json_build_object('id', i.id, 'nombre', i.nombre, 'precio', i.precio::float,
+                'cantidad', i.cantidad, 'notas', i.notas, 'opciones', i.opciones) ORDER BY i.id)
+              FROM cuenta_items i WHERE i.cuenta_id = c.id AND i.estado NOT IN ('anulado', 'por_confirmar')), '[]') AS items,
+            COALESCE((SELECT json_agg(p) FROM (SELECT metodo, SUM(monto)::float AS monto FROM cuenta_pagos
+              WHERE cuenta_id = c.id GROUP BY metodo ORDER BY metodo) p), '[]') AS pagos
+     FROM cuentas_mesa c LEFT JOIN mesas m ON m.id = c.mesa_id
+     WHERE c.negocio_id = $1 AND c.turno_caja_id = $2 AND c.estado = 'pagada'
+     ORDER BY c.cerrada_en DESC`, [negocioId, Number(req.query.turno_id)]);
+  res.json(rows);
+}));
+
 // Transferencias cobradas (las últimas, o las de un turno) con sus fotos.
 r.get('/transferencias', h(async (req, res) => {
   const negocioId = negocioPermitido(req);

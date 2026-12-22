@@ -10,6 +10,7 @@ import Cobrar from '../componentes/Cobrar'
 import ElegirPlato from '../componentes/ElegirPlato'
 import { DatosDomicilio } from '../componentes/Domicilios'
 import { Hoja } from '../componentes/InventarioHojas'
+import { DetalleCuenta } from '../componentes/DetalleCuenta'
 
 const minDesde = f => Math.max(0, Math.floor((Date.now() - new Date(f)) / 60000))
 
@@ -38,6 +39,7 @@ export default function Cuenta() {
   const [par, setPar] = useState({ sopa: null, seco: null }) // menú del día a medio escoger
   const [verCarta, setVerCarta] = useState(false)
   const [verLlevar, setVerLlevar] = useState(false)
+  const [verDetalle, setVerDetalle] = useState(false)
   const [verEntregados, setVerEntregados] = useState(false)
   const [eligiendo, setEligiendo] = useState(null) // { plato, linea? }
   const [borrador, setBorrador] = useBorrador(`borrador_${ref}`)
@@ -720,7 +722,7 @@ export default function Cuenta() {
         </div>
       ) : (
         <div className="barra-cobro">
-          <div><small>{anticipo > 0 ? `Total · menos anticipo ${pesosCorto(anticipo)}` : 'Total'}</small><strong>{pesos(Math.max(0, total - anticipo))}</strong></div>
+          <button className="ver-detalle" disabled={!total} onClick={() => setVerDetalle(true)} aria-label="Ver de dónde sale el total"><small>{anticipo > 0 ? `Total · menos anticipo ${pesosCorto(anticipo)}` : 'Total'}{total > 0 && ' · ver detalle'}</small><strong>{pesos(Math.max(0, total - anticipo))}</strong></button>
           {esMesero
             ? <small className="tenue cobra-encargado">Para cobrar,<br />avísale al encargado</small>
             : <button className="boton exito" disabled={!total} onClick={abrirCobro}><Wallet size={18} /> Cobrar</button>}
@@ -732,6 +734,7 @@ export default function Cuenta() {
           <div className="carta-hoja">{carta}</div>
         </Hoja>
       )}
+      {verDetalle && <Hoja titulo={`Detalle · ${titulo}`} alCerrar={() => setVerDetalle(false)}><DetalleCuenta items={cuenta.items} anticipo={anticipo} /></Hoja>}
       {verLlevar && (
         <Hoja titulo="Para llevar" alCerrar={() => setVerLlevar(false)}>
           <button className={`boton grande ${llevarModo ? 'primario' : ''}`} onClick={() => { setLlevarModo(v => !v); setVerLlevar(false) }}>{llevarModo ? '✓ Lo que anote ya va para llevar · quitar' : 'Solo lo que anote desde ahora'}</button>
