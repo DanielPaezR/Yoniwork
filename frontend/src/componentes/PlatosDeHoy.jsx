@@ -80,6 +80,7 @@ export default function PlatosDeHoy({ negocioId, alCambiar }) {
           ? <><b>Hoy hay:</b> {datos.hoy.map(p => p.nombre).join(' · ')}{datos.de === 'ciclo' && <span className="tenue"> (del ciclo)</span>}</>
           : datos.platos.length ? 'Hoy no hay platos marcados. Toca los que hay hoy.' : 'La lista está vacía. Agrega el primer plato.'}
       </p>
+      {datos.fijos?.length > 0 && <p className="tenue pequeño">📌 Todos los días va también: {datos.fijos.join(' · ')}</p>}
       <div className="platos-hoy-lista">
         {datos.platos.map(p => (
           <div key={p.id} className={`plato-hoy ${esHoy(p) ? 'activo' : ''}`}>

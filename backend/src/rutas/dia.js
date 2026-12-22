@@ -55,7 +55,18 @@ async function menuDeHoy(negocioId) {
   const hoy = hoyColombia();
   const { rows: [m] } = await pool.query('SELECT texto FROM menu_dia WHERE negocio_id = $1 AND fecha = $2', [negocioId, hoy]);
   if (m?.texto) return m.texto;
-  return textoDia((await platosHoy(pool, negocioId)).platos);
+  return textoHoy(negocioId);
+}
+
+// Platos de la carta que van todos los días (sopa de frijoles…).
+const fijosDia = async negocioId => (await pool.query(
+  'SELECT nombre FROM menu_items WHERE negocio_id = $1 AND fijo_dia AND activo AND disponible ORDER BY orden, nombre', [negocioId])).rows.map(x => x.nombre);
+// El menú de hoy en texto: los platos marcados y los fijos.
+async function textoHoy(negocioId) {
+  const { platos } = await platosHoy(pool, negocioId);
+  if (!platos.length) return '';
+  const fijos = (await fijosDia(negocioId)).filter(n => !platos.some(p => igualNombre(p.nombre, n)));
+  return textoDia([...platos, ...fijos.map(nombre => ({ nombre }))]);
 }
 
 // ==================== lista de platos del día ====================
@@ -130,7 +141,7 @@ async function estadoPlatos(negocioId) {
   const h = await platosHoy(pool, negocioId);
   const c = await cicloDe(pool, negocioId);
   return {
-    de: h.de, platos: h.lista, hoy: h.platos,
+    de: h.de, platos: h.lista, hoy: h.platos, fijos: await fijosDia(negocioId),
     ciclo_hoy: Boolean(c?.dias.find(d => d.fecha === c.hoy)?.platos.length),
   };
 }
@@ -460,3 +471,4 @@ module.exports.menuDeHoy = menuDeHoy;
 module.exports.cicloDe = cicloDe;
 module.exports.textoDia = textoDia;
 module.exports.platosHoy = platosHoy;
+module.exports.textoHoy = textoHoy;

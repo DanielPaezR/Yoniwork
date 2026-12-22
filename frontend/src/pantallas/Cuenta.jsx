@@ -105,7 +105,7 @@ export default function Cuenta() {
   // Platos del día (los que traen bebida: menú, bandejas…), con un botón por
   // cada opción de carne para anotarlos de un toque.
   const platosDia = useMemo(() => (caja.menu?.items || [])
-    .filter(p => (p.bebidas?.length || p.es_menu_dia) && p.disponible && !sinPrecio(p))
+    .filter(p => (p.bebidas?.length || p.es_menu_dia) && !(p.fijo_dia && !p.es_menu_dia) && p.disponible && !sinPrecio(p))
     .sort((a, b) => (b.es_menu_dia ? 1 : 0) - (a.es_menu_dia ? 1 : 0))
     .map(p => {
       const grupos = gruposDe(p)
@@ -119,6 +119,18 @@ export default function Cuenta() {
         : null
       return { plato: p, botones }
     }), [caja.menu])
+  // Platos de la carta que van todos los días junto a los del menú del día.
+  const fijosDia = (caja.menu?.items || []).filter(p => p.fijo_dia && !p.es_menu_dia && p.disponible && !sinPrecio(p))
+
+  const botonesFijos = () => fijosDia.map(p => {
+    const n = borrador.filter(l => l.menu_item_id === p.id).reduce((a, l) => a + l.cantidad, 0)
+    return (
+      <button key={`f${p.id}`} className={`hoy-btn ${n ? 'con' : ''}`} onClick={() => anotarRapido(p)}>
+        {p.nombre}{(p.presentaciones?.length || 0) <= 1 && <small>{pesosCorto(p.presentaciones?.[0]?.precio || p.precio)}</small>}
+        {n > 0 && <b className="insignia">{n}</b>}
+      </button>
+    )
+  })
 
   const puestoMax = Math.max(puestos, ...(cuenta?.items || []).map(i => i.puesto || 0), ...borrador.map(l => l.puesto || 0))
 
@@ -437,8 +449,9 @@ export default function Cuenta() {
         <Link to="/barra" className="aviso aviso-link"><QrCode size={15} /> Esta mesa pidió {cuenta.por_confirmar} cosa{cuenta.por_confirmar === 1 ? '' : 's'} por QR: confírmalas en Pedidos</Link>
       )}
 
-      {conCocina && platosDia.length > 0 && (
+      {conCocina && platosDia.length + fijosDia.length > 0 && (
         <section className="hoy-rapido">
+          {fijosDia.length > 0 && !platosDia.some(x => x.plato.es_menu_dia) && <div className="hoy-botones">{botonesFijos()}</div>}
           {platosDia.map(({ plato: p, botones: opciones }) => {
             const cuantos = f => borrador.filter(l => l.menu_item_id === p.id && f(l)).reduce((a, l) => a + l.cantidad, 0)
             const botones = (opciones || [{ k: 'solo', nombre: p.nombre, es: () => true }])
@@ -458,6 +471,7 @@ export default function Cuenta() {
                       {b.n > 0 && <b className="insignia">{b.n}</b>}
                     </button>
                   ))}
+                  {p === platosDia.find(x => x.plato.es_menu_dia)?.plato && botonesFijos()}
                 </div>
                 {conSeco && (
                   <div className="hoy-secos">

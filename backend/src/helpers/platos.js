@@ -61,6 +61,9 @@ async function conOpciones(db, items) {
   const bebidas = {};
   for (const n of new Set(conBebida.map(x => x.negocio_id))) bebidas[n] = await bebidasDeHoy(db, n);
   const deBebida = new Map(conBebida.map(x => [x.id, bebidas[x.negocio_id]]));
+  // Platos de la carta que van fijos con los botones del menú del día.
+  const { rows: fijos } = await db.query('SELECT id FROM menu_items WHERE id = ANY($1::int[]) AND fijo_dia', [ids]);
+  const deFijos = new Set(fijos.map(x => x.id));
   const [pres, ings] = await Promise.all([
     db.query(
       `SELECT id, item_id, nombre, precio::float AS precio FROM menu_presentaciones
@@ -76,6 +79,7 @@ async function conOpciones(db, items) {
     platos_dia: deMenuDia.get(i.id) || [],
     ...(deMenuDia.has(i.id) ? { es_menu_dia: true } : {}), // aunque hoy no hayan escogido los platos
     incluye_bebida: deBebida.has(i.id),
+    fijo_dia: deFijos.has(i.id),
     bebidas: deBebida.get(i.id) || [],
   }));
 }

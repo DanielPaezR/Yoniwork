@@ -162,8 +162,12 @@ export default function MenuPublico() {
   // Hoy: un acceso directo por cada plato del menú del día (abre el plato ya escogido).
   const hoy = datos.items.filter(i => i.disponible && i.platos_dia?.length)
     .flatMap(i => i.platos_dia.map(pd => ({ item: i, plato: pd })))
+    // … y los de la carta que van fijos todos los días.
+    .concat(datos.items.filter(i => i.disponible && i.fijo_dia && !i.platos_dia?.length).map(i => ({ item: i, plato: { nombre: i.nombre, incluye: i.descripcion }, fijo: true })))
   const enCarritoDia = (i, nombre) => Object.values(carrito).filter(l => l.menu_item_id === i.id && l.plato_dia === nombre).reduce((a, l) => a + (l.cantidad || 0), 0)
-  const tarjetaHoy = ({ item: i, plato: pd }) => (
+  const tarjetaHoy = ({ item: i, plato: pd, fijo }) => {
+    const n = fijo ? enCarrito(i) : enCarritoDia(i, pd.nombre)
+    return (
     <div key={i.id + pd.nombre} className="carta-item carta-hoy">
       <div className="crece">
         <strong>{pd.nombre}</strong>
@@ -173,12 +177,12 @@ export default function MenuPublico() {
         <span className="carta-precio">{precioDe(i)}</span>
       </div>
       {puedePedir && (
-        <button className="carta-agregar" onClick={() => agregar(i, { plato_dia: pd.nombre })} aria-label={`Agregar ${pd.nombre}`}>
-          <Plus size={18} />{enCarritoDia(i, pd.nombre) > 0 && <b className="insignia">{enCarritoDia(i, pd.nombre)}</b>}
+        <button className="carta-agregar" onClick={() => agregar(i, fijo ? {} : { plato_dia: pd.nombre })} aria-label={`Agregar ${pd.nombre}`}>
+          <Plus size={18} />{n > 0 && <b className="insignia">{n}</b>}
         </button>
       )}
     </div>
-  )
+  )}
 
   const tarjetaItem = i => (
     <div key={i.id} className={`carta-item ${i.disponible ? '' : 'agotado'} ${i.foto_url ? 'con-foto' : ''}`}>
