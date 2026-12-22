@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Check, Volume2, VolumeX, ZoomIn, ZoomOut, Maximize, BellRing, Bike, QrCode, UserRound, Pencil } from 'lucide-react'
 import { desbloquearSonido, sonarTimbre, probarModo, elegirModo, modoSonido, diagnostico, MODOS } from '../servicios/sonido'
-import { tituloPlato, parteSuelta } from '../servicios/platos'
+import { tituloPlato } from '../servicios/platos'
 import '../cocina.css'
 
 // Cada cuánto pregunta si hay pedidos nuevos.
@@ -33,23 +33,32 @@ const minuscula = t => t.charAt(0).toLowerCase() + t.slice(1)
 const conSuCarne = (nombre, carne) => (/\bcarne\b/i.test(nombre) ? nombre.replace(/\bcarne\b/i, minuscula(carne).replace(/^(con|de) /i, '').replace(/^carne de (la |el )?/, '')) : null)
 // La adición con su carne: "Porción de carne (Cerdo)" → "Porción de cerdo".
 const nombreExtra = n => { const m = n.match(/^(.*\bcarne\b.*) \((.+)\)$/i); return m ? conSuCarne(m[1], m[2]) : n }
-// Del menú pidieron solo una parte: "Solo sopa de guineo", "Solo seco con pollo".
-const soloParte = (parte, nombre) => (new RegExp(`^${parte}\\b`, 'i').test(nombre) ? `Solo ${minuscula(nombre)}` : `Solo ${parte}: ${minuscula(nombre)}`)
+const mayuscula = t => t.charAt(0).toUpperCase() + t.slice(1)
 
 function platoCocina(i) {
-  const t = tituloPlato(i), el = t.opciones?.elegidas || []
-  const parte = parteSuelta(i)
-  if (parte) t.nombre = soloParte(parte, t.nombre)
+  const t = tituloPlato(i)
+  let el = t.opciones?.elegidas || []
+  // La cocina no necesita saber que es del menú del día, sino qué va en el
+  // plato: "Seco con carne molida". (Lo pedido antes trae "Plato del día".)
+  const delDia = el.find(e => e.grupo === 'Plato del día')
+  if (delDia) {
+    const seco = el.find(e => e.grupo === 'Seco del día' && e.nombre !== 'Sin seco')
+    t.nombre = [delDia.nombre, seco && seco.nombre.replace(/^seco con /i, '')].filter(Boolean).join(' + ')
+    el = el.filter(e => e !== delDia && e.grupo !== 'Seco del día')
+  }
+  // "Bandejas" y "Secos" de la carta: la cantidad ya va en el número de al lado.
+  const deCarne = /^(bandeja|seco)s?$/i.test(t.nombre)
   const esCarne = e => /carne|prote|pesc|pollo/i.test(e.grupo || '')
   // La primera carne va en lugar de la palabra "carne" del nombre.
   const enNombre = t.nombre === i.nombre && /\bcarne\b/i.test(t.nombre) && el.find(esCarne)
   if (enNombre) t.nombre = conSuCarne(t.nombre, enNombre.nombre)
-  const partes = [t.opciones?.presentacion && minuscula(t.opciones.presentacion),
-    ...el.filter(e => esCarne(e) && e !== enNombre).map(e => (/^(con|sin|de|al|en) /i.test(e.nombre) ? minuscula(e.nombre) : `con ${minuscula(e.nombre)}`))]
+  const conCon = x => (/^(con|sin|de|al|en) /i.test(x) ? minuscula(x) : `con ${minuscula(x)}`)
+  const pres = t.opciones?.presentacion
+  const partes = [pres && (deCarne ? conCon(pres) : minuscula(pres)),
+    ...el.filter(e => esCarne(e) && e !== enNombre).map(e => conCon(e.nombre))]
     .filter(Boolean).map(x => x.replace(/^con carne de (la |el )?/, 'con ')) // corto, para que quepa en un renglón
-  // La carta dice "Bandejas"; uno solo es "Bandeja con chorizo".
-  const base = i.cantidad === 1 && partes.length ? t.nombre.replace(/^(bandeja|seco)s$/i, '$1') : t.nombre
-  return { nombre: [base, ...partes].join(' '), otras: el.filter(e => !esCarne(e)) }
+  const base = deCarne ? t.nombre.replace(/s$/i, '') : t.nombre
+  return { nombre: mayuscula([base, ...partes].join(' ')), otras: el.filter(e => !esCarne(e)) }
 }
 
 // Los platos iguales de un pedido van juntos con su cantidad (la bebida no
@@ -57,9 +66,9 @@ function platoCocina(i) {
 function juntarPlatos(items) {
   const grupos = new Map()
   for (const i of items) {
-    const op = i.opciones || {}
+    const op = i.opciones || {}, p = platoCocina(i)
     const k = i.cambiado_en || i.estado === 'anulado' ? `i${i.id}`
-      : JSON.stringify([i.estado, i.nombre, op.presentacion, (op.elegidas || []).map(e => [e.grupo, e.nombre]), op.sin, (op.extras || []).map(e => e.nombre), !!op.llevar, !!i.adicional, i.notas || '', i.puesto || null])
+      : JSON.stringify([i.estado, p.nombre, p.otras.map(e => [e.grupo, e.nombre]), op.sin, (op.extras || []).map(e => e.nombre), !!op.llevar, !!i.adicional, i.notas || '', i.puesto || null])
     const g = grupos.get(k)
     if (g) g.cantidad += i.cantidad
     else grupos.set(k, { ...i })
