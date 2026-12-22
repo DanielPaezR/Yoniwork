@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { X, HandCoins } from 'lucide-react'
 import { useDatos, pedir } from '../servicios/api'
 import { pesos, fechaHora } from '../utils/formato'
+import Transferencias from './Transferencias'
 
 // Cierres que Sebastián o Laura ya hicieron y Yoni no ha confirmado. Al
 // confirmar, se crean solos los movimientos de Finanzas.
@@ -90,6 +91,12 @@ function DetalleTurno({ id, alCerrar, alRecibir }) {
               {r.por_metodo.tarjeta > 0 && <div><span>Bold</span><span>{pesos(r.por_metodo.tarjeta)}</span></div>}
               <div className="total"><span>Total vendido</span><strong>{pesos(r.ventas_total)}</strong></div>
             </div>
+            {(r.por_metodo.transferencia > 0 || r.propinas.transferencias.length > 0) && (
+              <details className="descuento">
+                <summary>Ver transferencias y comprobantes</summary>
+                <Transferencias negocioId={t.negocio_id} turnoId={t.id} />
+              </details>
+            )}
             {t.notas_cierre && <p className="nota">“{t.notas_cierre}”</p>}
             <button className="boton exito grande" onClick={recibir} disabled={enviando}>
               {enviando ? 'Guardando…' : `Recibí ${pesos(t.efectivo_entregado)}`}

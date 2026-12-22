@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Link } from 'react-router-dom'
-import { Plus, Receipt, Lock, ShoppingBag, Clock, Ticket, QrCode } from 'lucide-react'
+import { Plus, Receipt, Lock, ShoppingBag, Clock, Ticket, QrCode, Smartphone } from 'lucide-react'
 import Cabecera from '../componentes/Cabecera'
 import { useDatos, escribir, uuid, pedir } from '../servicios/api'
 import { useCaja, refCuenta, totalDe, negocioCaja } from '../servicios/caja'
@@ -9,6 +9,7 @@ import { pesos, pesosCorto, aNumero, conPuntos, hace, fechaHora } from '../utils
 import GastoCaja from '../componentes/GastoCaja'
 import CerrarCaja from '../componentes/CerrarCaja'
 import PorRecibir from '../componentes/PorRecibir'
+import Transferencias from '../componentes/Transferencias'
 import ActivarNotificaciones from '../componentes/ActivarNotificaciones'
 import SugerenciaInstalar from '../componentes/SugerenciaInstalar'
 import PlanoMesas from '../componentes/PlanoMesas'
@@ -185,6 +186,9 @@ export default function Caja({ usuario }) {
           <p className="tenue centrado">Abierta {fechaHora(e.turno.abierto_en)}</p>
         </>
       )}
+
+      {id && !esMesero && <button className="boton grande" onClick={() => setHoja('transferencias')}><Smartphone size={16} /> Transferencias y comprobantes</button>}
+      {hojaAbierta === 'transferencias' && <Hoja titulo="Transferencias" alCerrar={() => setHoja(null)}><Transferencias key={id} negocioId={id} /></Hoja>}
 
       {porLimpiar && (
         <Hoja titulo={`${porLimpiar.nombre}: por limpiar`} alCerrar={() => setPorLimpiar(null)}>

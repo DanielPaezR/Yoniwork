@@ -210,7 +210,8 @@ function EditarReserva({ sinAnticipo, reserva, fecha, negocio, mesas, ocupadas, 
   const set = k => e => setF(x => ({ ...x, [k]: e.target.value }))
   const libres = (mesas?.mesas || []).filter(m => !ocupadas.has(m.id) || ocupadas.get(m.id).id === reserva.id)
   const zonaDe = m => mesas?.zonas.find(z => z.id === m.zona_id)
-  const destinos = (cuentas || []).filter(c => c.tipo !== 'datafono')
+  // Efectivo o la cuenta de este negocio (Nequi la discoteca, Bancolombia el restaurante).
+  const destinos = (cuentas || []).filter(c => c.tipo === 'efectivo' || (c.tipo !== 'datafono' && c.negocio_id === negocio?.id))
 
   function elegirMesa(m) {
     const z = zonaDe(m)

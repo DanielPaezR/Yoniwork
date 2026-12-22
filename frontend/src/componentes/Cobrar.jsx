@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { X, Banknote, CreditCard, Smartphone, HeartHandshake } from 'lucide-react'
 import { useDatos, escribir } from '../servicios/api'
+import BotonesFoto from './BotonesFoto'
 import { refCuenta } from '../servicios/caja'
 import { pesos, aNumero, conPuntos } from '../utils/formato'
 
@@ -11,16 +12,16 @@ const METODOS = [
 ]
 
 // Cobro de una cuenta: un solo método con un toque, o dividido entre
-// varios. En efectivo calcula las vueltas; en transferencia hay que decir
-// a qué cuenta llegó (por defecto, la del negocio).
+// varios. En efectivo calcula las vueltas; en transferencia se le puede tomar
+// foto al comprobante. A qué cuenta entra lo decide el negocio (Bancolombia
+// el restaurante, Nequi la discoteca): no se escoge.
 export default function Cobrar({ negocioId, cuenta, titulo, total, anticipo = 0, alCerrar, alCobrar }) {
   const { datos: cuentas } = useDatos('/cuentas')
-  const transferibles = useMemo(() => (cuentas || []).filter(c => c.tipo === 'nequi' || c.tipo === 'banco'), [cuentas])
-  const cuentaNegocio = transferibles.find(c => c.negocio_id === negocioId)?.id || transferibles[0]?.id || null
+  const destino = (cuentas || []).find(c => c.negocio_id === negocioId && (c.tipo === 'nequi' || c.tipo === 'banco'))
 
   const [descuento, setDescuento] = useState(0)
   const [montos, setMontos] = useState({ efectivo: 0, transferencia: 0, tarjeta: 0 })
-  const [destino, setDestino] = useState(null)
+  const [fotos, setFotos] = useState([])
   const [recibido, setRecibido] = useState(0)
   const [propina, setPropina] = useState(0)
   const [propinaMetodo, setPropinaMetodo] = useState(null)
@@ -31,7 +32,6 @@ export default function Cobrar({ negocioId, cuenta, titulo, total, anticipo = 0,
   const aPagar = Math.max(0, total - descuento - anticipo)
   const suma = montos.efectivo + montos.transferencia + montos.tarjeta
   const falta = aPagar - suma
-  const destinoFinal = destino || cuentaNegocio
   // Servicio: se le pregunta a la mesa al cobrar; si dice que sí, es el 5 %
   // de lo consumido (redondeado a $100) y va para el equipo como propina.
   const servicio = Math.round((total - descuento) * 0.05 / 100) * 100
@@ -52,16 +52,20 @@ export default function Cobrar({ negocioId, cuenta, titulo, total, anticipo = 0,
   async function cobrar() {
     setError('')
     if (Math.abs(falta) > 0.5) return setError(falta > 0 ? `Faltan ${pesos(falta)}` : `Sobran ${pesos(-falta)}`)
-    if (montos.transferencia > 0 && !destinoFinal) return setError('Elige a qué cuenta llegó la transferencia')
     const pagos = METODOS.filter(m => montos[m.id] > 0).map(m => ({
-      metodo: m.id, monto: montos[m.id], cuenta_dinero_id: m.id === 'transferencia' ? destinoFinal : null,
+      metodo: m.id, monto: montos[m.id],
     }))
     setEnviando(true)
     try {
       await escribir(`/caja/cuentas/${refCuenta(cuenta)}/pagar`, {
         pagos, descuento, fecha: new Date().toISOString(),
-        propina: propina > 0 ? { monto: propina, metodo: metodoPropina, cuenta_dinero_id: metodoPropina === 'transferencia' ? destinoFinal : null } : null,
+        propina: propina > 0 ? { monto: propina, metodo: metodoPropina } : null,
       }, { descripcion: `Cobro ${titulo} ${pesos(aPagar)}${propina > 0 ? ` + servicio ${pesos(propina)}` : ''}` })
+      if (montos.transferencia > 0 || (propina > 0 && metodoPropina === 'transferencia')) {
+        try {
+          for (const imagen of fotos) await escribir(`/caja/cuentas/${refCuenta(cuenta)}/comprobante`, { imagen }, { descripcion: `Comprobante ${titulo}` })
+        } catch (e) { alert(`La cuenta quedó cobrada, pero la foto no se guardó: ${e.message}\n\nPuedes subirla en Caja → Transferencias.`) }
+      }
       alCobrar()
     } catch (e) {
       setError(e.message)
@@ -69,6 +73,21 @@ export default function Cobrar({ negocioId, cuenta, titulo, total, anticipo = 0,
       setEnviando(false)
     }
   }
+
+  const comprobante = (
+    <div className="comprobante">
+      <p>{destino ? <>Entra a <b>{destino.nombre}</b></> : 'Transferencia'} <small className="tenue">· foto del comprobante (opcional)</small></p>
+      {fotos.length > 0 && (
+        <div className="comprobante-fotos">
+          {fotos.map((f, i) => (
+            <span key={i}><img src={f} alt={`Comprobante ${i + 1}`} />
+              <button onClick={() => setFotos(x => x.filter((_, j) => j !== i))} aria-label="Quitar foto"><X size={14} /></button></span>
+          ))}
+        </div>
+      )}
+      {fotos.length < 10 && <BotonesFoto otra={fotos.length > 0} alTener={f => setFotos(x => [...x, f])} />}
+    </div>
+  )
 
   return (
     <div className="hoja-fondo" onClick={alCerrar}>
@@ -99,17 +118,7 @@ export default function Cobrar({ negocioId, cuenta, titulo, total, anticipo = 0,
           </div>
         ))}
 
-        {montos.transferencia > 0 && (
-          <>
-            <h3>La transferencia llegó a</h3>
-            <div className="chips">
-              {transferibles.map(c => (
-                <button key={c.id} className={`chip cuenta ${destinoFinal === c.id ? 'activo' : ''}`} style={{ '--color': c.color }}
-                  onClick={() => setDestino(c.id)}>{c.nombre}</button>
-              ))}
-            </div>
-          </>
-        )}
+        {montos.transferencia > 0 && comprobante}
 
         {montos.efectivo > 0 && (
           <div className="vueltas">
@@ -138,13 +147,7 @@ export default function Cobrar({ negocioId, cuenta, titulo, total, anticipo = 0,
               ))}
             </div>
           )}
-          {propina > 0 && metodoPropina === 'transferencia' && montos.transferencia === 0 && (
-            <div className="chips">
-              {transferibles.map(c => (
-                <button key={c.id} className={`chip cuenta mini ${destinoFinal === c.id ? 'activo' : ''}`} style={{ '--color': c.color }} onClick={() => setDestino(c.id)}>{c.nombre}</button>
-              ))}
-            </div>
-          )}
+          {propina > 0 && metodoPropina === 'transferencia' && montos.transferencia === 0 && comprobante}
         </div>
 
         <details className="descuento">

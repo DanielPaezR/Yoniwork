@@ -482,7 +482,16 @@ r.post('/cuentas/:ref/estado-items', h(async (req, res) => {
   res.json({ cambiados: rowCount });
 }));
 
-// Cobrar: pagos = [{ metodo, monto, cuenta_dinero_id? }]. Se puede
+// La cuenta a la que llegan las transferencias del negocio (Bancolombia o
+// Nequi). La decide el servidor: lo que mande un celular viejo no cuenta.
+async function cuentaTransferencias(db, negocioId) {
+  const { rows: [c] } = await db.query(
+    `SELECT id FROM cuentas_dinero WHERE negocio_id = $1 AND activo AND tipo IN ('banco', 'nequi') ORDER BY orden, id LIMIT 1`, [negocioId]);
+  if (!c) throw new ErrorNegocio('Este negocio no tiene cuenta para transferencias');
+  return c.id;
+}
+
+// Cobrar: pagos = [{ metodo, monto }]. Se puede
 // dividir entre varios métodos. Las vueltas no se registran: solo lo que
 // realmente se queda el negocio.
 r.post('/cuentas/:ref/pagar', h(async (req, res) => {
@@ -501,15 +510,15 @@ r.post('/cuentas/:ref/pagar', h(async (req, res) => {
     if (!pagos.length && aPagar > 0) throw new ErrorNegocio('Agrega cómo pagaron');
     for (const p of pagos) {
       if (!METODOS.includes(p.metodo)) throw new ErrorNegocio('Método de pago inválido');
-      if (p.metodo === 'transferencia' && !p.cuenta_dinero_id) throw new ErrorNegocio('Elige a qué cuenta llegó la transferencia');
     }
     // Propina: aparte de lo vendido (no entra en ventas ni en la caja).
     const propina = Math.max(0, Math.round(Number(req.body.propina?.monto) || 0));
     const propinaMetodo = propina > 0 ? req.body.propina?.metodo : null;
     if (propina > 0 && !METODOS.includes(propinaMetodo)) throw new ErrorNegocio('Elige cómo dejaron la propina');
     if (propina > Math.max(total, 1) * 0.5) throw new ErrorNegocio('Revisa la propina: es más de la mitad de la cuenta');
-    const propinaCuenta = propinaMetodo === 'transferencia' ? Number(req.body.propina?.cuenta_dinero_id) || null : null;
-    if (propinaMetodo === 'transferencia' && !propinaCuenta) throw new ErrorNegocio('Elige a qué cuenta llegó la propina');
+    const destino = propinaMetodo === 'transferencia' || pagos.some(p => p.metodo === 'transferencia')
+      ? await cuentaTransferencias(db, cuenta.negocio_id) : null;
+    const propinaCuenta = propinaMetodo === 'transferencia' ? destino : null;
     const pagado = pagos.reduce((a, p) => a + Number(p.monto), 0);
     if (Math.abs(pagado - aPagar) > 0.5) {
       throw new ErrorNegocio(`Los pagos suman ${pagado.toLocaleString('es-CO')} y la cuenta es ${aPagar.toLocaleString('es-CO')}`);
@@ -518,7 +527,7 @@ r.post('/cuentas/:ref/pagar', h(async (req, res) => {
     for (const p of pagos) {
       await db.query(
         `INSERT INTO cuenta_pagos (cuenta_id, metodo, monto, cuenta_dinero_id) VALUES ($1, $2, $3, $4)`,
-        [cuenta.id, p.metodo, Number(p.monto), p.metodo === 'transferencia' ? p.cuenta_dinero_id : null]
+        [cuenta.id, p.metodo, Number(p.monto), p.metodo === 'transferencia' ? destino : null]
       );
     }
     // Lo que seguía en cocina o sin entregar sale del tablero.
@@ -534,6 +543,48 @@ r.post('/cuentas/:ref/pagar', h(async (req, res) => {
     }
     res.json({ ok: true, total, descuento });
   });
+}));
+
+// ---------- comprobantes de transferencia ----------
+// Va aparte del cobro: si la foto falla, la cuenta igual queda cobrada.
+r.post('/cuentas/:ref/comprobante', h(async (req, res) => {
+  const cuenta = await buscarCuenta(pool, req, req.params.ref);
+  const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(req.body.imagen || '');
+  if (!m) throw new ErrorNegocio('La foto debe ser JPG, PNG o WebP');
+  const imagen = Buffer.from(m[2], 'base64');
+  if (imagen.length > 700 * 1024) throw new ErrorNegocio('La foto es muy pesada', 413);
+  const { rows: [{ n }] } = await pool.query('SELECT COUNT(*)::int AS n FROM comprobantes_pago WHERE cuenta_id = $1', [cuenta.id]);
+  if (n >= 10) throw new ErrorNegocio('Esta cuenta ya tiene 10 comprobantes');
+  await pool.query(
+    `INSERT INTO comprobantes_pago (cuenta_id, client_uuid, imagen, tipo, usuario_id) VALUES ($1, $2, $3, $4, $5)
+     ON CONFLICT (client_uuid) DO NOTHING`,
+    [cuenta.id, UUID_RE.test(req.body.client_uuid || '') ? req.body.client_uuid : null, imagen, m[1], req.usuario.id]);
+  res.status(201).json({ ok: true });
+}));
+
+r.get('/comprobantes/:id', h(async (req, res) => {
+  if (!/^\d+$/.test(req.params.id)) throw new ErrorNegocio('No existe', 404);
+  const { rows: [f] } = await pool.query(
+    `SELECT p.imagen, p.tipo, c.negocio_id FROM comprobantes_pago p JOIN cuentas_mesa c ON c.id = p.cuenta_id WHERE p.id = $1`, [req.params.id]);
+  if (!f) throw new ErrorNegocio('No existe', 404);
+  if (!puedeVerNegocio(req.usuario, f.negocio_id)) throw new ErrorNegocio('Sin acceso', 403);
+  res.set('Cache-Control', 'private, no-store').json({ imagen: `data:${f.tipo};base64,${f.imagen.toString('base64')}` });
+}));
+
+// Transferencias cobradas (las últimas, o las de un turno) con sus fotos.
+r.get('/transferencias', h(async (req, res) => {
+  const negocioId = negocioPermitido(req);
+  const turno = /^\d+$/.test(req.query.turno_id || '') ? Number(req.query.turno_id) : null;
+  const { rows } = await pool.query(
+    `SELECT * FROM (
+       SELECT c.id, c.cerrada_en, COALESCE(m.nombre, c.nombre, 'Para llevar') AS donde, c.tipo = 'domicilio' AS domicilio,
+              (COALESCE((SELECT SUM(p.monto) FROM cuenta_pagos p WHERE p.cuenta_id = c.id AND p.metodo = 'transferencia'), 0)
+                + CASE WHEN c.propina_metodo = 'transferencia' THEN COALESCE(c.propina, 0) ELSE 0 END)::float AS monto,
+              ARRAY(SELECT f.id FROM comprobantes_pago f WHERE f.cuenta_id = c.id ORDER BY f.id) AS fotos
+       FROM cuentas_mesa c LEFT JOIN mesas m ON m.id = c.mesa_id
+       WHERE c.negocio_id = $1 AND c.estado = 'pagada' AND ($2::int IS NULL OR c.turno_caja_id = $2)) t
+     WHERE monto > 0 ORDER BY cerrada_en DESC LIMIT 200`, [negocioId, turno]);
+  res.json(rows);
 }));
 
 r.post('/cuentas/:ref/anular', h(async (req, res) => {

@@ -82,7 +82,7 @@ PWA para el celular con la que Yoni administra sus negocios (restaurante, discot
 ## Cómo funciona la caja (fase 2)
 
 1. El encargado abre la caja con la base. Por defecto se sugiere la del último cierre.
-2. Toca una mesa, agrega platos y cobra. Puede dividir el pago entre efectivo, transferencia (marcando si llegó a Nequi o a Bancolombia) y tarjeta (Bold), y la app calcula las vueltas.
+2. Toca una mesa, agrega platos y cobra. Puede dividir el pago entre efectivo, transferencia (con foto del comprobante; la del restaurante entra a Bancolombia y la de la discoteca a Nequi) y tarjeta (Bold), y la app calcula las vueltas.
 3. Los gastos pagados con la plata de la caja (hielo, gas…) se registran ahí mismo y se descuentan del efectivo esperado.
 4. Al cerrar, cuenta el efectivo y ve si cuadra. **La base se queda en el negocio** y se entrega el resto.
 5. Yoni ve el cierre en *Cuentas por recibir* y toca **Recibí**. En ese momento se crean solos los movimientos de Finanzas:
@@ -221,7 +221,7 @@ Todo, menos la recepción de Yoni y la configuración del menú, funciona sin se
 - Inventario solo de insumos; los platos no descuentan ingredientes.
 - Proveedores: unos se pagan contra entrega y otros a crédito (`dias_credito`).
 - Empleados por turno o quincenales. La mayoría tiene horario fijo, que llena la semana sola, y el resto se asigna a mano.
-- Cuentas: el efectivo va directo a Yoni. **Nequi** es del restaurante y **Bancolombia** de la discoteca. La transferencia de un cliente se marca a cuál de las dos llegó, y la tarjeta entra por **Bold**.
+- Cuentas: el efectivo va directo a Yoni. Las transferencias del restaurante entran a **Bancolombia** y las de la discoteca a **Nequi** (cambió el 2026-12-22; antes era al revés). No se escoge al cobrar, y la tarjeta entra por **Bold**.
 - Sin propina.
 - La Estación tiene zonas con consumo mínimo, las reservas guardan su consumo mínimo y algunos eventos cobran cover.
 

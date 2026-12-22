@@ -1803,3 +1803,19 @@ body:has(.carta-tema-noche) { --c-fondo-body: #110f1a; }
 .hoy-secos { margin-top: 8px; padding: 10px; border-radius: 14px; background: var(--superficie-2); }
 .hoy-secos > small { display: block; margin-bottom: 8px; }
 .hoy-btn.luego { background: transparent; color: inherit; border-style: dashed; font-weight: 600; font-size: 14px; }
+
+/* Comprobantes de transferencia */
+.comprobante { background: var(--superficie-2); border-radius: 12px; padding: 10px 12px; margin: 10px 0; }
+.comprobante p { margin: 0 0 8px; }
+.botones-foto { display: flex; gap: 8px; }
+.botones-foto .boton { flex: 1; cursor: pointer; }
+.botones-foto .ocupado { opacity: .6; }
+.comprobante-fotos { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; }
+.comprobante-fotos span { position: relative; }
+.comprobante-fotos img { width: 72px; height: 96px; object-fit: cover; border-radius: 10px; border: 1px solid var(--borde); display: block; }
+.comprobante-fotos button { position: absolute; top: -8px; right: -8px; width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--borde); background: var(--superficie); color: var(--texto); display: grid; place-items: center; padding: 0; }
+.transferencia { padding: 8px 0; border-bottom: 1px solid var(--borde); }
+.transferencia .crece small { display: block; }
+.foto-grande { position: fixed; inset: 0; z-index: 200; background: rgba(0, 0, 0, .9); display: grid; place-items: center; color: #fff; }
+.foto-grande img { width: 100vw; height: 100dvh; max-width: none; max-height: none; object-fit: contain; }
+.foto-grande .icono { position: absolute; top: 14px; right: 14px; color: #fff; background: rgba(0, 0, 0, .5); border-radius: 50%; }
