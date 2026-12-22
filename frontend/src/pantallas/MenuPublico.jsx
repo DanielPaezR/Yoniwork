@@ -115,7 +115,7 @@ export default function MenuPublico() {
       }
       const r = await api('POST', `${ruta}/pedido`, {
         client_uuid: uuid(),
-        items: lineas.map(x => ({ menu_item_id: x.item.id, cantidad: x.cantidad, notas: x.notas, plato_dia: x.plato_dia, presentacion_id: x.presentacion_id, elegidas: x.elegidas, sin: x.sin, extras: x.extras, adiciones: x.adiciones, bebida: x.bebida })),
+        items: lineas.map(x => ({ menu_item_id: x.item.id, cantidad: x.cantidad, notas: x.notas, plato_dia: x.plato_dia, seco: x.seco, presentacion_id: x.presentacion_id, elegidas: x.elegidas, sin: x.sin, extras: x.extras, adiciones: x.adiciones, bebida: x.bebida })),
         ...(dom ? { ...misDatos, entrega, pago: misDatos.pago || 'efectivo', paga_con: (misDatos.pago || 'efectivo') === 'efectivo' ? misDatos.paga_con : null } : {}),
       })
       setCarrito({})
@@ -168,6 +168,7 @@ export default function MenuPublico() {
       <div className="crece">
         <strong>{pd.nombre}</strong>
         {pd.incluye && <small>{pd.incluye}</small>}
+        {pd.secos?.length > 0 && <small className="carta-opciones"><b>Seco:</b> {pd.secos.join(' · ')}</small>}
         {i.bebidas?.length > 0 && <small className="carta-opciones"><b>Bebida:</b> {i.bebidas.join(' · ')}</small>}
         <span className="carta-precio">{precioDe(i)}</span>
       </div>

@@ -150,7 +150,7 @@ export default function MiDia() {
         </div>
       </section>
 
-      {esMesero && negocio?.tipo !== 'discoteca' && <Link to="/menu-ciclo" className="ciclo-resumen tarjeta"><CalendarRange size={18} /><span className="crece">Ciclo del menú del día</span><ChevronRight size={16} /></Link>}
+      {esMesero && negocio?.tipo !== 'discoteca' && <Link to="/menu-ciclo" className="ciclo-resumen tarjeta"><CalendarRange size={18} /><span className="crece">Menú del día: escoger los de hoy</span><ChevronRight size={16} /></Link>}
 
       {/* ---------- compras que paga Yoni ---------- */}
       {!esMesero && negocio?.tipo !== 'discoteca' && (
@@ -213,7 +213,7 @@ export default function MiDia() {
               ))}
             </div>
           )}
-          <Link to="/menu-ciclo" className="ciclo-resumen"><CalendarRange size={18} /><span className="crece">Ciclo del menú del día</span><ChevronRight size={16} /></Link>
+          <Link to="/menu-ciclo" className="ciclo-resumen"><CalendarRange size={18} /><span className="crece">Menú del día: escoger los de hoy</span><ChevronRight size={16} /></Link>
         </section>
       )}
 

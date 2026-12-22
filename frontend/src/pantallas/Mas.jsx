@@ -14,7 +14,7 @@ export default function Mas({ usuario }) {
   const [clave, setClave] = useState(false)
   const opciones = [
     esAdmin && { a: '/dia', icono: ListChecks, titulo: 'Día de los encargados', sub: 'Tareas hechas y lo que se trajo (legumbres, tienda…)' },
-    !esDisco && { a: '/menu-ciclo', icono: CalendarRange, titulo: 'Ciclo del menú del día', sub: 'Qué trae cada día y hasta cuándo alcanza' },
+    !esDisco && { a: '/menu-ciclo', icono: CalendarRange, titulo: 'Menú del día', sub: 'Los platos de hoy, la lista guardada y el ciclo' },
     esMesero && { a: '/menu', icono: UtensilsCrossed, titulo: 'Agotados', sub: 'Marcar lo que se acabó y lo que volvió' },
     !esMesero && { a: '/menu', icono: UtensilsCrossed, titulo: 'Menú y mesas', sub: esAdmin ? 'Platos, precios, zonas y mesas' : esDisco ? 'Platos, precios, mesas y zonas de tu negocio' : 'Platos, precios y mesas de tu negocio' },
     { a: '/carta', icono: BookOpen, titulo: 'Carta y juegos', sub: esMesero ? 'Ver y compartir la carta, entregar premios de los juegos' : 'Ver la carta, copiar el enlace, portada y juegos para los clientes' },

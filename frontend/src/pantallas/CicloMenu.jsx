@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Plus, Trash2, Repeat, Copy, ChevronDown, ChevronUp } from 'lucide-react'
 import Cabecera from '../componentes/Cabecera'
+import PlatosDeHoy from '../componentes/PlatosDeHoy'
 import { useDatos, pedir, sesion } from '../servicios/api'
 import { negocioCaja } from '../servicios/caja'
 import { fechaLarga, hoy } from '../utils/formato'
@@ -68,7 +69,7 @@ export default function CicloMenu() {
 
   return (
     <>
-      <Cabecera titulo="Ciclo del menú" ayuda="ciclo" alVolver={() => navegar(-1)} />
+      <Cabecera titulo="Menú del día" ayuda="ciclo" alVolver={() => navegar(-1)} />
       {!usuario?.negocio_id && restaurantes.length > 1 && (
         <div className="chips">
           {restaurantes.map(n => (
@@ -77,9 +78,17 @@ export default function CicloMenu() {
           ))}
         </div>
       )}
+      {negocioId && (
+        <section className="tarjeta" key={negocioId}>
+          <h2>Platos de hoy</h2>
+          <PlatosDeHoy negocioId={negocioId} alCambiar={recargar} />
+        </section>
+      )}
       {!form && <p className="tenue">Cargando…</p>}
       {form && (
         <>
+          <h2>Ciclo (opcional)</h2>
+          <p className="tenue pequeño">Si lo armas, cada día salen solos los platos que tocan. Lo que marques arriba manda solo por hoy.</p>
           <section className={`tarjeta ciclo-estado ${fin && fin < hoyIso ? 'vencido' : faltan <= 2 ? 'por-acabar' : ''}`}>
             {fin && fin >= hoyIso ? (
               <>

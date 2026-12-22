@@ -37,18 +37,15 @@ function etiquetaBebidas(valor, permitidas) {
   return [...cuenta].map(([b, n]) => (n > 1 ? `${n}× ${b}` : b)).join(' + ');
 }
 
-// El menú del día se escoge por plato: los platos que el ciclo trae para
-// hoy (Sopa, Pollo sudado, Cerdo asado…), cada uno con su botón.
+// El menú del día se escoge por plato: los de hoy (Sopa de guineo, Pollo
+// sudado…), cada uno con su botón y, si trae varios, los secos para escoger.
 async function platosDelDia(db, negocioId) {
-  const { cicloDe } = require('../rutas/dia');
-  const c = await cicloDe(db, negocioId);
-  const d = c?.dias.find(x => x.fecha === c.hoy);
-  const todos = (d?.platos || [])
-    .map(p => ({ nombre: String(p.nombre || '').trim(), incluye: String(p.incluye || '').trim() }))
-    .filter(p => p.nombre);
-  // Todo lo que está en el ciclo es un plato para escoger (un botón cada uno).
-  return { platos: todos, acompanan: [] };
+  const { platosHoy } = require('../rutas/dia');
+  return (await platosHoy(db, negocioId)).platos.map(({ nombre, incluye, secos }) => ({ nombre, incluye, secos }));
 }
+
+// "Carne molida" → "Seco con carne molida" (igual que el frontend).
+const nombreSeco = s => (/^seco/i.test(s) ? s : `Seco ${/^(con|de) /i.test(s) ? '' : 'con '}${s.charAt(0).toLowerCase()}${s.slice(1)}`);
 
 async function conOpciones(db, items) {
   if (!items.length) return items;
@@ -76,8 +73,8 @@ async function conOpciones(db, items) {
     ...i,
     presentaciones: pres.rows.filter(p => p.item_id === i.id).map(({ item_id, ...p }) => p),
     ingredientes: ings.rows.filter(g => g.item_id === i.id).map(({ item_id, ...g }) => g),
-    platos_dia: deMenuDia.get(i.id)?.platos || [],
-    ...(deMenuDia.has(i.id) ? { acompanan_dia: deMenuDia.get(i.id).acompanan } : {}),
+    platos_dia: deMenuDia.get(i.id) || [],
+    ...(deMenuDia.has(i.id) ? { es_menu_dia: true } : {}), // aunque hoy no hayan escogido los platos
     incluye_bebida: deBebida.has(i.id),
     bebidas: deBebida.get(i.id) || [],
   }));
@@ -168,14 +165,18 @@ async function armarLinea(db, negocioId, linea, { publico = false } = {}) {
   // Un grupo que se llama como algo que quitaron (Chocolate) ya no aplica.
   const quitados = new Set(sin.map(g => g.nombre.trim().toLowerCase()));
   const elegidas = elegirDeGrupos(gruposDe(completo.ingredientes, g => aplica(g) && !quitados.has((g.grupo || '').trim().toLowerCase())), ids(linea.elegidas), plato.nombre);
-  // Menú del día: cuál de los platos de hoy (si hay uno solo, ese).
-  if (completo.platos_dia.length) {
-    const pedido = String(linea.plato_dia || '').trim();
-    const pd = completo.platos_dia.length === 1 ? completo.platos_dia[0]
-      : completo.platos_dia.find(p => p.nombre.toLowerCase() === pedido.toLowerCase())
-        || (!publico && pedido ? { nombre: pedido.slice(0, 60) } : null); // uno de otro día, al cambiar algo ya pedido
-    if (!pd) throw new ErrorLinea(`Elige cuál plato del día es ${plato.nombre}`);
-    elegidas.unshift({ grupo: 'Plato del día', nombre: pd.nombre, precio: 0 });
+  // Menú del día: cuál de los platos de hoy (si hay uno solo, ese) y su seco.
+  const pedido = String(linea.plato_dia || '').trim();
+  if (completo.platos_dia.length || (completo.es_menu_dia && pedido && !publico)) {
+    const pd = completo.platos_dia.find(p => p.nombre.toLowerCase() === pedido.toLowerCase())
+      || (!pedido && completo.platos_dia.length === 1 ? completo.platos_dia[0] : null)
+      || (!publico && pedido ? { nombre: pedido.slice(0, 80), secos: null } : null); // uno que ya quitaron de hoy, al cambiar algo ya pedido
+    if (!pd) throw new ErrorLinea(pedido ? `${pedido.slice(0, 80)} ya no está en el menú de hoy` : `Elige cuál plato del día es ${plato.nombre}`);
+    const seco = String(linea.seco || '').trim().slice(0, 60);
+    const s = !pd.secos ? seco || null
+      : pd.secos.find(x => nombreSeco(x).toLowerCase() === nombreSeco(seco).toLowerCase()) || (pd.secos.length === 1 ? pd.secos[0] : null);
+    if (pd.secos?.length && !s) throw new ErrorLinea(`Elige el seco de ${pd.nombre}: ${pd.secos.join(' o ').toLowerCase()}`);
+    elegidas.unshift({ grupo: 'Plato del día', nombre: pd.nombre, precio: 0 }, ...(s ? [{ grupo: 'Seco del día', nombre: nombreSeco(s), precio: 0 }] : []));
   }
   precio += elegidas.reduce((a, e) => a + e.precio, 0);
   precio += extras.reduce((a, g) => a + g.precio, 0);

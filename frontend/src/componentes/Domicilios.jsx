@@ -11,6 +11,7 @@ import { escribir, uuid, useDatos, pedir } from '../servicios/api'
 import { refCuenta, totalDe } from '../servicios/caja'
 import { pesos, pesosCorto, fechaLarga } from '../utils/formato'
 import { Hoja } from './InventarioHojas'
+import PlatosDeHoy from './PlatosDeHoy'
 
 const minutos = f => Math.max(0, Math.floor((Date.now() - new Date(f)) / 60000))
 const leer = k => { try { return JSON.parse(localStorage.getItem(k)) } catch { return null } }
@@ -145,7 +146,7 @@ function MenuDelDia({ negocioId, negocio, alCerrar }) {
   const { datos, recargar } = useDatos(`/caja/menu-dia?negocio_id=${negocioId}`)
   const [texto, setTexto] = useState(null)
   const [aviso, setAviso] = useState('')
-  const valor = texto ?? (datos?.texto || datos?.del_ciclo?.texto || '')
+  const valor = texto ?? (datos?.texto || datos?.texto_platos || '')
   const enlace = datos?.domicilio_token ? `${location.origin}/d/${datos.domicilio_token}` : null
   const dia = new Date().toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long' })
 
@@ -187,7 +188,8 @@ function MenuDelDia({ negocioId, negocio, alCerrar }) {
       {!datos && <p className="tenue">Cargando…</p>}
       {datos && (
         <>
-          <p className="tenue pequeño">Escríbelo en la mañana. Se manda por WhatsApp con el enlace para que pidan solos o te respondan.</p>
+          <p className="tenue pequeño">Toca los platos que hay hoy. Con eso salen los botones del pedido y el mensaje de WhatsApp.</p>
+          <PlatosDeHoy negocioId={negocioId} alCambiar={recargar} />
           <Link to="/menu-ciclo" className="ciclo-resumen">
             <CalendarRange size={18} />
             <span className="crece">{datos.del_ciclo
@@ -195,9 +197,13 @@ function MenuDelDia({ negocioId, negocio, alCerrar }) {
               : datos.ciclo_fin ? <>El ciclo no cubre hoy (llegó hasta el {fechaLarga(datos.ciclo_fin)})</> : <>Arma el ciclo del menú y sale solo cada día</>}</span>
             <ChevronRight size={16} />
           </Link>
+          <h3>Mensaje para WhatsApp</h3>
           <textarea className="campo menu-dia-texto" rows={8} value={valor} placeholder={'Sopa de …\nArroz, frijoles, ensalada\nPollo o cerdo\nJugo de …\n$17.000'}
             onChange={e => setTexto(e.target.value)} />
-          {!valor && !datos.del_ciclo && datos.anterior && (
+          {datos.texto_platos && valor.trim() !== datos.texto_platos.trim() && (
+            <button className="boton chico" onClick={() => guardar('')}>Volver a poner los platos de hoy</button>
+          )}
+          {!valor && datos.anterior && (
             <button className="boton chico" onClick={() => setTexto(datos.anterior.texto)}>Usar el último ({new Date(datos.anterior.fecha).toLocaleDateString('es-CO', { weekday: 'long', timeZone: 'UTC' })})</button>
           )}
           {texto !== null && <button className="boton" onClick={() => guardar()}>Guardar</button>}

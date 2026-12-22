@@ -12,12 +12,21 @@ const NOTAS_RAPIDAS = ['Sin sal', 'Poco picante', 'Bien asado', 'Término medio'
 // generales = adiciones de la carta (porción de arroz, huevo…) que se pueden sumar.
 // puestos = cuántos puestos tiene la mesa (para pasar el plato a otra persona).
 // alCambiarPlato = el cliente cambió de opinión: cambiarlo por otro plato.
-export default function ElegirPlato({ plato, inicial = {}, generales = [], publico = false, conBebida = publico, repartir = true, aviso = null, textoBoton = 'Agregar', puestos = 0, alAgregar, alQuitar, alCambiarPlato, alCerrar }) {
+export default function ElegirPlato({ plato: platoCarta, inicial = {}, generales = [], publico = false, conBebida = publico, repartir = true, aviso = null, textoBoton = 'Agregar', puestos = 0, alAgregar, alQuitar, alCambiarPlato, alCerrar }) {
+  // Al cambiar algo ya pedido, su plato del día sigue saliendo aunque ya lo
+  // hayan quitado de los de hoy.
+  const plato = useMemo(() => {
+    const lista = platoCarta.platos_dia || []
+    if (publico || !inicial.plato_dia || lista.some(x => x.nombre === inicial.plato_dia)) return platoCarta
+    return { ...platoCarta, platos_dia: [...lista, { nombre: inicial.plato_dia, incluye: '', secos: inicial.seco ? [inicial.seco] : [] }] }
+  }, [platoCarta])
   const [presId, setPresId] = useState(inicial.presentacion_id || presentacionDe(plato)?.id || null)
   const [sin, setSin] = useState(inicial.sin || [])
   const [elegidas, setElegidas] = useState(inicial.elegidas || [])
   const delDia = plato.platos_dia || []
-  const [platoDia, setPlatoDia] = useState(delDia.some(x => x.nombre === inicial.plato_dia) ? inicial.plato_dia : null)
+  const [platoDia, setPlatoDia] = useState(delDia.some(x => x.nombre === inicial.plato_dia) ? inicial.plato_dia : delDia.length === 1 ? delDia[0].nombre : null)
+  const [seco, setSeco] = useState(inicial.seco || null)
+  const secos = delDia.find(x => x.nombre === platoDia)?.secos || []
   const [extras, setExtras] = useState(inicial.extras || [])
   const [adics, setAdics] = useState(inicial.adiciones || [])
   // El mesero anota las bebidas al final del pedido (no con cada plato);
@@ -28,7 +37,7 @@ export default function ElegirPlato({ plato, inicial = {}, generales = [], publi
   const [cantidad, setCantidad] = useState(inicial.cantidad || 1)
   const [llevar, setLlevar] = useState(!!inicial.llevar)
   const [puesto, setPuesto] = useState(inicial.puesto || null)
-  const linea = useMemo(() => armar(plato, { plato_dia: platoDia, presentacion_id: presId, elegidas, sin, extras, adiciones: adics, bebida, llevar }, generales), [plato, platoDia, presId, elegidas, sin, extras, adics, bebida, llevar, generales])
+  const linea = useMemo(() => armar(plato, { plato_dia: platoDia, seco, presentacion_id: presId, elegidas, sin, extras, adiciones: adics, bebida, llevar }, generales), [plato, platoDia, seco, presId, elegidas, sin, extras, adics, bebida, llevar, generales])
   const aplican = ingredientesDe(plato, presId)
   const grupos = gruposDe(plato, presId, sin)
   // Elegir una opción del grupo (reemplaza la que estaba de ese grupo).
@@ -63,7 +72,7 @@ export default function ElegirPlato({ plato, inicial = {}, generales = [], publi
     if (d > 0 && repartidas + 1 > cantidad) setCantidad(c => Math.min(50, c + 1))
   }
   const lineaCon = k => armar(plato, {
-    plato_dia: platoDia,
+    plato_dia: platoDia, seco,
     presentacion_id: presId, sin, extras, adiciones: adics, llevar,
     bebida: objetivo?.tipo === 'bebida' ? k : bebida,
     elegidas: objetivo?.tipo === 'grupo' ? [...elegidas.filter(x => !objetivo.grupo.opciones.some(o => o.id === x)), Number(k)] : elegidas,
@@ -116,7 +125,7 @@ export default function ElegirPlato({ plato, inicial = {}, generales = [], publi
     <div className="hoja-fondo" onClick={alCerrar}>
       <div className="hoja hoja-alta elegir-plato" onClick={e => e.stopPropagation()}>
         <div className="hoja-titulo">
-          <h2>{plato.nombre}</h2>
+          <h2>{delDia.length === 1 ? delDia[0].nombre : plato.nombre}</h2>
           <button className="icono" onClick={alCerrar} aria-label="Cerrar"><X size={20} /></button>
         </div>
         {publico && plato.descripcion && <p className="tenue">{plato.descripcion}</p>}
@@ -140,6 +149,16 @@ export default function ElegirPlato({ plato, inicial = {}, generales = [], publi
                 <button key={x.nombre} className={`ep-ing elegir ${platoDia === x.nombre ? 'activo' : ''}`} onClick={() => setPlatoDia(x.nombre)}>
                   {x.nombre}{x.incluye && <small> · {x.incluye}</small>}
                 </button>
+              ))}
+            </div>
+          </div>
+        )}
+        {secos.length > 1 && (
+          <div>
+            <h3>{publico ? '¿Con qué seco?' : `Seco de ${platoDia}`} <small className="ep-requerido">{linea.seco ? '✓' : 'Elige uno'}</small></h3>
+            <div className="ep-ingredientes">
+              {secos.map(s => (
+                <button key={s} className={`ep-ing elegir ${linea.seco === s ? 'activo' : ''}`} onClick={() => setSeco(s)}>{s}</button>
               ))}
             </div>
           </div>

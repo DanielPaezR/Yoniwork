@@ -11,7 +11,7 @@ const { datosDomicilio, costoEnvio, agregarEnvio } = require('../helpers/domicil
 const { autenticar, requiereRol, puedeVerNegocio } = require('../middleware/auth');
 const { avisar } = require('../helpers/notificaciones');
 const { armarLinea, ErrorLinea, nuevaComanda, bebidasDeHoy, etiquetaBebidas } = require('../helpers/platos');
-const { cicloDe, textoDia } = require('./dia');
+const { cicloDe, textoDia, platosHoy } = require('./dia');
 
 const r = express.Router();
 r.use(autenticar);
@@ -660,6 +660,7 @@ r.get('/menu-dia', h(async (req, res) => {
   const delCiclo = ciclo?.dias.find(d => d.fecha === ciclo.hoy);
   res.set('Cache-Control', 'no-store').json({
     texto: hoy?.texto || '', bebidas: hoy?.bebidas || [], bebidas_fijas: n?.bebidas_fijas || [], anterior: antes || null, domicilio_token: n?.domicilio_token || null,
+    texto_platos: textoDia((await platosHoy(pool, negocioId)).platos),
     del_ciclo: delCiclo && delCiclo.platos.length ? { dia: delCiclo.dia, total: ciclo.dias.length, texto: textoDia(delCiclo.platos) } : null,
     ciclo_fin: ciclo?.fin || null,
   });

@@ -30,7 +30,11 @@ function fechasCiclo(inicio, n, saltaDomingo) {
   }
   return l;
 }
-const textoDia = platos => platos.map(p => (p.incluye ? `• ${p.nombre}: ${p.incluye}` : `• ${p.nombre}`)).join('\n');
+const textoSecos = s => (s?.length ? `seco: ${s.join(' o ').toLowerCase()}` : '');
+const textoDia = platos => platos.map(p => {
+  const detalle = [p.incluye, textoSecos(p.secos)].filter(Boolean).join(' · ');
+  return detalle ? `• ${p.nombre}: ${detalle}` : `• ${p.nombre}`;
+}).join('\n');
 
 async function cicloDe(db, negocioId) {
   const { rows: [c] } = await db.query(
@@ -51,10 +55,171 @@ async function menuDeHoy(negocioId) {
   const hoy = hoyColombia();
   const { rows: [m] } = await pool.query('SELECT texto FROM menu_dia WHERE negocio_id = $1 AND fecha = $2', [negocioId, hoy]);
   if (m?.texto) return m.texto;
-  const c = await cicloDe(pool, negocioId);
-  const d = c?.dias.find(x => x.fecha === hoy);
-  return d && d.platos.length ? textoDia(d.platos) : '';
+  return textoDia((await platosHoy(pool, negocioId)).platos);
 }
+
+// ==================== lista de platos del día ====================
+const igualNombre = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
+const listaPlatos = async (db, negocioId) => (await db.query(
+  'SELECT id, nombre, incluye, secos FROM menu_platos_dia WHERE negocio_id = $1 AND activo ORDER BY lower(nombre)', [negocioId])).rows;
+
+// Los platos de hoy: los que marcaron en la lista o, si no han marcado, los
+// que trae el ciclo. de = 'lista' | 'ciclo' | null (hoy no hay ninguno).
+async function platosHoy(db, negocioId) {
+  const { rows: [m] } = await db.query('SELECT platos FROM menu_dia WHERE negocio_id = $1 AND fecha = $2', [negocioId, hoyColombia()]);
+  const lista = await listaPlatos(db, negocioId);
+  if (Array.isArray(m?.platos)) {
+    const platos = m.platos.map(id => lista.find(p => p.id === Number(id))).filter(Boolean);
+    return { de: 'lista', platos, lista };
+  }
+  const c = await cicloDe(db, negocioId);
+  const platos = (c?.dias.find(x => x.fecha === c.hoy)?.platos || [])
+    .map(p => ({ nombre: String(p.nombre || '').trim(), incluye: String(p.incluye || '').trim() })).filter(p => p.nombre)
+    .filter((p, i, l) => l.findIndex(x => igualNombre(x.nombre, p.nombre)) === i)
+    .map(p => {
+      const g = lista.find(x => igualNombre(x.nombre, p.nombre));
+      return { id: g?.id || null, nombre: p.nombre, incluye: p.incluye || g?.incluye || '', secos: g?.secos || [] };
+    });
+  return { de: platos.length ? 'ciclo' : null, platos, lista };
+}
+
+// Lo que se escribe en el ciclo queda también en la lista.
+async function ciclosALista(db, negocioId, platos) {
+  const porNombre = new Map();
+  for (const p of platos) {
+    const k = p.nombre.trim().toLowerCase();
+    if (!k) continue;
+    if (!porNombre.has(k)) porNombre.set(k, { nombre: p.nombre.trim(), incluyen: new Set() });
+    if (p.incluye) porNombre.get(k).incluyen.add(p.incluye);
+  }
+  for (const { nombre, incluyen } of porNombre.values()) {
+    await db.query(
+      `INSERT INTO menu_platos_dia (negocio_id, nombre, incluye) VALUES ($1, $2, $3)
+       ON CONFLICT (negocio_id, lower(nombre)) WHERE activo
+       DO UPDATE SET incluye = CASE WHEN EXCLUDED.incluye <> '' THEN EXCLUDED.incluye ELSE menu_platos_dia.incluye END`,
+      [negocioId, nombre, incluyen.size === 1 ? [...incluyen][0] : '']);
+  }
+}
+
+async function enTransaccion(fn) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const x = await fn(client);
+    await client.query('COMMIT');
+    return x;
+  } catch (e) { await client.query('ROLLBACK'); throw e; } finally { client.release(); }
+}
+
+// Deja la selección de hoy guardada (con candado: dos personas pueden estar
+// marcando a la vez) y la cambia con fn(ids) → ids.
+async function cambiarHoy(db, negocioId, fn) {
+  await db.query('SELECT pg_advisory_xact_lock(4243, $1)', [negocioId]);
+  let h = await platosHoy(db, negocioId);
+  if (h.platos.some(p => !p.id)) {
+    await ciclosALista(db, negocioId, h.platos);
+    h = await platosHoy(db, negocioId);
+  }
+  await db.query(
+    `INSERT INTO menu_dia (negocio_id, fecha, texto, platos) VALUES ($1, $2, '', $3)
+     ON CONFLICT (negocio_id, fecha) DO UPDATE SET platos = EXCLUDED.platos, actualizado_en = now()`,
+    [negocioId, hoyColombia(), JSON.stringify(fn(h.platos.map(p => p.id)))]);
+}
+
+async function estadoPlatos(negocioId) {
+  const h = await platosHoy(pool, negocioId);
+  const c = await cicloDe(pool, negocioId);
+  return {
+    de: h.de, platos: h.lista, hoy: h.platos,
+    ciclo_hoy: Boolean(c?.dias.find(d => d.fecha === c.hoy)?.platos.length),
+  };
+}
+
+function platoDeBody(b) {
+  const secos = (Array.isArray(b.secos) ? b.secos : []).map(s => texto(s, 50)).filter(Boolean);
+  return {
+    nombre: texto(b.nombre, 80), incluye: texto(b.incluye, 200),
+    secos: secos.filter((s, i) => secos.findIndex(x => igualNombre(x, s)) === i).slice(0, 8),
+  };
+}
+const REPETIDO = 'Ya hay un plato con ese nombre en la lista';
+
+r.get('/menu-platos', autenticar, async (req, res) => {
+  const negocioId = negocioDe(req, res); if (!negocioId) return;
+  res.set('Cache-Control', 'no-store').json(await estadoPlatos(negocioId));
+});
+
+// Marcar o quitar un plato de hoy: { id, hoy } · volver a los del ciclo: { ciclo: true }
+r.put('/menu-platos/hoy', autenticar, async (req, res) => {
+  const negocioId = negocioDe(req, res); if (!negocioId) return;
+  const b = req.body || {};
+  if (b.ciclo) {
+    await pool.query('UPDATE menu_dia SET platos = NULL, actualizado_en = now() WHERE negocio_id = $1 AND fecha = $2', [negocioId, hoyColombia()]);
+  } else {
+    const { rows: [p] } = await pool.query('SELECT id FROM menu_platos_dia WHERE id = $1 AND negocio_id = $2 AND activo', [Number(b.id) || 0, negocioId]);
+    if (!p) return res.status(404).json({ error: 'Ese plato ya no está en la lista' });
+    await enTransaccion(db => cambiarHoy(db, negocioId, ids => [...ids.filter(x => x !== p.id), ...(b.hoy === false ? [] : [p.id])]));
+  }
+  res.json(await estadoPlatos(negocioId));
+});
+
+// Plato nuevo: { nombre, incluye, secos: ['Carne molida', 'Carne de res'], hoy }
+r.post('/menu-platos', autenticar, async (req, res) => {
+  const negocioId = negocioDe(req, res); if (!negocioId) return;
+  const p = platoDeBody(req.body || {});
+  if (!p.nombre) return res.status(400).json({ error: 'Escribe el nombre del plato' });
+  try {
+    await enTransaccion(async db => {
+      const { rows: [n] } = await db.query(
+        'INSERT INTO menu_platos_dia (negocio_id, nombre, incluye, secos) VALUES ($1, $2, $3, $4) RETURNING id',
+        [negocioId, p.nombre, p.incluye, JSON.stringify(p.secos)]);
+      if (req.body.hoy) await cambiarHoy(db, negocioId, ids => [...ids.filter(x => x !== n.id), n.id]);
+    });
+  } catch (e) {
+    if (e.code === '23505') return res.status(409).json({ error: REPETIDO });
+    throw e;
+  }
+  res.status(201).json(await estadoPlatos(negocioId));
+});
+
+async function platoPermitido(req, res) {
+  const { rows: [p] } = await pool.query('SELECT * FROM menu_platos_dia WHERE id = $1 AND activo', [Number(req.params.id) || 0]);
+  if (!p || !puedeVerNegocio(req.usuario, p.negocio_id)) { res.status(404).json({ error: 'Ese plato ya no está en la lista' }); return null; }
+  return p;
+}
+
+r.put('/menu-platos/:id', autenticar, async (req, res) => {
+  const antes = await platoPermitido(req, res); if (!antes) return;
+  const p = platoDeBody(req.body || {});
+  if (!p.nombre) return res.status(400).json({ error: 'Escribe el nombre del plato' });
+  try {
+    await enTransaccion(async db => {
+      await db.query('UPDATE menu_platos_dia SET nombre = $2, incluye = $3, secos = $4 WHERE id = $1', [antes.id, p.nombre, p.incluye, JSON.stringify(p.secos)]);
+      // El cambio también va a los días del ciclo que tienen este plato.
+      const { rows } = await db.query(
+        'SELECT d.ciclo_id, d.dia, d.platos FROM menu_ciclo_dias d JOIN menu_ciclos c ON c.id = d.ciclo_id WHERE c.negocio_id = $1 AND c.activo FOR UPDATE OF d', [antes.negocio_id]);
+      for (const d of rows) {
+        if (!d.platos.some(x => igualNombre(x.nombre || '', antes.nombre))) continue;
+        const platos = d.platos.map(x => (!igualNombre(x.nombre || '', antes.nombre) ? x
+          : { ...x, nombre: p.nombre, incluye: !x.incluye || x.incluye === antes.incluye ? p.incluye : x.incluye }));
+        await db.query('UPDATE menu_ciclo_dias SET platos = $3 WHERE ciclo_id = $1 AND dia = $2', [d.ciclo_id, d.dia, JSON.stringify(platos)]);
+      }
+    });
+  } catch (e) {
+    if (e.code === '23505') return res.status(409).json({ error: REPETIDO });
+    throw e;
+  }
+  res.json(await estadoPlatos(antes.negocio_id));
+});
+
+r.post('/menu-platos/:id/quitar', autenticar, async (req, res) => {
+  const p = await platoPermitido(req, res); if (!p) return;
+  await enTransaccion(async db => {
+    if ((await platosHoy(db, p.negocio_id)).platos.some(x => x.id === p.id)) await cambiarHoy(db, p.negocio_id, ids => ids.filter(x => x !== p.id));
+    await db.query('UPDATE menu_platos_dia SET activo = false WHERE id = $1', [p.id]);
+  });
+  res.json(await estadoPlatos(p.negocio_id));
+});
 
 r.get('/menu-ciclo', autenticar, async (req, res) => {
   const negocioId = negocioDe(req, res); if (!negocioId) return;
@@ -87,6 +252,7 @@ r.put('/menu-ciclo', autenticar, async (req, res) => {
     for (const [i, platos] of dias.entries()) {
       await client.query('INSERT INTO menu_ciclo_dias (ciclo_id, dia, platos) VALUES ($1, $2, $3)', [c.id, i + 1, JSON.stringify(platos)]);
     }
+    await ciclosALista(client, negocioId, dias.flat());
     await client.query('COMMIT');
   } catch (e) {
     await client.query('ROLLBACK'); throw e;
@@ -293,3 +459,4 @@ module.exports = r;
 module.exports.menuDeHoy = menuDeHoy;
 module.exports.cicloDe = cicloDe;
 module.exports.textoDia = textoDia;
+module.exports.platosHoy = platosHoy;
