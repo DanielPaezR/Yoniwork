@@ -224,7 +224,7 @@ function Abono({ cliente, esAdmin, alCerrar, alGuardar }) {
       const r = await escribir(`/clientes/${cliente.id}/abonos`, { negocio_id: cliente.negocio_id, monto, metodo, nota, directo, client_uuid: id }, { descripcion: `Abono de ${cliente.nombre} ${pesos(monto)}` })
       if (metodo === 'transferencia') {
         try { for (const imagen of fotos) await escribir(`/clientes/abonos/${id}/comprobante`, { imagen }, { descripcion: `Comprobante del abono de ${cliente.nombre}` }) }
-        catch (e) { alert(`El abono quedó guardado, pero la foto no: ${e.message}\n\nPuedes subirla en Caja → Transferencias.`) }
+        catch (e) { alert(`El abono quedó guardado, pero la foto no: ${e.message}\n\n${esAdmin ? 'Puedes subirla en Caja → Transferencias.' : 'Mándasela a Yoni por WhatsApp.'}`) }
       }
       if (r.pendiente) alert('Sin señal: el abono se envía solo cuando vuelva.')
       alGuardar()

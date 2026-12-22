@@ -6,7 +6,7 @@
 // una caja abierta antes de las 6 a. m. cuenta para el día anterior.
 const express = require('express');
 const { pool } = require('../db');
-const { autenticar, puedeVerNegocio } = require('../middleware/auth');
+const { autenticar, puedeVerNegocio, requiereRol } = require('../middleware/auth');
 const { masDias, lunesDe, hoyColombia } = require('../helpers/fechas');
 const { resumenTurno } = require('./caja');
 const { calcularNomina } = require('./personal');
@@ -26,7 +26,7 @@ async function negociosDe(usuario) {
 }
 
 // ==================== INDICADORES ====================
-r.get('/inicio', async (req, res) => {
+r.get('/inicio', requiereRol('admin'), async (req, res) => {
   const negocios = await negociosDe(req.usuario);
   const ids = negocios.map(n => n.id);
   const hoy = diaNegocio();

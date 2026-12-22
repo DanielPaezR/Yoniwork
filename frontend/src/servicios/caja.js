@@ -6,7 +6,7 @@ import { useDatos, usePendientes, sesion } from './api'
 
 const vacioResumen = base => ({
   base, ventas_total: 0, por_metodo: { efectivo: 0, tarjeta: 0, transferencia: 0, fiado: 0 }, abonos: { total: 0, efectivo: 0, tarjeta: 0, transferencia: 0, lista: [] },
-  transferencias_por_cuenta: [], gastos_total: 0, gastos_cantidad: 0, efectivo_esperado: base,
+  propinas: { total: 0, cuentas: 0, efectivo: 0 }, transferencias_por_cuenta: [], gastos_total: 0, gastos_cantidad: 0, efectivo_esperado: base,
   cuentas_pagadas: 0, ticket_promedio: 0, cuentas_abiertas: 0, cuentas_abiertas_total: 0, platos_top: [],
 })
 
@@ -53,6 +53,7 @@ export function aplicarPendientes(estado, pendientes, negocioId) {
       e.gastos.unshift({ id: null, client_uuid: b.client_uuid, monto: Number(b.monto), descripcion: b.descripcion,
         creado_en: new Date(p.creado).toISOString(), pendiente: true })
       e.resumen.gastos_total += Number(b.monto)
+      if ('a_entregar' in e.resumen) e.resumen.a_entregar -= Number(b.monto)
       e.resumen.gastos_cantidad++
     } else if (m) {
       const cuenta = e.cuentas.find(c => coincide(c, m[1]))
@@ -86,9 +87,13 @@ export function aplicarPendientes(estado, pendientes, negocioId) {
         }
       } else if (m[2] === 'pagar') {
         e.cuentas = e.cuentas.filter(c => c !== cuenta)
-        for (const pago of b.pagos || []) e.resumen.por_metodo[pago.metodo] = (e.resumen.por_metodo[pago.metodo] || 0) + Number(pago.monto)
-        e.resumen.ventas_total += totalDe(cuenta) - (Number(b.descuento) || 0)
-        e.resumen.cuentas_pagadas++
+        if (e.resumen.por_metodo) {
+          for (const pago of b.pagos || []) e.resumen.por_metodo[pago.metodo] = (e.resumen.por_metodo[pago.metodo] || 0) + Number(pago.monto)
+          e.resumen.ventas_total += totalDe(cuenta) - (Number(b.descuento) || 0)
+          e.resumen.cuentas_pagadas++
+        } else for (const pago of b.pagos || []) if (pago.metodo === 'efectivo') e.resumen.a_entregar += Number(pago.monto)
+        if (b.propina?.metodo === 'efectivo' && e.resumen.propinas) e.resumen.propinas.efectivo += Number(b.propina.monto)
+        if (b.propina && 'total' in (e.resumen.propinas || {})) { e.resumen.propinas.total += Number(b.propina.monto); e.resumen.propinas.cuentas++ }
       } else {
         e.cuentas = e.cuentas.filter(c => c !== cuenta)
       }
@@ -103,8 +108,9 @@ export function aplicarPendientes(estado, pendientes, negocioId) {
         for (const k of ['nombre', 'telefono', 'direccion', 'pago_previsto']) if (b[k] !== undefined) c[k] = b[k]
         if (b.jugos_sin_cobrar !== undefined) { c.jugos_sin_cobrar = b.jugos_sin_cobrar; cuadrarExtras(c, e.precio_bebida_extra) }
       }
-    } else if (/^\/clientes\/\d+\/abonos$/.test(p.ruta) && esDeAqui(p) && !b.directo && e.resumen?.abonos) {
-      if (b.metodo in e.resumen.abonos) { e.resumen.abonos[b.metodo] += Number(b.monto); e.resumen.abonos.total += Number(b.monto) }
+    } else if (/^\/clientes\/\d+\/abonos$/.test(p.ruta) && esDeAqui(p) && !b.directo && e.resumen) {
+      if (!e.resumen.abonos) { if (b.metodo === 'efectivo' && 'a_entregar' in e.resumen) e.resumen.a_entregar += Number(b.monto) }
+      else if (b.metodo in e.resumen.abonos) { e.resumen.abonos[b.metodo] += Number(b.monto); e.resumen.abonos.total += Number(b.monto) }
     } else if (p.ruta.startsWith('/caja/items/')) {
       const ref = p.ruta.slice('/caja/items/'.length)
       for (const c of e.cuentas) {
@@ -121,8 +127,11 @@ export function aplicarPendientes(estado, pendientes, negocioId) {
       e = { turno: null, base_sugerida: e.turno.base_inicial, cerrado_local: true }
     }
   }
-  if (e.resumen?.por_metodo) { // el mesero no recibe la plata del turno
+  if (e.resumen?.por_metodo) { // la plata del turno solo la recibe Yoni
     e.resumen.efectivo_esperado = e.resumen.base + e.resumen.por_metodo.efectivo + (e.resumen.abonos?.efectivo || 0) - e.resumen.gastos_total
+    e.resumen.a_entregar = e.resumen.efectivo_esperado - e.resumen.base
+  }
+  if (e.resumen && 'a_entregar' in e.resumen) {
     e.resumen.cuentas_abiertas = e.cuentas.length
     e.resumen.cuentas_abiertas_total = e.cuentas.reduce((a, c) => a + totalDe(c), 0)
   }

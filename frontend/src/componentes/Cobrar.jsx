@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { X, Banknote, CreditCard, Smartphone, HeartHandshake, NotebookPen } from 'lucide-react'
-import { useDatos, escribir } from '../servicios/api'
+import { useDatos, escribir, sesion } from '../servicios/api'
 import ElegirCliente from './ElegirCliente'
 import BotonesFoto from './BotonesFoto'
 import { DetalleCuenta } from './DetalleCuenta'
@@ -73,7 +73,7 @@ export default function Cobrar({ negocioId, cuenta, titulo, total, anticipo = 0,
       if (montos.transferencia > 0 || (propina > 0 && metodoPropina === 'transferencia')) {
         try {
           for (const imagen of fotos) await escribir(`/caja/cuentas/${refCuenta(cuenta)}/comprobante`, { imagen }, { descripcion: `Comprobante ${titulo}` })
-        } catch (e) { alert(`La cuenta quedó cobrada, pero la foto no se guardó: ${e.message}\n\nPuedes subirla en Caja → Transferencias.`) }
+        } catch (e) { alert(`La cuenta quedó cobrada, pero la foto no se guardó: ${e.message}\n\n${sesion.usuario()?.rol === 'admin' ? 'Puedes subirla en Caja → Transferencias.' : 'Mándasela a Yoni por WhatsApp.'}`) }
       }
       alCobrar()
     } catch (e) {

@@ -220,11 +220,21 @@ r.get('/estado', h(async (req, res) => {
      ORDER BY id LIMIT 1`, [negocioId]);
   const { rows: [n] } = await pool.query('SELECT precio_bebida_extra::float AS precio FROM negocios WHERE id = $1', [negocioId]);
   for (const c of cuentas.rows || cuentas) c.atienden = quienesEstan(c.id);
-  // El mesero no ve plata del turno (ventas, efectivo, gastos).
+  // El mesero no ve plata del turno (ventas, efectivo, gastos). El encargado
+  // tampoco ve ventas, efectivo ni transferencias: solo cuánto entrega al cerrar.
   const deMesero = req.usuario.rol === 'mesero';
+  const platos_top = resumen.platos_top.map(({ nombre, cantidad }) => ({ nombre, cantidad }));
+  const visible = req.usuario.rol === 'admin' ? resumen
+    : deMesero ? { platos_top, cuentas_abiertas: resumen.cuentas_abiertas }
+      : {
+        platos_top, cuentas_abiertas: resumen.cuentas_abiertas, cuentas_abiertas_total: resumen.cuentas_abiertas_total,
+        base: resumen.base, a_entregar: resumen.efectivo_esperado - resumen.base,
+        gastos_total: resumen.gastos_total, gastos_cantidad: resumen.gastos_cantidad,
+        propinas: { efectivo: resumen.propinas.efectivo },
+      };
   res.json({
     turno: { id: turno.id, abierto_en: turno.abierto_en, base_inicial: Number(turno.base_inicial) },
-    resumen: deMesero ? { platos_top: resumen.platos_top.map(({ nombre, cantidad }) => ({ nombre, cantidad })), cuentas_abiertas: resumen.cuentas_abiertas } : resumen,
+    resumen: visible,
     precio_bebida_extra: n.precio,
     cuentas, gastos: deMesero ? [] : gastos.rows, evento: evento || null, llamados,
   });
@@ -609,16 +619,17 @@ r.post('/cuentas/:ref/comprobante', h(async (req, res) => {
 r.get('/comprobantes/:id', h(async (req, res) => {
   if (!/^\d+$/.test(req.params.id)) throw new ErrorNegocio('No existe', 404);
   const { rows: [f] } = await pool.query(
-    `SELECT p.imagen, p.tipo, COALESCE(c.negocio_id, cl.negocio_id) AS negocio_id FROM comprobantes_pago p
+    `SELECT p.imagen, p.tipo, p.cuenta_id, COALESCE(c.negocio_id, cl.negocio_id) AS negocio_id FROM comprobantes_pago p
      LEFT JOIN cuentas_mesa c ON c.id = p.cuenta_id
      LEFT JOIN cliente_movimientos a ON a.id = p.abono_id LEFT JOIN clientes cl ON cl.id = a.cliente_id WHERE p.id = $1`, [req.params.id]);
   if (!f) throw new ErrorNegocio('No existe', 404);
-  if (!puedeVerNegocio(req.usuario, f.negocio_id)) throw new ErrorNegocio('Sin acceso', 403);
+  // Los de las cuentas cobradas los revisa Yoni; el encargado ve los de abonos de clientes.
+  if (!puedeVerNegocio(req.usuario, f.negocio_id) || (f.cuenta_id && req.usuario.rol !== 'admin')) throw new ErrorNegocio('Sin acceso', 403);
   res.set('Cache-Control', 'private, no-store').json({ imagen: `data:${f.tipo};base64,${f.imagen.toString('base64')}` });
 }));
 
 // Cuentas cobradas de un turno, con cada plato, su precio y cómo pagaron.
-r.get('/ventas', h(async (req, res) => {
+r.get('/ventas', requiereRol('admin'), h(async (req, res) => {
   const negocioId = negocioPermitido(req);
   if (!/^\d{1,9}$/.test(req.query.turno_id || '')) throw new ErrorNegocio('Falta el turno');
   const { rows } = await pool.query(
@@ -637,7 +648,7 @@ r.get('/ventas', h(async (req, res) => {
 }));
 
 // Transferencias cobradas (las últimas, o las de un turno) con sus fotos.
-r.get('/transferencias', h(async (req, res) => {
+r.get('/transferencias', requiereRol('admin'), h(async (req, res) => {
   const negocioId = negocioPermitido(req);
   const turno = /^\d+$/.test(req.query.turno_id || '') ? Number(req.query.turno_id) : null;
   const { rows } = await pool.query(
@@ -864,8 +875,10 @@ r.post('/domicilios/enlace', h(async (req, res) => {
 // ---------- cierre ----------
 r.post('/cerrar', h(async (req, res) => {
   const negocioId = negocioPermitido(req);
-  const contado = Number(req.body.efectivo_contado);
-  if (!(contado >= 0)) throw new ErrorNegocio('Escribe cuánto efectivo contaste');
+  // Yoni cuenta la caja; el encargado solo dice cuánto entrega (la base se queda).
+  const porEntrega = req.body.efectivo_contado == null && req.body.efectivo_entregado != null;
+  const cifra = Number(porEntrega ? req.body.efectivo_entregado : req.body.efectivo_contado ?? NaN);
+  if (!(cifra >= 0)) throw new ErrorNegocio('Escribe cuánto efectivo contaste');
   await transaccion(async db => {
     const { rows: [turno] } = await db.query(
       `SELECT * FROM turnos_caja WHERE negocio_id = $1 AND estado = 'abierto' FOR UPDATE`, [negocioId]);
@@ -892,6 +905,8 @@ r.post('/cerrar', h(async (req, res) => {
 
     const resumen = await resumenTurno(db, turno);
     const base = Number(turno.base_inicial);
+    // Sin nada que entregar (los gastos se comieron parte de la base) queda lo que debe haber.
+    const contado = !porEntrega ? cifra : cifra === 0 ? Math.max(0, Math.min(base, resumen.efectivo_esperado)) : base + cifra;
     // La base se queda en el negocio; lo demás se le entrega a Yoni.
     const entregado = Math.max(0, contado - base);
     await db.query(
@@ -910,7 +925,7 @@ r.post('/cerrar', h(async (req, res) => {
         (diferencia < 0 ? ` · faltaron ${plata(-diferencia)}` : diferencia > 0 ? ` · sobraron ${plata(diferencia)}` : ' · cuadró'),
       url: '/caja', etiqueta: `cierre-${turno.id}`,
     });
-    res.json({ ok: true, id: turno.id, diferencia: contado - resumen.efectivo_esperado, entregado });
+    res.json({ ok: true, id: turno.id, entregado, ...(req.usuario.rol === 'admin' ? { diferencia: contado - resumen.efectivo_esperado } : {}) });
   });
 }));
 
@@ -937,7 +952,7 @@ r.get('/turnos', requiereRol('admin'), h(async (req, res) => {
   res.json(rows);
 }));
 
-r.get('/turnos/:id', h(async (req, res) => {
+r.get('/turnos/:id', requiereRol('admin'), h(async (req, res) => {
   const { rows: [turno] } = await pool.query('SELECT * FROM turnos_caja WHERE id = $1', [req.params.id]);
   if (!turno) throw new ErrorNegocio('No existe', 404);
   if (!puedeVerNegocio(req.usuario, turno.negocio_id)) throw new ErrorNegocio('Sin acceso', 403);
