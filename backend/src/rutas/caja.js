@@ -232,14 +232,15 @@ r.get('/estado', h(async (req, res) => {
   const { rows: [n] } = await pool.query('SELECT precio_bebida_extra::float AS precio FROM negocios WHERE id = $1', [negocioId]);
   for (const c of cuentas.rows || cuentas) c.atienden = quienesEstan(c.id);
   // El mesero no ve plata del turno (ventas, efectivo, gastos). El encargado
-  // tampoco ve ventas, efectivo ni transferencias: solo cuánto entrega al cerrar.
+  // tampoco ve ventas ni transferencias: solo cuánto efectivo debería tener en la
+  // caja y, desde las 5 p. m., cuánto entrega.
   const deMesero = req.usuario.rol === 'mesero';
   const platos_top = resumen.platos_top.map(({ nombre, cantidad }) => ({ nombre, cantidad }));
   const visible = req.usuario.rol === 'admin' ? resumen
     : deMesero ? { platos_top, cuentas_abiertas: resumen.cuentas_abiertas }
       : {
         platos_top, cuentas_abiertas: resumen.cuentas_abiertas, cuentas_abiertas_total: resumen.cuentas_abiertas_total,
-        base: resumen.base, a_entregar: yaSeEntrega(turno) ? resumen.efectivo_esperado - resumen.base : null,
+        base: resumen.base, en_caja: resumen.efectivo_esperado, a_entregar: yaSeEntrega(turno) ? resumen.efectivo_esperado - resumen.base : null,
         gastos_total: resumen.gastos_total, gastos_cantidad: resumen.gastos_cantidad,
         propinas: { efectivo: resumen.propinas.efectivo },
       };

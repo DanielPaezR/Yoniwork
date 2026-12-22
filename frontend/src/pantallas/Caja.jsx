@@ -125,7 +125,14 @@ export default function Caja({ usuario }) {
 
       {e?.turno && (
         <>
-          {/* Cuánto se ha vendido y cuánto hay en caja solo lo ve Yoni. */}
+          {/* Cuánto se ha vendido y por dónde entró solo lo ve Yoni; el encargado, el efectivo que debería tener. */}
+          {!esAdmin && !esMesero && e.resumen.en_caja != null && (
+            <section className="tarjeta en-caja">
+              <div className="crece"><small>Deberías tener en la caja</small><strong>{pesos(e.resumen.en_caja)}</strong>
+                <small>Con la base de {pesos(e.resumen.base)}</small></div>
+              {e.resumen.propinas?.efectivo > 0 && <p>💛 Aparte, {pesos(e.resumen.propinas.efectivo)} de propinas</p>}
+            </section>
+          )}
           {esAdmin && <><section className="tarjeta periodo">
             <button onClick={() => setHoja('vendido')}><small>Vendido ›</small><strong>{pesosCorto(e.resumen.ventas_total)}</strong>
               <em className="tenue">{e.resumen.cuentas_pagadas} cuenta{e.resumen.cuentas_pagadas === 1 ? '' : 's'}</em></button>
