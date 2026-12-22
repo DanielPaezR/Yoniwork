@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Check, Volume2, VolumeX, ZoomIn, ZoomOut, Maximize, BellRing, Bike, QrCode, UserRound, Pencil } from 'lucide-react'
 import { desbloquearSonido, sonarTimbre, probarModo, elegirModo, modoSonido, diagnostico, MODOS } from '../servicios/sonido'
+import { tituloPlato } from '../servicios/platos'
 import '../cocina.css'
 
 // Cada cuánto pregunta si hay pedidos nuevos.
@@ -24,6 +25,20 @@ async function api(metodo, ruta, cuerpo) {
 // nombre del plato o por lo que eligieron (Proteína: pescado…).
 const PESCADO = /pescad|mojarra|trucha|bagre|tilapia|salm[oó]n|sierra|r[oó]balo|bocachico|cachama|corvina|merluza|bacalao|at[uú]n|camar[oó]n|marisc|ceviche|langostino|sudado de pesc/i
 const esPescado = i => PESCADO.test([i.nombre, i.opciones?.presentacion, ...(i.opciones?.elegidas || []).map(e => e.nombre)].filter(Boolean).join(' '))
+
+// El plato con su carne en un solo renglón: "Bandeja con chorizo", "Sopa de
+// guineo + pollo sudado". → { nombre, otras } (otras = lo demás que eligieron).
+const minuscula = t => t.charAt(0).toLowerCase() + t.slice(1)
+function platoCocina(i) {
+  const t = tituloPlato(i), el = t.opciones?.elegidas || []
+  const esCarne = e => /carne|prote|pesc|pollo/i.test(e.grupo || '')
+  const partes = [t.opciones?.presentacion && minuscula(t.opciones.presentacion),
+    ...el.filter(esCarne).map(e => (/^(con|sin|de|al|en) /i.test(e.nombre) ? minuscula(e.nombre) : `con ${minuscula(e.nombre)}`))]
+    .filter(Boolean).map(x => x.replace(/^con carne de (la |el )?/, 'con ')) // corto, para que quepa en un renglón
+  // La carta dice "Bandejas"; uno solo es "Bandeja con chorizo".
+  const base = i.cantidad === 1 && partes.length ? t.nombre.replace(/^(bandeja|seco)s$/i, '$1') : t.nombre
+  return { nombre: [base, ...partes].join(' '), otras: el.filter(e => !esCarne(e)) }
+}
 
 const leer = (k, d) => { try { return localStorage.getItem(k) ?? d } catch { return d } }
 const guardar = (k, v) => { try { localStorage.setItem(k, v) } catch {} }
@@ -188,7 +203,7 @@ export default function Cocina() {
   // Izquierda: los 3 más viejos que siguen vivos. Derecha: todo lo demás.
   const enPrincipal = pendientes.filter(c => !c.cancelada).slice(0, 3)
   const resto = pendientes.filter(c => !enPrincipal.includes(c))
-  const detalle = i => [i.opciones?.presentacion, ...(i.opciones?.elegidas || []).map(e => e.nombre),
+  const detalle = i => [...platoCocina(i).otras.map(e => e.nombre),
     ...(i.opciones?.sin || []).map(x => `SIN ${x}`), ...(i.opciones?.extras || []).map(e => `+ ${e.nombre}`),
     i.opciones?.bebida && `🥤 ${i.opciones.bebida}`, i.opciones?.llevar && '🥡 llevar'].filter(Boolean).join(' · ')
   const pedidoCola = c => {
@@ -200,7 +215,7 @@ export default function Cocina() {
           {c.para_llevar && <div className="cola-llevar">{c.domicilio ? (c.recogen ? '🛍️ Empacar · lo recogen' : '🛵 Empacar para domicilio') : '🥡 Todo para llevar'}</div>}
           {porHacer(c).map(i => (
             <div key={i.id} className={`cola-plato ${esPescado(i) ? 'pescado' : ''}`}>
-              <b>{i.cantidad}</b> <span>{esPescado(i) ? '🐟 ' : ''}{i.nombre}{detalle(i) && <small> — {detalle(i)}</small>}{i.notas && <i> “{i.notas}”</i>}</span>
+              <b>{i.cantidad}</b> <span>{esPescado(i) ? '🐟 ' : ''}{platoCocina(i).nombre}{detalle(i) && <small> — {detalle(i)}</small>}{i.notas && <i> “{i.notas}”</i>}</span>
             </div>
           ))}
         </>}
@@ -306,16 +321,15 @@ export default function Cocina() {
                   const listo = i.estado === 'listo'
                   if (i.estado === 'anulado') return (
                     <li key={i.id}><div className="comanda-item anulado"><b className="ci-cant">{i.cantidad}</b>
-                      <span className="ci-texto"><span className="ci-nombre">{i.nombre}</span><span className="ci-quitado">QUITARON ESTE PLATO</span></span></div></li>
+                      <span className="ci-texto"><span className="ci-nombre">{platoCocina(i).nombre}</span><span className="ci-quitado">QUITARON ESTE PLATO</span></span></div></li>
                   )
                   return (
                     <li key={i.id}>
                       <div className={`comanda-item ${listo ? 'listo' : ''} ${esPescado(i) ? 'pescado' : ''}`}>
                         <b className="ci-cant">{i.cantidad}</b>
                         <span className="ci-texto">
-                          <span className="ci-nombre">{esPescado(i) ? '🐟 ' : ''}{i.nombre}{i.puesto ? <small> · P{i.puesto}</small> : null}{i.cambiado_en && <em className="ci-cambio">CAMBIÓ</em>}</span>
-                          {i.opciones?.presentacion && <span className="ci-pres">{i.opciones.presentacion}</span>}
-                          {(i.opciones?.elegidas || []).map(e => <span key={e.grupo} className="ci-pres">{e.nombre}</span>)}
+                          <span className="ci-nombre">{esPescado(i) ? '🐟 ' : ''}{platoCocina(i).nombre}{i.puesto ? <small> · P{i.puesto}</small> : null}{i.cambiado_en && <em className="ci-cambio">CAMBIÓ</em>}</span>
+                          {platoCocina(i).otras.map(e => <span key={e.grupo} className="ci-pres">{e.nombre}</span>)}
                           {(i.opciones?.sin || []).map(x => <span key={x} className="ci-sin">SIN {x.toUpperCase()}</span>)}
                           {(i.opciones?.extras || []).map(e => <span key={e.nombre} className="ci-extra">+ {e.nombre.toUpperCase()}</span>)}
                           {i.opciones?.bebida && <span className="ci-bebida">🥤 {i.opciones.bebida}</span>}

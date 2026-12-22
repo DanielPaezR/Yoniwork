@@ -197,6 +197,10 @@ export function tituloPlato(i) {
   return { nombre, opciones: { ...i.opciones, elegidas: el.filter(e => !['Sopa del día', 'Seco del día'].includes(e.grupo)) } }
 }
 
+// La jarra para la mesa se anota como una bebida más (igual que el servidor).
+export const jarraDe = b => `Jarra de ${b.charAt(0).toLowerCase()}${b.slice(1)}`
+export const esJarra = b => /jarra de /i.test(b || '')
+
 // "Media · sin chicharrón · + huevo"
 export function textoOpciones(op) {
   if (!op) return ''

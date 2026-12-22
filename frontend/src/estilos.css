@@ -1888,3 +1888,8 @@ body:has(.carta-tema-noche) { --c-fondo-body: #110f1a; }
 .hoy-btn.partido.elegido .partido-menos { background: rgba(255, 255, 255, .16); }
 .ciclo-fijos { margin: 0; }
 .plato-hoy-marcar:disabled { opacity: 1; }
+
+/* Jarra de cada bebida del día */
+.jarra { display: flex; align-items: center; gap: 7px; min-height: 42px; padding: 0 12px; border: 1px solid var(--borde); border-radius: 99px; font-size: 15px; cursor: pointer; }
+.jarra input { width: 20px; height: 20px; margin: 0; accent-color: var(--primario-oscuro); }
+.jarra.activo { background: #8fd3ff; border-color: #8fd3ff; color: #10202f; }

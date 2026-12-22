@@ -4,7 +4,7 @@ import { useNavigate, useParams, useSearchParams, Link } from 'react-router-dom'
 import { Minus, Plus, Search, Clock, Trash2, Wallet, CalendarHeart, QrCode, ChefHat, Send, Check, Maximize2, X, Pencil, ShoppingCart, UtensilsCrossed, ChevronDown, Combine, Bike, Bell, Receipt } from 'lucide-react'
 import { escribir, uuid, pedir, sesion } from '../servicios/api'
 import { useCaja, refCuenta, refItem, totalDe } from '../servicios/caja'
-import { tieneOpciones, textoOpciones, claveLinea, generalesDe, sinPrecio, eleccionDe, armar, gruposDe, tituloPlato, precioSolo, precioSeco } from '../servicios/platos'
+import { tieneOpciones, textoOpciones, claveLinea, generalesDe, sinPrecio, eleccionDe, armar, gruposDe, tituloPlato, jarraDe, esJarra, precioSolo, precioSeco } from '../servicios/platos'
 import { pesos, pesosCorto } from '../utils/formato'
 import Cobrar from '../componentes/Cobrar'
 import ElegirPlato from '../componentes/ElegirPlato'
@@ -168,7 +168,10 @@ export default function Cuenta() {
   const bebidasNecesarias = objetivosBebida.reduce((a, x) => a + x.cantidad, 0)
   const opcionesBebida = [...new Set(objetivosBebida.flatMap(x => platoDe(x.menu_item_id).bebidas))]
   const bebidasAnotadas = opcionesBebida.reduce((a, b) => a + (bebidasPedidas[b] || 0), 0)
-  const faltanBebidas = Math.max(0, bebidasNecesarias - bebidasAnotadas)
+  // Con una jarra (anotada o ya pedida) la mesa se sirve de ahí: no falta nada.
+  const jarras = opcionesBebida.map(jarraDe).filter(j => bebidasPedidas[j])
+  const conJarra = jarras.length > 0 || cuenta.items.some(i => i.estado !== 'anulado' && esJarra(i.opciones?.bebida)) || borrador.some(l => esJarra(l.bebida))
+  const faltanBebidas = conJarra ? 0 : Math.max(0, bebidasNecesarias - bebidasAnotadas)
   const sumarBebida = (b, d) => setBebidasPedidas(m => {
     const n = Math.min(40, Math.max(0, (m[b] || 0) + d))
     const { [b]: _, ...resto } = m
@@ -185,6 +188,11 @@ export default function Cuenta() {
     const asignadas = objetivosBebida.map(() => [])
     objetivosBebida.forEach((x, k) => { while (asignadas[k].length < x.cantidad && bolsa.length) asignadas[k].push(bolsa.shift()) })
     for (let k = 0; bolsa.length && objetivosBebida.length; k++) asignadas[k % objetivosBebida.length].push(bolsa.shift())
+    // Las jarras van con un plato que haya quedado sin bebida (o con el primero).
+    for (const j of jarras) {
+      const k = asignadas.findIndex(a => !a.length)
+      asignadas[Math.max(0, k)].push(...Array(bebidasPedidas[j]).fill(j))
+    }
     return asignadas.map(etiqueta)
   }
   // Pone las bebidas a los platos ya enviados y devuelve las de los anotados (por clave).
@@ -707,12 +715,15 @@ export default function Cuenta() {
         <section id="bebidas-pedido" className="tarjeta bebidas-pedido">
           <div className="fila-titulo">
             <strong>🥤 ¿Qué bebidas pidieron?</strong>
-            <small className={faltanBebidas ? 'aviso-texto' : 'positivo'}>{faltanBebidas ? `${bebidasAnotadas} de ${bebidasNecesarias} · faltan ${faltanBebidas}` : `${bebidasAnotadas} anotada${bebidasAnotadas === 1 ? '' : 's'} ✓`}</small>
+            <small className={faltanBebidas ? 'aviso-texto' : 'positivo'}>{faltanBebidas ? `${bebidasAnotadas} de ${bebidasNecesarias} · faltan ${faltanBebidas}` : conJarra ? `jarra${bebidasAnotadas ? ` y ${bebidasAnotadas} más` : ' para la mesa'} ✓` : `${bebidasAnotadas} anotada${bebidasAnotadas === 1 ? '' : 's'} ✓`}</small>
           </div>
           <small className="tenue">{bebidasNecesarias === 1 ? 'Un plato' : `${bebidasNecesarias} platos`} sin bebida{enviadosSinBebida.length ? ` (${enviadosSinBebida.reduce((a, i) => a + i.cantidad, 0)} ya enviado${enviadosSinBebida.reduce((a, i) => a + i.cantidad, 0) === 1 ? '' : 's'})` : ''}. Se reparten solas en los platos.</small>
           {opcionesBebida.map(b => (
             <div key={b} className="bebida-fila">
               <span className="crece">{b}</span>
+              <label className={`jarra ${bebidasPedidas[jarraDe(b)] ? 'activo' : ''}`}>
+                <input type="checkbox" checked={!!bebidasPedidas[jarraDe(b)]} onChange={e => sumarBebida(jarraDe(b), e.target.checked ? 1 : -1)} aria-label={jarraDe(b)} /> Jarra
+              </label>
               <div className="contador grande">
                 <button onClick={() => sumarBebida(b, -1)} disabled={!bebidasPedidas[b]} aria-label={`Una ${b} menos`}><Minus size={18} /></button>
                 <span>{bebidasPedidas[b] || 0}</span>
@@ -721,7 +732,7 @@ export default function Cuenta() {
             </div>
           ))}
           {bebidasAnotadas > bebidasNecesarias && <small className="tenue">{bebidasAnotadas - bebidasNecesarias} de más: van repartidas como bebida extra.</small>}
-          {!anotadosSinBebida.length && bebidasAnotadas > 0 && (
+          {!anotadosSinBebida.length && bebidasAnotadas + jarras.length > 0 && (
             <button className="boton primario" onClick={soloBebidas}><Check size={18} /> Anotar bebidas en lo ya pedido</button>
           )}
         </section>

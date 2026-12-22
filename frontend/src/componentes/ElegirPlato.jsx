@@ -39,7 +39,7 @@ export default function ElegirPlato({ plato: platoCarta, inicial = {}, generales
   // El mesero anota las bebidas al final del pedido (no con cada plato);
   // aquí solo se muestran al cliente o al cambiar un plato ya enviado.
   const bebidas = conBebida ? plato.bebidas || [] : []
-  const [bebida, setBebida] = useState((plato.bebidas || []).includes(inicial.bebida) ? inicial.bebida : null)
+  const [bebida, setBebida] = useState(!publico || (plato.bebidas || []).includes(inicial.bebida) ? inicial.bebida || null : null)
   const [notas, setNotas] = useState(inicial.notas || '')
   const [cantidad, setCantidad] = useState(inicial.cantidad || 1)
   const [llevar, setLlevar] = useState(!!inicial.llevar)

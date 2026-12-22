@@ -20,7 +20,10 @@ async function bebidasDeHoy(db, negocioId) {
 // Una o varias bebidas de un plato, ya validadas contra las de hoy:
 // ['Jugo del día', 'Jugo del día', 'Guandolo'] o "2× Jugo del día + Guandolo"
 // → "2× Jugo del día + Guandolo". null = ninguna; undefined = alguna no va hoy.
-function etiquetaBebidas(valor, permitidas) {
+// El personal también puede anotar la jarra: "Jarra de guandolo" (sin precio).
+const jarraDe = b => `Jarra de ${b.charAt(0).toLowerCase()}${b.slice(1)}`;
+function etiquetaBebidas(valor, deHoy, jarras = true) {
+  const permitidas = [...deHoy, ...(jarras ? deHoy.map(jarraDe) : [])];
   const partes = Array.isArray(valor) ? valor.map(v => String(v)) : String(valor || '').split(' + ');
   const cuenta = new Map();
   for (const parte of partes.slice(0, 40)) {
@@ -266,7 +269,7 @@ async function armarLinea(db, negocioId, linea, { publico = false } = {}) {
   // final, cuando ofrece las bebidas, así que para él no es obligatoria.
   let bebida = null;
   if (completo.bebidas.length) {
-    bebida = etiquetaBebidas(linea.bebida, completo.bebidas) || null;
+    bebida = etiquetaBebidas(linea.bebida, completo.bebidas, !publico) || null;
     if (!bebida && publico) throw new ErrorLinea(`Elige la bebida del día de ${plato.nombre}`);
   }
 
