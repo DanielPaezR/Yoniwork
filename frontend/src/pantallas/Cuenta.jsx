@@ -575,7 +575,7 @@ export default function Cuenta() {
         <button className="icono" onClick={anular} aria-label="Anular cuenta"><Trash2 size={20} /></button>
       </Cabecera>
 
-      {esDomicilio && verPedido && <DatosDomicilio cuenta={cuenta} total={total} alGuardar={caja.recargar} />}
+      {esDomicilio && verPedido && <DatosDomicilio negocioId={negocioId} cuenta={cuenta} total={total} alGuardar={caja.recargar} />}
       {conmigo.length > 0 && (
         <p className="aviso otro-mesero">👥 {conmigo.map(p => p.nombre.split(' ')[0]).join(' y ')} también {conmigo.length === 1 ? 'tiene' : 'tienen'} abierta esta cuenta
           {conmigo.some(p => p.anotando) ? ` y está${conmigo.length === 1 ? '' : 'n'} anotando ${conmigo.reduce((a, p) => a + p.anotando, 0)} cosa${conmigo.reduce((a, p) => a + p.anotando, 0) === 1 ? '' : 's'} sin enviar. Pónganse de acuerdo para no pedir doble.` : '.'}</p>

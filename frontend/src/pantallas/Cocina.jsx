@@ -240,6 +240,7 @@ export default function Cocina() {
         <div className="cola-cabeza"><b>{c.domicilio ? '🛵 ' : ''}{nombreDe(c)}</b>{nuevas.includes(c.clave) && <em>NUEVO</em>}<small>{tiempo(m)}</small></div>
         {c.cancelada ? <div className="cola-cancelado">✕ CANCELARON ESTE PEDIDO</div> : <>
           {c.para_llevar && <div className="cola-llevar">{c.domicilio ? (c.recogen ? '🛍️ Empacar · lo recogen' : '🛵 Empacar para domicilio') : '🥡 Todo para llevar'}</div>}
+          {c.para_cuando && <div className="cola-llevar">🕐 {c.para_cuando}</div>}
           {juntarPlatos(porHacer(c)).map(i => (
             <div key={i.id} className={`cola-plato ${esPescado(i) ? 'pescado' : ''}`}>
               <b>{i.cantidad}</b> <span>{esPescado(i) ? '🐟 ' : ''}{platoCocina(i).nombre}{detalle(i) && <small> — {detalle(i)}</small>}{i.notas && <i> “{i.notas}”</i>}</span>
@@ -342,7 +343,7 @@ export default function Cocina() {
                 <span className="comanda-min">{m < 60 ? <><b>{m}</b> min</> : <><b>{Math.floor(m / 60)}</b> h {m % 60 ? `${m % 60} min` : ''}</>}</span>
               </div>
               {nuevas.includes(c.clave) ? <span className="comanda-nueva">NUEVO</span> : cambios.includes(c.clave) && <span className="comanda-nueva cambio">CAMBIÓ</span>}
-              {c.para_llevar && <div className="comanda-llevar">{c.domicilio ? (c.recogen ? '🛍️ EMPACAR · LO RECOGEN' : '🛵 EMPACAR PARA DOMICILIO') : '🥡 TODO PARA LLEVAR'}</div>}
+              {c.para_llevar && <div className="comanda-llevar">{c.domicilio ? (c.recogen ? '🛍️ EMPACAR · LO RECOGEN' : '🛵 EMPACAR PARA DOMICILIO') : '🥡 TODO PARA LLEVAR'}{c.para_cuando && <div>🕐 {c.para_cuando.toUpperCase()}</div>}</div>}
               <div className="comanda-avance"><i style={{ width: `${(hechos / Math.max(1, vivos(c).length)) * 100}%` }} /></div>
               <ul>
                 {juntarPlatos(c.items).map(i => {

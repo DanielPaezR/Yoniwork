@@ -27,7 +27,7 @@ r.get('/cocina/:token', async (req, res) => {
   const { rows } = await pool.query(
     `SELECT i.id, i.nombre, i.cantidad, i.notas, i.opciones, i.puesto, CASE WHEN i.estado = 'entregado' THEN 'listo' ELSE i.estado END AS estado, i.listo_en, i.creado_en, i.origen, i.cambiado_en, i.cambio, i.anulado_en,
             i.cuenta_id, k.id AS comanda_id, k.numero, k.creado_en AS comanda_en,
-            m.nombre AS mesa, z.nombre AS zona, c.nombre AS cuenta_nombre, c.tipo AS cuenta_tipo, c.para_llevar, c.entrega
+            m.nombre AS mesa, z.nombre AS zona, c.nombre AS cuenta_nombre, c.tipo AS cuenta_tipo, c.para_llevar, c.entrega, c.para_cuando
      FROM cuenta_items i
      JOIN cuentas_mesa c ON c.id = i.cuenta_id
      JOIN turnos_caja t ON t.id = c.turno_caja_id AND t.estado = 'abierto'
@@ -52,10 +52,11 @@ r.get('/cocina/:token', async (req, res) => {
         clave, comanda_id: i.comanda_id, numero: i.numero, cuenta_id: i.cuenta_id,
         mesa: i.mesa, zona: i.zona, nombre: i.cuenta_nombre, domicilio: i.cuenta_tipo === 'domicilio', origen: i.origen,
         para_llevar: i.para_llevar || i.cuenta_tipo === 'domicilio', recogen: i.cuenta_tipo === 'domicilio' && i.entrega === 'recoger',
+        para_cuando: i.cuenta_tipo === 'domicilio' && i.para_cuando && i.para_cuando !== 'Lo antes posible' ? i.para_cuando : null,
         creado_en: i.comanda_en || i.creado_en, items: [],
       });
     }
-    const { comanda_id, numero, comanda_en, mesa, zona, cuenta_nombre, cuenta_tipo, cuenta_id, para_llevar, entrega, ...item } = i;
+    const { comanda_id, numero, comanda_en, mesa, zona, cuenta_nombre, cuenta_tipo, cuenta_id, para_llevar, entrega, para_cuando, ...item } = i;
     grupos.get(clave).items.push(item);
   }
   const comandas = [...grupos.values()].map(g => {

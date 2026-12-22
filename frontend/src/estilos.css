@@ -1893,3 +1893,13 @@ body:has(.carta-tema-noche) { --c-fondo-body: #110f1a; }
 .jarra { display: flex; align-items: center; gap: 7px; min-height: 42px; padding: 0 12px; border: 1px solid var(--borde); border-radius: 99px; font-size: 15px; cursor: pointer; }
 .jarra input { width: 20px; height: 20px; margin: 0; accent-color: var(--primario-oscuro); }
 .jarra.activo { background: #8fd3ff; border-color: #8fd3ff; color: #10202f; }
+
+/* Lugar y hora de entrega de los domicilios */
+.hora-entrega { display: flex; align-items: center; gap: 8px; margin: 10px 0; padding: 6px 6px 6px 12px; border: 1px solid var(--borde); border-radius: 12px; font-weight: 700; }
+.hora-entrega span { flex: 1; font-size: 15px; }
+.hora-entrega select { min-width: 0; min-height: 42px; padding: 0 8px; border: 0; border-radius: 9px; background: var(--superficie-2); color: inherit; font: inherit; font-size: 16px; }
+.hora-entrega.elegida select { background: #8fd3ff; color: #10202f; }
+.dom-entrega { margin: 8px 0; }
+.dom-entrega h3 { margin: 0 0 4px; font-size: 15px; }
+.dom-entrega .campo { margin-bottom: 8px; }
+.barrios { margin-bottom: 6px; }

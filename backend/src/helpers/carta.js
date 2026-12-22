@@ -2,6 +2,7 @@
 const CAMPOS = {
   eslogan: 120, horario: 120, direccion: 140, telefono: 30, whatsapp: 20,
   instagram: 60, facebook: 80, mensaje: 200, tema: 20,
+  domicilio_zona: 120, domicilio_tiempo: 40,
 };
 const TEMAS = ['mirador', 'noche', 'claro'];
 

@@ -771,6 +771,16 @@ r.put('/menu-dia/bebidas-fijas', h(async (req, res) => {
   res.json({ bebidas });
 }));
 
+// Barrios a donde más han llevado (últimos 6 meses), para elegirlos de un toque.
+r.get('/barrios', h(async (req, res) => {
+  const negocioId = negocioPermitido(req);
+  const { rows } = await pool.query(
+    `SELECT mode() WITHIN GROUP (ORDER BY trim(barrio)) AS barrio FROM cuentas_mesa
+     WHERE negocio_id = $1 AND tipo = 'domicilio' AND estado <> 'anulada' AND trim(COALESCE(barrio, '')) <> '' AND abierta_en > now() - interval '6 months'
+     GROUP BY lower(trim(barrio)) ORDER BY count(*) DESC, 1 LIMIT 8`, [negocioId]);
+  res.json(rows.map(b => b.barrio));
+}));
+
 r.post('/domicilios/enlace', h(async (req, res) => {
   const negocioId = negocioPermitido(req);
   const { rows: [n] } = await pool.query('SELECT domicilio_token, bebidas_fijas FROM negocios WHERE id = $1', [negocioId]);
