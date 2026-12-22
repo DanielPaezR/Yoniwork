@@ -27,7 +27,7 @@ export default function PlatosDeHoy({ negocioId, alCambiar, soloLista }) {
       return false
     } finally { setOcupado(false) }
   }
-  const abrir = p => { setSeco(''); setForm(p ? { ...p } : { nombre: '', incluye: '', secos: [], tipo: null }) }
+  const abrir = p => { setSeco(''); setForm(p ? { ...p } : { nombre: '', incluye: '', secos: [], tipo: null, fijo: false }) }
   // Lo que quedó escrito sin tocar "Agregar" también cuenta.
   const secosDe = () => {
     const t = seco.trim()
@@ -35,7 +35,7 @@ export default function PlatosDeHoy({ negocioId, alCambiar, soloLista }) {
   }
   async function guardar(hoy) {
     if (!form.tipo) return alert('Elige si es sopa o seco')
-    const cuerpo = { tipo: form.tipo, nombre: form.nombre, incluye: form.incluye, secos: secosDe(), hoy }
+    const cuerpo = { tipo: form.tipo, nombre: form.nombre, incluye: form.incluye, secos: secosDe(), fijo: !!form.fijo, hoy }
     if (await mandar(form.id ? 'PUT' : 'POST', form.id ? `/menu-platos/${form.id}` : '/menu-platos', cuerpo)) setForm(null)
   }
 
@@ -47,7 +47,7 @@ export default function PlatosDeHoy({ negocioId, alCambiar, soloLista }) {
         <div className="platos-hoy-lista">
           {g.lista.map(p => (
             <button key={p.id} className="plato-hoy plato-guardado" onClick={() => abrir(p)}>
-              <span className="crece"><strong>{p.nombre}</strong>{p.secos.length > 0 && <small>Seco: {p.secos.join(' o ').toLowerCase()}</small>}</span>
+              <span className="crece"><strong>{p.fijo && '📌 '}{p.nombre}</strong>{p.secos.length > 0 && <small>Seco: {p.secos.join(' o ').toLowerCase()}</small>}</span>
               <Pencil size={16} />
             </button>
           ))}
@@ -84,6 +84,10 @@ export default function PlatosDeHoy({ negocioId, alCambiar, soloLista }) {
           </form>
         </div>
         )}
+        <label className="interruptor-fila">
+          <input type="checkbox" checked={!!form.fijo} onChange={e => setForm({ ...form, fijo: e.target.checked })} />
+          <span>📌 Va fijo todos los días</span>
+        </label>
         {form.id
           ? <button className="boton primario grande" disabled={ocupado || !form.nombre.trim()} onClick={() => guardar()}>Guardar</button>
           : <>
@@ -112,11 +116,12 @@ export default function PlatosDeHoy({ negocioId, alCambiar, soloLista }) {
       <small className="hoy-tipo">{g.titulo}</small>
       <div className="platos-hoy-lista">
         {g.lista.map(p => (
-          <div key={p.id} className={`plato-hoy ${esHoy(p) ? 'activo' : ''}`}>
-            <button className="plato-hoy-marcar" aria-pressed={esHoy(p)} disabled={ocupado} onClick={() => mandar('PUT', '/menu-platos/hoy', { id: p.id, hoy: !esHoy(p) })}>
-              <span className="plato-hoy-check">{esHoy(p) && <Check size={16} />}</span>
+          <div key={p.id} className={`plato-hoy ${esHoy(p) || p.fijo ? 'activo' : ''}`}>
+            <button className="plato-hoy-marcar" aria-pressed={esHoy(p) || p.fijo} disabled={ocupado || p.fijo} onClick={() => mandar('PUT', '/menu-platos/hoy', { id: p.id, hoy: !esHoy(p) })}>
+              <span className="plato-hoy-check">{(esHoy(p) || p.fijo) && <Check size={16} />}</span>
               <span className="crece">
                 <strong>{p.nombre}</strong>
+                {p.fijo && <small>📌 Todos los días</small>}
                 {p.incluye && <small>{p.incluye}</small>}
                 {p.secos.length > 0 && <small>Seco: {p.secos.join(' o ').toLowerCase()}</small>}
               </span>

@@ -65,10 +65,13 @@ async function menuDeHoy(negocioId) {
   return textoHoy(negocioId);
 }
 
-// Platos de la carta que van todos los días (sopa de frijoles…).
-const fijosDia = async negocioId => (await pool.query(
+// Lo que va todos los días: platos de la carta (sopa de frijoles…) y los de
+// la lista marcados como fijos (carne molida…).
+const fijosDia = async negocioId => [...(await pool.query(
   'SELECT nombre, fijo_dia_tipo AS tipo FROM menu_items WHERE negocio_id = $1 AND fijo_dia AND activo AND disponible ORDER BY orden, nombre', [negocioId]))
-  .rows.map(x => ({ nombre: x.nombre, tipo: tipoDia(x.nombre, x.tipo) }));
+  .rows.map(x => ({ nombre: x.nombre, tipo: tipoDia(x.nombre, x.tipo) })),
+...(await listaPlatos(pool, negocioId)).filter(p => p.fijo).map(({ nombre, incluye, tipo }) => ({ nombre, incluye, tipo }))]
+  .filter((x, i, l) => l.findIndex(y => igualNombre(x.nombre, y.nombre)) === i);
 // El menú de hoy en texto: los platos marcados y los fijos.
 async function textoHoy(negocioId) {
   const { platos } = await platosHoy(pool, negocioId);
@@ -80,7 +83,7 @@ async function textoHoy(negocioId) {
 // ==================== lista de platos del día ====================
 const igualNombre = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
 const listaPlatos = async (db, negocioId) => (await db.query(
-  'SELECT id, nombre, incluye, secos, tipo FROM menu_platos_dia WHERE negocio_id = $1 AND activo ORDER BY lower(nombre)', [negocioId]))
+  'SELECT id, nombre, incluye, secos, tipo, fijo FROM menu_platos_dia WHERE negocio_id = $1 AND activo ORDER BY lower(nombre)', [negocioId]))
   .rows.map(p => ({ ...p, tipo: tipoDia(p.nombre, p.tipo) }));
 
 // Los platos de hoy: los que marcaron en la lista o, si no han marcado, los
@@ -88,15 +91,17 @@ const listaPlatos = async (db, negocioId) => (await db.query(
 // En un día del ciclo con sus sopas y secos separados (cada plato con tipo),
 // los secos son los de ese día: no se suman los que la sopa trae en la lista
 // (solo = true; al marcar a mano se guarda como { id, solo }).
+// fijos = los de la lista que van siempre y no están ya entre los de hoy.
 async function platosHoy(db, negocioId) {
   const { rows: [m] } = await db.query('SELECT platos FROM menu_dia WHERE negocio_id = $1 AND fecha = $2', [negocioId, hoyColombia()]);
   const lista = await listaPlatos(db, negocioId);
+  const fijosCon = platos => lista.filter(p => p.fijo && !platos.some(x => igualNombre(x.nombre, p.nombre)));
   if (Array.isArray(m?.platos)) {
     const platos = m.platos.map(x => {
       const p = lista.find(y => y.id === Number(x?.id ?? x));
       return p && x?.solo ? { ...p, secos: [], solo: true } : p;
     }).filter(Boolean);
-    return { de: 'lista', platos, lista };
+    return { de: 'lista', platos, lista, fijos: fijosCon(platos) };
   }
   const c = await cicloDe(db, negocioId);
   const delDia = c?.dias.find(x => x.fecha === c.hoy)?.platos || [];
@@ -109,7 +114,7 @@ async function platosHoy(db, negocioId) {
       const tipo = tipoDia(p.nombre, p.tipo || g?.tipo), solo = separado && tipo === 'sopa';
       return { id: g?.id || null, nombre: p.nombre, incluye: p.incluye || g?.incluye || '', secos: solo ? [] : g?.secos || [], tipo, ...(solo ? { solo } : {}) };
     });
-  return { de: platos.length ? 'ciclo' : null, platos, lista };
+  return { de: platos.length ? 'ciclo' : null, platos, lista, fijos: fijosCon(platos) };
 }
 
 // Lo que se escribe en el ciclo queda también en la lista.
@@ -169,7 +174,7 @@ async function estadoPlatos(negocioId) {
 function platoDeBody(b) {
   const secos = (Array.isArray(b.secos) ? b.secos : []).map(s => texto(s, 50)).filter(Boolean);
   return {
-    nombre: texto(b.nombre, 80), incluye: texto(b.incluye, 200), tipo: TIPOS.includes(b.tipo) ? b.tipo : null,
+    nombre: texto(b.nombre, 80), incluye: texto(b.incluye, 200), tipo: TIPOS.includes(b.tipo) ? b.tipo : null, fijo: typeof b.fijo === 'boolean' ? b.fijo : null,
     secos: secos.filter((s, i) => secos.findIndex(x => igualNombre(x, s)) === i).slice(0, 8),
   };
 }
@@ -202,8 +207,8 @@ r.post('/menu-platos', autenticar, async (req, res) => {
   try {
     await enTransaccion(async db => {
       const { rows: [n] } = await db.query(
-        'INSERT INTO menu_platos_dia (negocio_id, nombre, incluye, secos, tipo) VALUES ($1, $2, $3, $4, $5) RETURNING id',
-        [negocioId, p.nombre, p.incluye, JSON.stringify(p.secos), p.tipo]);
+        'INSERT INTO menu_platos_dia (negocio_id, nombre, incluye, secos, tipo, fijo) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id',
+        [negocioId, p.nombre, p.incluye, JSON.stringify(p.secos), p.tipo, !!p.fijo]);
       if (req.body.hoy) await cambiarHoy(db, negocioId, ids => [...ids.filter(x => x !== n.id), n.id]);
     });
   } catch (e) {
@@ -225,7 +230,7 @@ r.put('/menu-platos/:id', autenticar, async (req, res) => {
   if (!p.nombre) return res.status(400).json({ error: 'Escribe el nombre del plato' });
   try {
     await enTransaccion(async db => {
-      await db.query('UPDATE menu_platos_dia SET nombre = $2, incluye = $3, secos = $4, tipo = COALESCE($5, tipo) WHERE id = $1', [antes.id, p.nombre, p.incluye, JSON.stringify(p.secos), p.tipo]);
+      await db.query('UPDATE menu_platos_dia SET nombre = $2, incluye = $3, secos = $4, tipo = COALESCE($5, tipo), fijo = COALESCE($6, fijo) WHERE id = $1', [antes.id, p.nombre, p.incluye, JSON.stringify(p.secos), p.tipo, p.fijo]);
       const viejos = tipoDia(antes.nombre, antes.tipo) === 'sopa' ? antes.secos || [] : [], nuevos = tipoDia(p.nombre, p.tipo || antes.tipo) === 'sopa' ? p.secos : [];
       const quitados = viejos.filter(s => !nuevos.some(x => igualNombre(x, s))), puestos = nuevos.filter(s => !viejos.some(x => igualNombre(x, s)));
       // Hoy: si le cambiaron los secos a la sopa, valen los que acaban de poner.
@@ -278,7 +283,7 @@ r.get('/menu-ciclo', autenticar, async (req, res) => {
     }
     deHoy.platos = l;
   }
-  res.set('Cache-Control', 'no-store').json({ hoy: hoyColombia(), ciclo, lista: h.lista });
+  res.set('Cache-Control', 'no-store').json({ hoy: hoyColombia(), ciclo, lista: h.lista, fijos: await fijosDia(negocioId) });
 });
 
 // Guarda el ciclo completo: { negocio_id, inicio, salta_domingo, dias: [{ platos: [{ nombre, incluye, tipo }] }] }

@@ -168,10 +168,11 @@ export default function CicloMenu() {
                 {abiertoAqui && (
                   <div className="ciclo-platos">
                     {GRUPOS.map(g => {
-                      const guardados = lista.filter(x => x.tipo === g.tipo && !d.platos.some(p => igual(p.nombre, x.nombre)))
+                      const guardados = lista.filter(x => x.tipo === g.tipo && !x.fijo && !d.platos.some(p => igual(p.nombre, x.nombre)))
                       return (
                         <div key={g.tipo} className="ciclo-grupo">
                           <h3>{g.titulo}</h3>
+                          {(datos?.fijos || []).some(f => f.tipo === g.tipo) && <p className="tenue pequeño ciclo-fijos">📌 Todos los días: <b>{datos.fijos.filter(f => f.tipo === g.tipo).map(f => f.nombre).join(' · ')}</b></p>}
                           {d.platos.map((p, j) => p.tipo === g.tipo && (
                             <div key={j} className="ciclo-plato">
                               <div className="fila">

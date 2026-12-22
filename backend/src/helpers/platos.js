@@ -41,7 +41,9 @@ function etiquetaBebidas(valor, permitidas) {
 // sudado…), cada uno con su botón y, si trae varios, los secos para escoger.
 async function platosDelDia(db, negocioId) {
   const { platosHoy } = require('../rutas/dia');
-  return (await platosHoy(db, negocioId)).platos.map(({ nombre, incluye, secos, tipo }) => ({ nombre, incluye, secos, tipo }));
+  const { platos, fijos } = await platosHoy(db, negocioId);
+  // Los fijos acompañan a los de hoy; si hoy no han escogido, no hay menú.
+  return (platos.length ? [...platos, ...fijos] : []).map(({ nombre, incluye, secos, tipo }) => ({ nombre, incluye, secos, tipo }));
 }
 
 const { tipoDia } = require('./tipoDia');
