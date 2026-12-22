@@ -61,6 +61,7 @@ export function aplicarPendientes(estado, pendientes, negocioId) {
           if (!(b.ids || []).includes(i.id)) continue
           if (b.estado === 'entregado' && ['pendiente', 'listo'].includes(i.estado)) i.estado = 'entregado'
           if (b.estado === 'listo' && ['pendiente', 'entregado'].includes(i.estado)) i.estado = 'listo'
+          if (b.estado === 'pendiente' && ['listo', 'entregado'].includes(i.estado)) i.estado = 'pendiente'
         }
       } else if (m[2] === 'items') {
         if (!cuenta.items.some(i => i.client_uuid === b.client_uuid)) {

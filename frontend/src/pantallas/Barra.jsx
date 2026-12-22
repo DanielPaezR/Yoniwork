@@ -136,9 +136,9 @@ export default function Barra() {
             <small className="tenue">{i.destino === 'cocina' ? 'Cocina' : esDisco ? 'Barra' : 'Bebida'} · {haceMin(i.creado_en)}{i.origen === 'qr' ? ' · QR' : ''}</small>
             {i.notas && <small className="nota-pedido">{i.notas}</small>}
           </div>
-          {i.estado === 'pendiente'
-            ? <button className="boton chico" disabled={ocupado} onClick={() => accion(() => pedir('PATCH', `/barra/items/${i.id}`, { estado: 'listo' }))}>Listo</button>
-            : <button className="boton chico exito" disabled={ocupado} onClick={() => accion(() => pedir('PATCH', `/barra/items/${i.id}`, { estado: 'entregado' }))}>Entregado</button>}
+          <button className="boton chico exito" disabled={ocupado} onClick={() => accion(() => pedir('PATCH', `/barra/items/${i.id}`, { estado: 'entregado' }))}>
+            <Check size={13} /> {i.cuenta_tipo === 'domicilio' ? 'Listo' : 'Entregado'}
+          </button>
         </div>
       ))}
       <p className="tenue centrado pequeño">Se actualiza solo cada pocos segundos.</p>

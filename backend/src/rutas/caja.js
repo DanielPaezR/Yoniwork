@@ -460,14 +460,19 @@ r.post('/cuentas/:ref/entregar', h(async (req, res) => {
 }));
 
 // Marcar platos desde la cuenta de la mesa (no todo sale al mismo tiempo):
-// estado 'listo' (de la cocina, o deshacer un entregado) o 'entregado'.
+// 'entregado', o 'pendiente' para deshacerlo (vuelve a la cocina). 'listo' solo
+// queda por celulares que no han recargado la app.
 r.post('/cuentas/:ref/estado-items', h(async (req, res) => {
   const cuenta = await buscarCuenta(pool, req, req.params.ref);
   if (cuenta.estado !== 'abierta') throw new ErrorNegocio('Esta cuenta ya se cerró');
   const ids = Array.isArray(req.body.ids) ? req.body.ids.map(Number).filter(Boolean).slice(0, 100) : [];
   const estado = req.body.estado;
-  if (!ids.length || !['listo', 'entregado'].includes(estado)) throw new ErrorNegocio('Falta qué marcar');
-  const { rowCount } = estado === 'listo'
+  if (!ids.length || !['pendiente', 'listo', 'entregado'].includes(estado)) throw new ErrorNegocio('Falta qué marcar');
+  const { rowCount } = estado === 'pendiente'
+    ? await pool.query(
+        `UPDATE cuenta_items SET estado = 'pendiente', listo_en = NULL, entregado_en = NULL
+         WHERE cuenta_id = $1 AND id = ANY($2::int[]) AND estado IN ('listo', 'entregado') AND menu_item_id IS NOT NULL`, [cuenta.id, ids])
+    : estado === 'listo'
     ? await pool.query(
         `UPDATE cuenta_items SET estado = 'listo', listo_en = COALESCE(listo_en, now()), entregado_en = NULL
          WHERE cuenta_id = $1 AND id = ANY($2::int[]) AND estado IN ('pendiente', 'entregado') AND menu_item_id IS NOT NULL`, [cuenta.id, ids])

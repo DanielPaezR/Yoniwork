@@ -55,7 +55,7 @@ export default function Cuenta() {
     return () => clearTimeout(t)
   }, [deshacer])
 
-  // La cuenta se refresca sola para ver lo que la cocina marca como listo.
+  // La cuenta se refresca sola para ver lo que hacen los demás en ella.
   useEffect(() => {
     const t = setInterval(() => { if (document.visibilityState === 'visible') caja.recargar() }, 10000)
     return () => clearInterval(t)
@@ -345,19 +345,12 @@ export default function Cuenta() {
     caja.recargar()
   }
 
-  // Marcar un plato desde la mesa: 'listo' o 'entregado' (no todo sale junto).
+  // Marcar un plato desde la mesa: 'entregado', o 'pendiente' para deshacer (no todo sale junto).
   async function marcarPlato(i, estado) {
     if (!i.id) return
-    const texto = estado === 'entregado' ? 'entregado' : i.estado === 'entregado' ? 'ya no está entregado' : 'listo'
+    const texto = estado === 'entregado' ? 'entregado' : 'todavía no ha salido'
     try {
       await escribir(`/caja/cuentas/${refC}/estado-items`, { ids: [i.id], estado }, { descripcion: `${titulo}: ${i.nombre} ${texto}` })
-    } catch (e) { alert(e.message) }
-    caja.recargar()
-  }
-
-  async function entregar(ids, todo = false) {
-    try {
-      await escribir(`/caja/cuentas/${refC}/entregar`, { ids, todo }, { descripcion: `${titulo}: entregado` })
     } catch (e) { alert(e.message) }
     caja.recargar()
   }
@@ -388,8 +381,7 @@ export default function Cuenta() {
     const anotados = borrador.filter(l => (l.puesto || 0) === p)
     if (enviados.length || anotados.length) grupos.push({ p, enviados, anotados })
   }
-  const listos = cuenta.items.filter(i => i.estado === 'listo' && i.menu_item_id)
-  const enCocina = cuenta.items.filter(i => i.estado === 'pendiente' && i.menu_item_id && i.destino === 'cocina').reduce((a, i) => a + i.cantidad, 0)
+  const enCocina = cuenta.items.filter(i => ['pendiente', 'listo'].includes(i.estado) && i.menu_item_id && i.destino === 'cocina').reduce((a, i) => a + i.cantidad, 0)
 
   return (
     <>
@@ -443,13 +435,6 @@ export default function Cuenta() {
       )}
       {cuenta.por_confirmar > 0 && (
         <Link to="/barra" className="aviso aviso-link"><QrCode size={15} /> Esta mesa pidió {cuenta.por_confirmar} cosa{cuenta.por_confirmar === 1 ? '' : 's'} por QR: confírmalas en Pedidos</Link>
-      )}
-      {listos.length > 0 && (
-        <button className="aviso-listo" onClick={() => entregar(listos.map(i => i.id).filter(Boolean))}>
-          <span className="campana">🔔</span>
-          <span className="crece"><strong>Listo para llevar:</strong> {listos.map(i => `${i.cantidad}× ${i.nombre}`).join(', ')}</span>
-          <span className="boton chico exito"><Check size={14} /> Ya lo llevé</span>
-        </button>
       )}
 
       {conCocina && platosDia.length > 0 && (
@@ -516,7 +501,7 @@ export default function Cuenta() {
                   ) : <strong>{i.cantidad > 1 && <b>{i.cantidad}× </b>}{i.nombre}</strong>}
                   {(i.opciones || i.notas) && <small className="opciones-item">{[textoOpciones(i.opciones), i.notas].filter(Boolean).join(' · ')}</small>}
                   {i.cambiado_en && i.estado !== 'entregado' && <small className="tag-cambio" title={i.cambio || ''}>✏️ Cambió{i.cambio ? ` · ${i.cambio.replace(/^Antes: /, 'antes ')}` : ''}</small>}
-                  <Estado item={i} alMarcar={estado => marcarPlato(i, estado)} />
+                  <Estado item={i} domicilio={esDomicilio} alMarcar={estado => marcarPlato(i, estado)} />
                 </div>
                 <div className="contador">
                   <button onClick={() => cambiar(i, i.cantidad - 1)} aria-label="Menos"><Minus size={16} /></button>
@@ -688,30 +673,26 @@ export default function Cuenta() {
   )
 }
 
-function Estado({ item, alMarcar }) {
+function Estado({ item, domicilio, alMarcar }) {
   if (!item.menu_item_id) return null
   if (item.pendiente) return <span className="estado-pill enviando"><Clock size={11} /> Sin señal, se envía solo</span>
-  if (item.estado === 'listo') return (
-    <span className="estado-fila">
-      <span className="estado-pill listo">🔔 Listo</span>
-      <button className="boton chico exito" onClick={() => alMarcar('entregado')}><Check size={13} /> Entregado</button>
-    </span>
-  )
-  if (item.estado === 'pendiente') {
+  // Un solo toque: lo que sale de la cocina se lleva de una a la mesa (en un
+  // domicilio solo queda listo; "Salió el domicilio" es aparte).
+  const hecho = domicilio ? 'Listo' : 'Entregado'
+  if (item.estado === 'pendiente' || item.estado === 'listo') {
     const donde = item.destino === 'barra' ? 'En barra' : 'En cocina'
     const m = item.creado_en ? minDesde(item.creado_en) : null
     return (
       <span className="estado-fila">
         <span className={`estado-pill preparando ${m >= 20 ? 'tarde' : ''}`}>{donde}{m !== null ? ` · ${m} min` : ''}{item.comanda ? ` · #${item.comanda}` : ''}</span>
-        <button className="boton chico" onClick={() => alMarcar('listo')}>Listo</button>
-        <button className="boton chico exito" onClick={() => alMarcar('entregado')}><Check size={13} /> Entregado</button>
+        <button className="boton chico exito" onClick={() => alMarcar('entregado')}><Check size={13} /> {hecho}</button>
       </span>
     )
   }
   if (item.estado === 'entregado') return (
     <span className="estado-fila">
-      <span className="estado-pill entregado"><Check size={11} /> Entregado</span>
-      <button className="texto-boton deshacer" onClick={() => confirm(`¿${item.nombre} todavía no se ha entregado?`) && alMarcar('listo')}>Deshacer</button>
+      <span className="estado-pill entregado"><Check size={11} /> {hecho}</span>
+      <button className="texto-boton deshacer" onClick={() => confirm(`¿${item.nombre} todavía no ha salido? Vuelve a aparecer en la cocina.`) && alMarcar('pendiente')}>Deshacer</button>
     </span>
   )
   return null

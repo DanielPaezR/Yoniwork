@@ -22,9 +22,10 @@ const DE_COCINA = `COALESCE(mc.destino, 'cocina') = 'cocina'`;
 r.get('/cocina/:token', async (req, res) => {
   const n = await negocioPorToken(req.params.token);
   if (!n) return res.status(404).json({ error: 'Este enlace de cocina ya no sirve. Pide el nuevo.' });
-  // Lo pendiente, y lo que se marcó listo hace poco (por si fue sin querer).
+  // Lo pendiente. Lo que el mesero ya entregó sigue chuleado mientras a esa
+  // comanda le falte algo (si se quitara, sonaría como si la hubieran cambiado).
   const { rows } = await pool.query(
-    `SELECT i.id, i.nombre, i.cantidad, i.notas, i.opciones, i.puesto, i.estado, i.listo_en, i.creado_en, i.origen, i.cambiado_en, i.cambio, i.anulado_en,
+    `SELECT i.id, i.nombre, i.cantidad, i.notas, i.opciones, i.puesto, CASE WHEN i.estado = 'entregado' THEN 'listo' ELSE i.estado END AS estado, i.listo_en, i.creado_en, i.origen, i.cambiado_en, i.cambio, i.anulado_en,
             i.cuenta_id, k.id AS comanda_id, k.numero, k.creado_en AS comanda_en,
             m.nombre AS mesa, z.nombre AS zona, c.nombre AS cuenta_nombre, c.tipo AS cuenta_tipo, c.para_llevar, c.entrega
      FROM cuenta_items i
@@ -36,7 +37,9 @@ r.get('/cocina/:token', async (req, res) => {
      LEFT JOIN mesas m ON m.id = c.mesa_id
      LEFT JOIN zonas z ON z.id = m.zona_id
      WHERE c.negocio_id = $1 AND c.estado <> 'anulada' AND i.menu_item_id IS NOT NULL AND ${DE_COCINA}
-       AND (i.estado = 'pendiente' OR (i.estado = 'listo' AND i.listo_en > now() - interval '15 minutes')
+       AND (i.estado = 'pendiente'
+            OR (i.estado IN ('listo', 'entregado') AND EXISTS (
+              SELECT 1 FROM cuenta_items f WHERE f.cuenta_id = i.cuenta_id AND f.comanda_id IS NOT DISTINCT FROM i.comanda_id AND f.estado = 'pendiente'))
             -- Lo que el personal quitó mientras estaba en la cocina se ve tachado 10 minutos.
             OR (i.estado = 'anulado' AND i.anulado_en > now() - interval '10 minutes'))
      ORDER BY COALESCE(k.creado_en, i.creado_en), i.id`, [n.id]);
