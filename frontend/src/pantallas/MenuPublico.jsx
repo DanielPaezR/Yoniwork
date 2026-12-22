@@ -160,14 +160,12 @@ export default function MenuPublico() {
   }
 
   // Hoy: un acceso directo por cada plato del menú del día (abre el plato ya escogido).
+  const menuPartes = datos.items.find(i => i.disponible && i.partes_dia)
   const hoy = datos.items.filter(i => i.disponible && i.platos_dia?.length)
-    .flatMap(i => (i.partes_dia
-      ? [...i.partes_dia.sopas.filter(x => !x.item_id).map(x => ({ item: i, plato: { ...x, tipo: 'sopa' }, inicial: { dia: { sopa: x.nombre, seco: null } } })),
-        ...i.partes_dia.secos.map(x => ({ item: i, plato: { ...x, tipo: 'seco' }, inicial: { dia: { sopa: null, seco: x.nombre } } }))]
-      : i.platos_dia.map(pd => ({ item: i, plato: pd, inicial: { plato_dia: pd.nombre } }))))
-    // … y los de la carta que van fijos todos los días.
-    .concat(datos.items.filter(i => i.disponible && i.fijo_dia && !i.platos_dia?.length).map(i => ({ item: i, plato: { nombre: i.nombre, incluye: i.descripcion, tipo: i.fijo_dia_tipo }, fijo: true })))
-  const enCarritoDia = (i, nombre) => Object.values(carrito).filter(l => l.menu_item_id === i.id && (l.plato_dia === nombre || l.dia?.sopa === nombre || l.dia?.seco === nombre)).reduce((a, l) => a + (l.cantidad || 0), 0)
+    .flatMap(i => (i.partes_dia ? [] : i.platos_dia.map(pd => ({ item: i, plato: pd, inicial: { plato_dia: pd.nombre } }))))
+    // … y los de la carta que van fijos todos los días (la sopa fija ya sale al armar el menú).
+    .concat(datos.items.filter(i => i.disponible && i.fijo_dia && !i.platos_dia?.length && !(menuPartes && i.fijo_dia_tipo === 'sopa')).map(i => ({ item: i, plato: { nombre: i.nombre, incluye: i.descripcion, tipo: i.fijo_dia_tipo }, fijo: true })))
+  const enCarritoDia = (i, nombre) => Object.values(carrito).filter(l => l.menu_item_id === i.id && l.plato_dia === nombre).reduce((a, l) => a + (l.cantidad || 0), 0)
   const tarjetaHoy = ({ item: i, plato: pd, fijo, inicial }) => {
     const n = fijo ? enCarrito(i) : enCarritoDia(i, pd.nombre)
     return (
@@ -186,6 +184,20 @@ export default function MenuPublico() {
       )}
     </div>
   )}
+
+  // Menú del día: una sola tarjeta; la sopa y el seco se escogen al tocarla.
+  const tarjetaArmar = i => (
+    <div className="carta-item carta-hoy">
+      <div className="crece">
+        <strong>Arma tu menú del día</strong>
+        {i.partes_dia.sopas.length > 0 && <small className="carta-opciones"><b>🍲 Sopa:</b> {i.partes_dia.sopas.map(x => x.nombre).join(' · ')}</small>}
+        {i.partes_dia.secos.length > 0 && <small className="carta-opciones"><b>🍽️ Seco:</b> {i.partes_dia.secos.map(x => x.nombre).join(' · ')}</small>}
+        {i.bebidas?.length > 0 && <small className="carta-opciones"><b>Bebida:</b> {i.bebidas.join(' · ')}</small>}
+        <span className="carta-precio">{precioDe(i)}</span>
+      </div>
+      {puedePedir && <button className="carta-agregar" onClick={() => agregar(i)} aria-label="Armar el menú del día"><Plus size={18} />{enCarrito(i) > 0 && <b className="insignia">{enCarrito(i)}</b>}</button>}
+    </div>
+  )
 
   const tarjetaItem = i => (
     <div key={i.id} className={`carta-item ${i.disponible ? '' : 'agotado'} ${i.foto_url ? 'con-foto' : ''}`}>
@@ -291,10 +303,11 @@ export default function MenuPublico() {
         </section>
       )}
 
-      {hoy.length > 0 && (
+      {(hoy.length > 0 || menuPartes) && (
         <section className="carta-grupo carta-grupo-hoy">
           <h2><span>Hoy</span></h2>
           <p className="tenue pequeño">Los platos del menú del día. Toca el que quieras.</p>
+          {menuPartes && tarjetaArmar(menuPartes)}
           {porTipoDia(hoy, x => x.plato.tipo).map(g => <div key={g.k}><h3 className="hoy-tipo">{g.titulo}</h3>{g.lista.map(tarjetaHoy)}</div>)}
         </section>
       )}

@@ -1824,5 +1824,28 @@ body:has(.carta-tema-noche) { --c-fondo-body: #110f1a; }
 .hoy-tipo { display: block; margin: 6px 0 6px 2px; font-size: 13px; font-weight: 700; color: var(--tenue); }
 .hoy-grupo + .hoy-grupo { margin-top: 10px; }
 
-/* La página se acomoda sola al anotar (Cuenta.jsx); que el navegador no lo haga otra vez. */
-body:has(.pedido-mesa) { overflow-anchor: none; }
+/* Cuenta de la mesa: Platos | Pedido */
+.secciones-cuenta { position: sticky; top: 0; z-index: 12; box-shadow: 0 0 0 4px var(--fondo); }
+.secciones-cuenta .segmento { min-height: 46px; font-size: 16px; gap: 7px; }
+.con-envio { padding-bottom: 90px; }
+.hoy-sigue { color: var(--primario-texto); }
+.hoy-btn.elegido { background: var(--primario-oscuro); border-color: var(--primario-oscuro); color: #fff; border-style: solid; }
+.hoy-btn:disabled { opacity: .35; }
+.acciones-platos { display: flex; gap: 8px; margin: 4px 0 12px; }
+.acciones-platos .boton { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 48px; }
+.grupo-pedido h3 { display: flex; align-items: center; gap: 6px; margin: 4px 0; }
+.grupo-pedido + .grupo-pedido { margin-top: 12px; }
+.pedido-mesa .item-cuenta { flex-wrap: wrap; }
+.pedido-mesa .item-cuenta > .crece { flex: 1 1 0; min-width: 0; }
+.por-definir { flex-basis: 100%; }
+.por-definir > small { display: block; font-weight: 700; margin-bottom: 6px; color: #a4460b; }
+.por-definir .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.por-definir .chip { min-height: 42px; background: #fff; color: #10202f; border-color: #f0a35b; }
+.de-persona { display: block; color: var(--tenue); }
+.enviar-cocina.falta-definir { background: #ffe0c2; color: #8a3b08; border-color: #f0a35b; }
+.entregados-boton { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 46px; padding: 8px 10px; border: 0; border-radius: 12px; background: var(--superficie-2); color: var(--positivo); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.entregados-boton strong { color: var(--texto); }
+.girado { transform: rotate(180deg); }
+.toast-deshacer { z-index: 80; }
+.hoja:has(.carta-hoja) { min-height: 85dvh; }
+.carta-hoja { padding-bottom: 120px; }

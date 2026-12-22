@@ -191,7 +191,8 @@ async function armarLinea(db, negocioId, linea, { publico = false } = {}) {
 
   let precio = plato.precio, presentacion = null;
   if (completo.presentaciones.length) {
-    presentacion = completo.presentaciones.find(p => p.id === Number(linea.presentacion_id)) || completo.presentaciones[0];
+    presentacion = completo.presentaciones.find(p => p.id === Number(linea.presentacion_id)) || (completo.presentaciones.length === 1 ? completo.presentaciones[0] : null);
+    if (!presentacion) throw new ErrorLinea(`Falta escoger cuál ${plato.nombre}: ${completo.presentaciones.map(p => p.nombre).join(', ')}`);
     precio = presentacion.precio;
   }
   if (!(precio > 0)) throw new ErrorLinea(`A ${plato.nombre}${presentacion && completo.presentaciones.length > 1 ? ` (${presentacion.nombre})` : ''} aún no le han puesto precio`);

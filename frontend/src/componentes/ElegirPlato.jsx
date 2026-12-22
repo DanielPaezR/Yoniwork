@@ -44,6 +44,7 @@ export default function ElegirPlato({ plato: platoCarta, inicial = {}, generales
   const [cantidad, setCantidad] = useState(inicial.cantidad || 1)
   const [llevar, setLlevar] = useState(!!inicial.llevar)
   const [puesto, setPuesto] = useState(inicial.puesto || null)
+  const [verPuestos, setVerPuestos] = useState(!!inicial.puesto)
   const linea = useMemo(() => armar(plato, { dia, plato_dia: platoDia, seco, presentacion_id: presId, elegidas, sin, extras, adiciones: adics, bebida, llevar }, generales), [plato, dia, platoDia, seco, presId, elegidas, sin, extras, adics, bebida, llevar, generales])
   const aplican = ingredientesDe(plato, presId)
   const grupos = gruposDe(plato, presId, sin)
@@ -257,15 +258,18 @@ export default function ElegirPlato({ plato: platoCarta, inicial = {}, generales
             <button className={`ep-llevar ${llevar ? 'activo' : ''}`} onClick={() => setLlevar(v => !v)}>
               🥡 {llevar ? 'Para llevar (empacar)' : 'Para comer aquí · tocar si es para llevar'}
             </button>
-            {puestos > 0 && (
+            {puestos > 0 && (verPuestos ? (
               <div className="chips">
-                <span className="tenue pequeño">Para:</span>
+                <span className="tenue pequeño">👤 Para:</span>
                 <button className={`chip mini ${!puesto ? 'activo' : ''}`} onClick={() => setPuesto(null)}>La mesa</button>
-                {Array.from({ length: puestos }, (_, k) => k + 1).map(n => (
-                  <button key={n} className={`chip mini ${puesto === n ? 'activo' : ''}`} onClick={() => setPuesto(n)}>Puesto {n}</button>
+                {Array.from({ length: Math.max(puestos, puesto || 0) }, (_, k) => k + 1).map(n => (
+                  <button key={n} className={`chip mini ${puesto === n ? 'activo' : ''}`} onClick={() => setPuesto(n)}>Persona {n}</button>
                 ))}
+                <button className="chip mini" onClick={() => setPuesto(Math.max(puestos, puesto || 0) + 1)} aria-label="Otra persona"><Plus size={13} /></button>
               </div>
-            )}
+            ) : (
+              <button className="ep-llevar" onClick={() => setVerPuestos(true)}>👤 ¿Para quién es? (opcional)</button>
+            ))}
           </>
         )}
 

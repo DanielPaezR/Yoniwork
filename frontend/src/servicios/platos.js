@@ -167,6 +167,19 @@ export function eleccionDe(item, p, generales = []) {
   return { presentacion_id, plato_dia, seco, elegidas, sin, extras, adiciones, bebida: item.opciones?.bebida || null, llevar: !!item.opciones?.llevar, puesto: item.puesto || null, notas: item.notas || '', cantidad: item.cantidad }
 }
 
+// Cómo se llama en la lista: del menú del día se dice lo que pidieron
+// ("Sopa de guineo + carne molida") y no "Menú del día" en cada línea.
+// → { nombre, opciones } (opciones sin lo que ya dice el nombre).
+export function tituloPlato(i) {
+  const el = i.opciones?.elegidas || []
+  const sopa = el.find(e => e.grupo === 'Sopa del día')?.nombre, seco = el.find(e => e.grupo === 'Seco del día')?.nombre
+  if (!sopa && !(seco && !el.some(e => e.grupo === 'Plato del día'))) return { nombre: i.nombre, opciones: i.opciones }
+  const corto = seco && seco !== 'Sin seco' ? seco.replace(/^seco con /i, '') : null
+  const nombre = sopa && sopa !== 'Sin sopa' ? (corto ? `${sopa} + ${corto}` : seco ? `Solo ${sopa.charAt(0).toLowerCase()}${sopa.slice(1)}` : sopa)
+    : sopa ? `Solo seco: ${corto}` : `Seco: ${corto}`
+  return { nombre, opciones: { ...i.opciones, elegidas: el.filter(e => !['Sopa del día', 'Seco del día'].includes(e.grupo)) } }
+}
+
 // "Media · sin chicharrón · + huevo"
 export function textoOpciones(op) {
   if (!op) return ''
