@@ -271,6 +271,9 @@ async function armarLinea(db, negocioId, linea, { publico = false } = {}) {
   if (completo.bebidas.length) {
     bebida = etiquetaBebidas(linea.bebida, completo.bebidas, !publico) || null;
     if (!bebida && publico) throw new ErrorLinea(`Elige la bebida del día de ${plato.nombre}`);
+    // El cliente elige una para cada uno: 2 bandejas con guandolo son 2 guandolos.
+    const n = Math.min(40, Math.floor(Number(linea.cantidad) || 1));
+    if (publico && n > 1 && completo.bebidas.includes(bebida)) bebida = `${n}× ${bebida}`;
   }
 
   const llevar = linea.llevar === true || linea.opciones?.llevar === true;

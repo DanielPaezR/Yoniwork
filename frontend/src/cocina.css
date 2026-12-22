@@ -238,3 +238,12 @@
 .cocina-aviso.delgado span { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; display: inline-flex; align-items: center; gap: 5px; }
 .cocina-aviso.delgado .av-cambio { background: #ff9f1a; color: #2e1a00; padding: 1px 8px; border-radius: 6px; }
 .cocina-aviso.delgado small { margin-left: auto; flex: none; }
+
+/* Bebidas del pedido, aparte y sumadas, debajo de los platos */
+.cocina-principal .comanda ul { flex: 0 1 auto; }
+.cocina-principal > .comanda > ul { border-radius: 0; }
+.comanda-bebidas { flex: none; display: flex; flex-direction: column; gap: 4px; margin: 6px 8px 10px; padding: 7px 10px 9px; border-radius: 10px; background: #d6eefc; color: #0b3a58; font-weight: 800; font-size: 1.05em; }
+.comanda-bebidas small { font-size: .75em; text-transform: uppercase; letter-spacing: .06em; }
+.comanda-bebidas span { display: flex; align-items: center; gap: 8px; line-height: 1.15; }
+.comanda-bebidas b { flex: none; min-width: 1.6em; padding: .1em .3em; border-radius: 8px; background: #0b4a6f; color: #fff; text-align: center; }
+.cola-bebidas { margin-top: 3px; padding-top: 3px; border-top: 1px dashed #3d5a73; color: #9fd6f7; font-weight: 700; line-height: 1.25; }

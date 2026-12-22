@@ -40,6 +40,33 @@ function platoCocina(i) {
   return { nombre: [base, ...partes].join(' '), otras: el.filter(e => !esCarne(e)) }
 }
 
+// Los platos iguales de un pedido van juntos con su cantidad (la bebida no
+// los separa: va aparte, abajo). Lo cambiado o quitado se deja solo.
+function juntarPlatos(items) {
+  const grupos = new Map()
+  for (const i of items) {
+    const op = i.opciones || {}
+    const k = i.cambiado_en || i.estado === 'anulado' ? `i${i.id}`
+      : JSON.stringify([i.estado, i.nombre, op.presentacion, (op.elegidas || []).map(e => [e.grupo, e.nombre]), op.sin, (op.extras || []).map(e => e.nombre), !!op.llevar, i.notas || '', i.puesto || null])
+    const g = grupos.get(k)
+    if (g) g.cantidad += i.cantidad
+    else grupos.set(k, { ...i })
+  }
+  return [...grupos.values()]
+}
+// Las bebidas de lo que falta por entregar, sumadas: [['Guandolo', 3], ['Jarra de jugo del día', 1]].
+function sumarBebidas(items) {
+  const n = new Map()
+  for (const i of items) {
+    if (i.estado !== 'pendiente' || !i.opciones?.bebida) continue
+    for (const parte of i.opciones.bebida.split(' + ')) {
+      const m = parte.match(/^(\d+)×\s*(.+)$/), b = m ? m[2] : parte
+      n.set(b, (n.get(b) || 0) + (m ? Number(m[1]) : 1))
+    }
+  }
+  return [...n]
+}
+
 const leer = (k, d) => { try { return localStorage.getItem(k) ?? d } catch { return d } }
 const guardar = (k, v) => { try { localStorage.setItem(k, v) } catch {} }
 
@@ -205,7 +232,7 @@ export default function Cocina() {
   const resto = pendientes.filter(c => !enPrincipal.includes(c))
   const detalle = i => [...platoCocina(i).otras.map(e => e.nombre),
     ...(i.opciones?.sin || []).map(x => `SIN ${x}`), ...(i.opciones?.extras || []).map(e => `+ ${e.nombre}`),
-    i.opciones?.bebida && `🥤 ${i.opciones.bebida}`, i.opciones?.llevar && '🥡 llevar'].filter(Boolean).join(' · ')
+    i.opciones?.llevar && '🥡 llevar'].filter(Boolean).join(' · ')
   const pedidoCola = c => {
     const m = minutos(c.creado_en)
     return (
@@ -213,11 +240,12 @@ export default function Cocina() {
         <div className="cola-cabeza"><b>{c.domicilio ? '🛵 ' : ''}{nombreDe(c)}</b>{nuevas.includes(c.clave) && <em>NUEVO</em>}<small>{tiempo(m)}</small></div>
         {c.cancelada ? <div className="cola-cancelado">✕ CANCELARON ESTE PEDIDO</div> : <>
           {c.para_llevar && <div className="cola-llevar">{c.domicilio ? (c.recogen ? '🛍️ Empacar · lo recogen' : '🛵 Empacar para domicilio') : '🥡 Todo para llevar'}</div>}
-          {porHacer(c).map(i => (
+          {juntarPlatos(porHacer(c)).map(i => (
             <div key={i.id} className={`cola-plato ${esPescado(i) ? 'pescado' : ''}`}>
               <b>{i.cantidad}</b> <span>{esPescado(i) ? '🐟 ' : ''}{platoCocina(i).nombre}{detalle(i) && <small> — {detalle(i)}</small>}{i.notas && <i> “{i.notas}”</i>}</span>
             </div>
           ))}
+          {sumarBebidas(c.items).length > 0 && <div className="cola-bebidas">🥤 {sumarBebidas(c.items).map(([b, n]) => `${n} ${b}`).join(' · ')}</div>}
         </>}
       </div>
     )
@@ -317,7 +345,7 @@ export default function Cocina() {
               {c.para_llevar && <div className="comanda-llevar">{c.domicilio ? (c.recogen ? '🛍️ EMPACAR · LO RECOGEN' : '🛵 EMPACAR PARA DOMICILIO') : '🥡 TODO PARA LLEVAR'}</div>}
               <div className="comanda-avance"><i style={{ width: `${(hechos / Math.max(1, vivos(c).length)) * 100}%` }} /></div>
               <ul>
-                {c.items.map(i => {
+                {juntarPlatos(c.items).map(i => {
                   const listo = i.estado === 'listo'
                   if (i.estado === 'anulado') return (
                     <li key={i.id}><div className="comanda-item anulado"><b className="ci-cant">{i.cantidad}</b>
@@ -332,7 +360,6 @@ export default function Cocina() {
                           {platoCocina(i).otras.map(e => <span key={e.grupo} className="ci-pres">{e.nombre}</span>)}
                           {(i.opciones?.sin || []).map(x => <span key={x} className="ci-sin">SIN {x.toUpperCase()}</span>)}
                           {(i.opciones?.extras || []).map(e => <span key={e.nombre} className="ci-extra">+ {e.nombre.toUpperCase()}</span>)}
-                          {i.opciones?.bebida && <span className="ci-bebida">🥤 {i.opciones.bebida}</span>}
                           {i.opciones?.llevar && !c.para_llevar && <span className="ci-llevar">🥡 PARA LLEVAR</span>}
                           {i.cambiado_en && i.cambio && <span className="ci-antes">{i.cambio}</span>}
                           {i.notas && <span className="ci-nota">{i.notas}</span>}
@@ -343,6 +370,12 @@ export default function Cocina() {
                   )
                 })}
               </ul>
+              {sumarBebidas(c.items).length > 0 && (
+                <div className="comanda-bebidas">
+                  <small>🥤 Bebidas</small>
+                  {sumarBebidas(c.items).map(([b, n]) => <span key={b}><b>{n}</b> {b}</span>)}
+                </div>
+              )}
             </section>
           )
         })}
