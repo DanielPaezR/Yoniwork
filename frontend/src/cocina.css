@@ -247,3 +247,9 @@
 .comanda-bebidas span { display: flex; align-items: center; gap: 8px; line-height: 1.15; }
 .comanda-bebidas b { flex: none; min-width: 1.6em; padding: .1em .3em; border-radius: 8px; background: #0b4a6f; color: #fff; text-align: center; }
 .cola-bebidas { margin-top: 3px; padding-top: 3px; border-top: 1px dashed #3d5a73; color: #9fd6f7; font-weight: 700; line-height: 1.25; }
+
+/* Lo que se agregó cuando el pedido ya estaba en la cocina */
+.ci-adicional { padding: .3em .7em; background: #ff9f1a; color: #2e1a00; font-weight: 900; font-size: .95em; letter-spacing: .05em; text-transform: uppercase; }
+.comanda li.adicional .comanda-item { background: #fff3df; box-shadow: inset 5px 0 0 #ff9f1a; }
+.comanda li.adicional .ci-cant { background: #b35c00; }
+.cola-adicional { margin-right: 5px; padding: 0 5px; border-radius: 5px; background: #ff9f1a; color: #2e1a00; font-style: normal; font-weight: 900; font-size: .75em; }

@@ -300,11 +300,17 @@ async function armarLinea(db, negocioId, linea, { publico = false } = {}) {
 // Siguiente número de comanda del turno (empieza en 1 cada día).
 async function nuevaComanda(db, { cuentaId, turnoId, usuarioId = null, origen = 'personal', uuid = null }) {
   await db.query('SELECT pg_advisory_xact_lock(4242, $1)', [turnoId || 0]);
+  // Si a esa cuenta todavía le falta algo por salir de la cocina, lo nuevo es
+  // un adicional de ese pedido: la cocina lo ve en la misma tarjeta.
+  const { rows: [abierta] } = await db.query(
+    `SELECT COALESCE(k.adicional_de, k.id) AS id, COALESCE((SELECT kr.numero FROM comandas kr WHERE kr.id = k.adicional_de), k.numero) AS numero FROM cuenta_items i JOIN comandas k ON k.id = i.comanda_id
+     LEFT JOIN menu_items mi ON mi.id = i.menu_item_id LEFT JOIN menu_categorias mc ON mc.id = mi.categoria_id
+     WHERE i.cuenta_id = $1 AND i.estado = 'pendiente' AND COALESCE(mc.destino, 'cocina') = 'cocina' ORDER BY k.id DESC LIMIT 1`, [cuentaId]);
   const { rows: [c] } = await db.query(
-    `INSERT INTO comandas (cuenta_id, turno_caja_id, numero, usuario_id, origen, client_uuid)
-     VALUES ($1, $2, (SELECT COALESCE(MAX(numero), 0) + 1 FROM comandas WHERE turno_caja_id = $2), $3, $4, $5)
-     RETURNING id, numero`, [cuentaId, turnoId, usuarioId, origen, uuid]);
-  return c;
+    `INSERT INTO comandas (cuenta_id, turno_caja_id, numero, usuario_id, origen, client_uuid, adicional_de)
+     VALUES ($1, $2, (SELECT COALESCE(MAX(numero), 0) + 1 FROM comandas WHERE turno_caja_id = $2), $3, $4, $5, $6)
+     RETURNING id, numero`, [cuentaId, turnoId, usuarioId, origen, uuid, abierta?.id || null]);
+  return abierta ? { ...c, numero: abierta.numero, adicional: true } : c; // para el personal, el número es el del pedido
 }
 
 module.exports = { gruposDe, bebidasDeHoy, etiquetaBebidas, conOpciones, soloConPrecio, armarLinea, ErrorLinea, nuevaComanda };

@@ -26,12 +26,13 @@ r.get('/cocina/:token', async (req, res) => {
   // comanda le falte algo (si se quitara, sonaría como si la hubieran cambiado).
   const { rows } = await pool.query(
     `SELECT i.id, i.nombre, i.cantidad, i.notas, i.opciones, i.puesto, CASE WHEN i.estado = 'entregado' THEN 'listo' ELSE i.estado END AS estado, i.listo_en, i.creado_en, i.origen, i.cambiado_en, i.cambio, i.anulado_en,
-            i.cuenta_id, k.id AS comanda_id, k.numero, k.creado_en AS comanda_en,
+            i.cuenta_id, kr.id AS comanda_id, kr.numero, kr.creado_en AS comanda_en, k.adicional_de IS NOT NULL AS adicional,
             m.nombre AS mesa, z.nombre AS zona, c.nombre AS cuenta_nombre, c.tipo AS cuenta_tipo, c.para_llevar, c.entrega, c.para_cuando
      FROM cuenta_items i
      JOIN cuentas_mesa c ON c.id = i.cuenta_id
      JOIN turnos_caja t ON t.id = c.turno_caja_id AND t.estado = 'abierto'
      LEFT JOIN comandas k ON k.id = i.comanda_id
+     LEFT JOIN comandas kr ON kr.id = COALESCE(k.adicional_de, k.id) -- la tarjeta: el pedido con sus adicionales
      LEFT JOIN menu_items mi ON mi.id = i.menu_item_id
      LEFT JOIN menu_categorias mc ON mc.id = mi.categoria_id
      LEFT JOIN mesas m ON m.id = c.mesa_id
@@ -39,10 +40,10 @@ r.get('/cocina/:token', async (req, res) => {
      WHERE c.negocio_id = $1 AND c.estado <> 'anulada' AND i.menu_item_id IS NOT NULL AND ${DE_COCINA}
        AND (i.estado = 'pendiente'
             OR (i.estado IN ('listo', 'entregado') AND EXISTS (
-              SELECT 1 FROM cuenta_items f WHERE f.cuenta_id = i.cuenta_id AND f.comanda_id IS NOT DISTINCT FROM i.comanda_id AND f.estado = 'pendiente'))
+              SELECT 1 FROM cuenta_items f LEFT JOIN comandas kf ON kf.id = f.comanda_id WHERE f.cuenta_id = i.cuenta_id AND COALESCE(kf.adicional_de, kf.id) IS NOT DISTINCT FROM kr.id AND f.estado = 'pendiente'))
             -- Lo que el personal quitó mientras estaba en la cocina se ve tachado 10 minutos.
             OR (i.estado = 'anulado' AND i.anulado_en > now() - interval '10 minutes'))
-     ORDER BY COALESCE(k.creado_en, i.creado_en), i.id`, [n.id]);
+     ORDER BY COALESCE(kr.orden, extract(epoch FROM COALESCE(kr.creado_en, i.creado_en))), kr.id, k.adicional_de IS NOT NULL, i.id`, [n.id]);
   // Agrupar por comanda (lo viejo sin comanda, por cuenta).
   const grupos = new Map();
   for (const i of rows) {
@@ -111,7 +112,7 @@ r.post('/cocina/:token/comandas/:clave/listo', async (req, res) => {
     `UPDATE cuenta_items i SET estado = 'listo', listo_en = now()
      FROM cuentas_mesa c, menu_items mi LEFT JOIN menu_categorias mc ON mc.id = mi.categoria_id
      WHERE c.id = i.cuenta_id AND mi.id = i.menu_item_id AND c.negocio_id = $1 AND i.estado = 'pendiente' AND ${DE_COCINA}
-       AND ${m[1] === 'k' ? 'i.comanda_id = $2' : 'i.cuenta_id = $2 AND i.comanda_id IS NULL'}
+       AND ${m[1] === 'k' ? 'i.comanda_id IN (SELECT id FROM comandas WHERE id = $2 OR adicional_de = $2)' : 'i.cuenta_id = $2 AND i.comanda_id IS NULL'}
      RETURNING i.cuenta_id`, [n.id, Number(m[2])]);
   if (rows[0]) {
     const { rows: [k] } = m[1] === 'k' ? await pool.query('SELECT numero FROM comandas WHERE id = $1', [Number(m[2])]) : { rows: [] };

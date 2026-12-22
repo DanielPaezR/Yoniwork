@@ -47,7 +47,7 @@ function juntarPlatos(items) {
   for (const i of items) {
     const op = i.opciones || {}
     const k = i.cambiado_en || i.estado === 'anulado' ? `i${i.id}`
-      : JSON.stringify([i.estado, i.nombre, op.presentacion, (op.elegidas || []).map(e => [e.grupo, e.nombre]), op.sin, (op.extras || []).map(e => e.nombre), !!op.llevar, i.notas || '', i.puesto || null])
+      : JSON.stringify([i.estado, i.nombre, op.presentacion, (op.elegidas || []).map(e => [e.grupo, e.nombre]), op.sin, (op.extras || []).map(e => e.nombre), !!op.llevar, !!i.adicional, i.notas || '', i.puesto || null])
     const g = grupos.get(k)
     if (g) g.cantidad += i.cantidad
     else grupos.set(k, { ...i })
@@ -226,6 +226,8 @@ export default function Cocina() {
   const pendientes = datos.comandas.filter(c => !c.listo && !(c.cancelada && ocultas.includes(c.clave)))
   const tarde = pendientes.filter(c => !c.cancelada && minutos(c.creado_en) >= 25).length
   const tiempo = m => m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`
+  // Lo que se agregó cuando el pedido ya estaba en la cocina.
+  const masNuevo = c => c.items.some(i => i.adicional && i.estado !== 'anulado' && minutos(i.creado_en) < 2)
   const porHacer = c => c.items.filter(i => i.estado === 'pendiente')
   // Izquierda: los 3 más viejos que siguen vivos. Derecha: todo lo demás.
   const enPrincipal = pendientes.filter(c => !c.cancelada).slice(0, 3)
@@ -243,7 +245,7 @@ export default function Cocina() {
           {c.para_cuando && <div className="cola-llevar">🕐 {c.para_cuando}</div>}
           {juntarPlatos(porHacer(c)).map(i => (
             <div key={i.id} className={`cola-plato ${esPescado(i) ? 'pescado' : ''}`}>
-              <b>{i.cantidad}</b> <span>{esPescado(i) ? '🐟 ' : ''}{platoCocina(i).nombre}{detalle(i) && <small> — {detalle(i)}</small>}{i.notas && <i> “{i.notas}”</i>}</span>
+              <b>{i.cantidad}</b> <span>{i.adicional && <em className="cola-adicional">ADICIONAL</em>}{esPescado(i) ? '🐟 ' : ''}{platoCocina(i).nombre}{detalle(i) && <small> — {detalle(i)}</small>}{i.notas && <i> “{i.notas}”</i>}</span>
             </div>
           ))}
           {sumarBebidas(c.items).length > 0 && <div className="cola-bebidas">🥤 {sumarBebidas(c.items).map(([b, n]) => `${n} ${b}`).join(' · ')}</div>}
@@ -342,18 +344,21 @@ export default function Cocina() {
                 </div>
                 <span className="comanda-min">{m < 60 ? <><b>{m}</b> min</> : <><b>{Math.floor(m / 60)}</b> h {m % 60 ? `${m % 60} min` : ''}</>}</span>
               </div>
-              {nuevas.includes(c.clave) ? <span className="comanda-nueva">NUEVO</span> : cambios.includes(c.clave) && <span className="comanda-nueva cambio">CAMBIÓ</span>}
+              {nuevas.includes(c.clave) ? <span className="comanda-nueva">NUEVO</span> : cambios.includes(c.clave) && <span className="comanda-nueva cambio">{masNuevo(c) ? 'ADICIONAL' : 'CAMBIÓ'}</span>}
               {c.para_llevar && <div className="comanda-llevar">{c.domicilio ? (c.recogen ? '🛍️ EMPACAR · LO RECOGEN' : '🛵 EMPACAR PARA DOMICILIO') : '🥡 TODO PARA LLEVAR'}{c.para_cuando && <div>🕐 {c.para_cuando.toUpperCase()}</div>}</div>}
               <div className="comanda-avance"><i style={{ width: `${(hechos / Math.max(1, vivos(c).length)) * 100}%` }} /></div>
               <ul>
-                {juntarPlatos(c.items).map(i => {
+                {juntarPlatos(c.items).map((i, k, lista) => {
+                  // Los adicionales van de últimos, bajo su propio título.
+                  const titulo = i.adicional && !lista[k - 1]?.adicional && <div className="ci-adicional">➕ Adicional</div>
                   const listo = i.estado === 'listo'
                   if (i.estado === 'anulado') return (
-                    <li key={i.id}><div className="comanda-item anulado"><b className="ci-cant">{i.cantidad}</b>
+                    <li key={i.id} className={i.adicional ? 'adicional' : ''}>{titulo}<div className="comanda-item anulado"><b className="ci-cant">{i.cantidad}</b>
                       <span className="ci-texto"><span className="ci-nombre">{platoCocina(i).nombre}</span><span className="ci-quitado">QUITARON ESTE PLATO</span></span></div></li>
                   )
                   return (
-                    <li key={i.id}>
+                    <li key={i.id} className={i.adicional ? 'adicional' : ''}>
+                      {titulo}
                       <div className={`comanda-item ${listo ? 'listo' : ''} ${esPescado(i) ? 'pescado' : ''}`}>
                         <b className="ci-cant">{i.cantidad}</b>
                         <span className="ci-texto">

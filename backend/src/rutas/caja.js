@@ -148,8 +148,8 @@ async function cuentasAbiertas(db, turnoId) {
               'id', i.id, 'client_uuid', i.client_uuid, 'menu_item_id', i.menu_item_id, 'nombre', i.nombre,
               'precio', i.precio::float, 'cantidad', i.cantidad, 'notas', i.notas, 'creado_en', i.creado_en,
               'estado', i.estado, 'opciones', i.opciones, 'puesto', i.puesto, 'presentacion_id', i.presentacion_id,
-              'comanda', k.numero, 'listo_en', i.listo_en, 'entregado_en', i.entregado_en, 'destino', COALESCE(mc.destino, 'cocina'),
-              'cambiado_en', i.cambiado_en, 'cambio', i.cambio
+              'comanda', COALESCE((SELECT kr.numero FROM comandas kr WHERE kr.id = k.adicional_de), k.numero), 'listo_en', i.listo_en, 'entregado_en', i.entregado_en, 'destino', COALESCE(mc.destino, 'cocina'),
+              'cambiado_en', i.cambiado_en, 'cambio', i.cambio, 'enviado_en', k.creado_en, 'adicional', k.adicional_de IS NOT NULL
             ) ORDER BY i.id) FILTER (WHERE i.id IS NOT NULL), '[]') AS items
      FROM cuentas_mesa c
      LEFT JOIN cuenta_items i ON i.cuenta_id = c.id AND i.estado NOT IN ('anulado', 'por_confirmar')
@@ -342,8 +342,12 @@ const resumenLinea = i => {
     op.llevar && 'para llevar', i.notas].filter(Boolean).join(', ').slice(0, 190);
 };
 
+// Política: lo que ya se envió a la cocina se puede cambiar o quitar solo en
+// los primeros 10 minutos. Después, solo Yoni (admin). La bebida no cuenta.
+const MINUTOS_CAMBIO = 10;
+
 // Cambiar un plato ya pedido (el cliente cambió de opinión). Lo puede hacer
-// cualquiera del personal mientras la cuenta esté abierta:
+// cualquiera del personal mientras la cuenta esté abierta y no pase ese tiempo:
 //  - { cantidad }: más o menos (0 = quitarlo).
 //  - { linea: { menu_item_id?, presentacion_id, sin, extras, adiciones, bebida, notas, puesto?, llevar? }, cantidad? }:
 //    cómo va el plato, para quién, o cambiarlo por otro plato del menú.
@@ -354,8 +358,11 @@ r.patch('/items/:ref', h(async (req, res) => {
   const porUuid = UUID_RE.test(req.params.ref);
   const { rows: [item] } = await pool.query(
     `SELECT i.id, i.menu_item_id, i.nombre, i.cantidad, i.opciones, i.notas, i.estado AS estado_item, i.puesto, i.comanda_id,
-            c.negocio_id, c.estado
+            c.negocio_id, c.estado,
+            COALESCE(mc.destino, 'cocina') = 'cocina' AND k.creado_en < now() - make_interval(mins => ${MINUTOS_CAMBIO}) AS vencido
      FROM cuenta_items i JOIN cuentas_mesa c ON c.id = i.cuenta_id
+     LEFT JOIN comandas k ON k.id = i.comanda_id
+     LEFT JOIN menu_items mi ON mi.id = i.menu_item_id LEFT JOIN menu_categorias mc ON mc.id = mi.categoria_id
      WHERE i.${porUuid ? 'client_uuid' : 'id'} = $1`, [req.params.ref]);
   if (!item) throw new ErrorNegocio('Ese plato ya no está en la cuenta', 404);
   if (!puedeVerNegocio(req.usuario, item.negocio_id)) throw new ErrorNegocio('Sin acceso', 403);
@@ -380,6 +387,9 @@ r.patch('/items/:ref', h(async (req, res) => {
     return res.json({ ok: true, bebida });
   }
 
+  if (item.vencido && item.estado_item !== 'anulado' && req.usuario.rol !== 'admin') {
+    throw new ErrorNegocio(`Ese plato se envió a la cocina hace más de ${MINUTOS_CAMBIO} minutos y ya no se puede cambiar. Si quieren algo más, agrégalo desde Platos.`);
+  }
   if (req.body.linea && typeof req.body.linea === 'object') {
     if (!item.menu_item_id) throw new ErrorNegocio('Ese cobro no se puede cambiar');
     if (item.estado_item === 'anulado') throw new ErrorNegocio('Ese plato ya se quitó');

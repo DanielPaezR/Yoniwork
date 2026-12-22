@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import Cabecera from '../componentes/Cabecera'
 import { useNavigate, useParams, useSearchParams, Link } from 'react-router-dom'
-import { Minus, Plus, Search, Clock, Trash2, Wallet, CalendarHeart, QrCode, ChefHat, Send, Check, Maximize2, X, Pencil, ShoppingCart, UtensilsCrossed, ChevronDown, Combine, Bike, Bell, Receipt } from 'lucide-react'
+import { Minus, Plus, Search, Clock, Trash2, Wallet, CalendarHeart, QrCode, ChefHat, Send, Check, Maximize2, X, Pencil, ShoppingCart, UtensilsCrossed, ChevronDown, Combine, Bike, Bell, Receipt, Lock } from 'lucide-react'
 import { escribir, uuid, pedir, sesion } from '../servicios/api'
 import { useCaja, refCuenta, refItem, totalDe } from '../servicios/caja'
 import { tieneOpciones, textoOpciones, claveLinea, generalesDe, sinPrecio, eleccionDe, armar, gruposDe, tituloPlato, jarraDe, esJarra, precioPartes, parteSuelta, contarBebidas } from '../servicios/platos'
@@ -14,6 +14,8 @@ import { DetalleCuenta } from '../componentes/DetalleCuenta'
 import BotonPlato from '../componentes/BotonPlato'
 
 const minDesde = f => Math.max(0, Math.floor((Date.now() - new Date(f)) / 60000))
+
+const MINUTOS_CAMBIO = 10 // lo mismo que el servidor (rutas/caja.js)
 
 // Lo que el mesero va anotando antes de mandarlo a cocina queda guardado en
 // el teléfono: si se cierra la app o se va la señal, no se pierde.
@@ -395,7 +397,7 @@ export default function Cuenta() {
     }
     try {
       const r = await escribir(`/caja/cuentas/${refC}/comanda`, cuerpo, { descripcion: `${titulo}: comanda de ${borrador.length} plato${borrador.length === 1 ? '' : 's'}` })
-      setEnviada({ numero: r.pendiente ? null : r.datos?.numero, lineas, pendiente: r.pendiente })
+      setEnviada({ numero: r.pendiente ? null : r.datos?.numero, adicional: r.datos?.adicional, lineas, pendiente: r.pendiente })
       limpiarBorrador()
     } catch (e) { alert(e.message) }
     setEnviando(false)
@@ -475,26 +477,35 @@ export default function Cuenta() {
   const verPedido = vista === 'pedido'
   const persona = i => (i.puesto ? <small className="de-persona">👤 Persona {i.puesto}</small> : null)
 
+  // Lo enviado a la cocina se cambia solo en los primeros 10 minutos (igual que
+  // el servidor); Yoni puede siempre. null = sin límite; 0 = ya no se puede.
+  const quedaParaCambiar = i => (i.destino !== 'cocina' || !i.enviado_en || sesion.usuario()?.rol === 'admin' ? null
+    : Math.max(0, Math.ceil(MINUTOS_CAMBIO - (Date.now() - new Date(i.enviado_en)) / 60000)))
+
   const filaEnviada = i => {
-    const t = tituloPlato(i)
+    const t = tituloPlato(i), queda = quedaParaCambiar(i), cerrado = queda === 0
     return (
       <div key={refItem(i)} className={`item-cuenta ${i.pendiente ? 'pendiente-envio' : ''}`}>
         <div className="crece">
-          {i.menu_item_id && i.estado !== 'entregado' && platoDe(i.menu_item_id) ? (
+          {i.menu_item_id && i.estado !== 'entregado' && !cerrado && platoDe(i.menu_item_id) ? (
             <button className="texto-boton" onClick={() => editarEnviado(i)} aria-label={`Cambiar ${i.nombre}`}>
               <strong>{i.cantidad > 1 && <b>{i.cantidad}× </b>}{t.nombre} <Pencil size={11} className="tenue" /></strong>
             </button>
           ) : <strong>{i.cantidad > 1 && <b>{i.cantidad}× </b>}{t.nombre}</strong>}
           {persona(i)}
+          {i.adicional && <small className="tag-adicional">➕ Adicional</small>}
           {(textoOpciones(t.opciones) || i.notas) && <small className="opciones-item">{[textoOpciones(t.opciones), i.notas].filter(Boolean).join(' · ')}</small>}
           {i.cambiado_en && i.estado !== 'entregado' && <small className="tag-cambio" title={i.cambio || ''}>✏️ Cambió{i.cambio ? ` · ${i.cambio.replace(/^Antes: /, 'antes ')}` : ''}</small>}
           <Estado item={i} domicilio={esDomicilio} alMarcar={estado => marcarPlato(i, estado)} />
+          {queda > 0 && i.estado !== 'entregado' && <small className="tenue">Se puede cambiar {queda} min más</small>}
         </div>
-        <div className="contador">
+        {cerrado
+          ? <button className="cerrado-cambio" aria-label="Ya no se puede cambiar" onClick={() => alert(`Pasaron más de ${MINUTOS_CAMBIO} minutos desde que se envió a la cocina: ya no se puede cambiar ni quitar.\n\nSi quieren algo más, agrégalo desde Platos.`)}><Lock size={15} /></button>
+          : <div className="contador">
           <button onClick={() => cambiar(i, i.cantidad - 1)} aria-label="Menos"><Minus size={16} /></button>
           <span>{i.cantidad}</span>
           <button onClick={() => cambiar(i, i.cantidad + 1)} aria-label="Más"><Plus size={16} /></button>
-        </div>
+        </div>}
         <strong className="item-total">{pesos(i.precio * i.cantidad)}</strong>
       </div>
     )
@@ -853,7 +864,7 @@ function ComandaEnviada({ comanda, titulo, alCerrar }) {
   if (!grande) {
     return (
       <div className="toast toast-comanda">
-        <span className="crece">✓ {comanda.pendiente ? 'Guardada, se envía al volver la señal' : `Comanda${comanda.numero ? ` #${comanda.numero}` : ''} enviada`}</span>
+        <span className="crece">✓ {comanda.pendiente ? 'Guardada, se envía al volver la señal' : comanda.adicional ? `Adicional enviado al pedido #${comanda.numero}` : `Comanda${comanda.numero ? ` #${comanda.numero}` : ''} enviada`}</span>
         <button className="boton chico" onClick={() => setGrande(true)}><Maximize2 size={14} /> Ver en grande</button>
       </div>
     )

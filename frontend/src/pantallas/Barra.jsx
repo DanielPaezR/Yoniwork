@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Check, X, Bell, Receipt, ChefHat, Wine, CheckCheck, QrCode } from 'lucide-react'
+import { Check, X, Bell, Receipt, ChefHat, Wine, CheckCheck, QrCode, ArrowUp, ArrowDown, ArrowUpDown } from 'lucide-react'
+import { Hoja } from '../componentes/InventarioHojas'
 import Cabecera from '../componentes/Cabecera'
 import { useDatos, pedir, sesion } from '../servicios/api'
 import { negocioCaja } from '../servicios/caja'
@@ -15,6 +16,7 @@ const haceMin = f => {
 // Pedidos: lo que piden las mesas por QR (confirmar), lo que hay que
 // preparar en barra o cocina, y las mesas que llaman.
 export default function Barra() {
+  const esMesero = sesion.usuario()?.rol === 'mesero' // el orden lo cambia el encargado o Yoni
   const esAdmin = sesion.usuario()?.rol === 'admin'
   const { datos: negocios } = useDatos('/negocios')
   const [negocioId, setNegocioId] = useState(negocioCaja())
@@ -50,6 +52,22 @@ export default function Barra() {
     }
     return [...m.values()]
   }, [datos])
+  // Los pedidos que tiene la cocina, en el orden en que los ve.
+  const [ordenando, setOrdenando] = useState(false)
+  const enCocina = useMemo(() => {
+    const m = new Map()
+    for (const i of datos?.items || []) {
+      if (i.estado !== 'pendiente' || i.destino !== 'cocina' || !i.pedido_id) continue
+      if (!m.has(i.pedido_id)) m.set(i.pedido_id, { id: i.pedido_id, numero: i.comanda, en: i.pedido_en, nombre: i.cuenta_tipo === 'domicilio' ? `🛵 ${i.cuenta_nombre || 'Domicilio'}` : i.mesa ? (/^\d+$/.test(i.mesa) ? `Mesa ${i.mesa}` : i.mesa) : i.cuenta_nombre || 'Para llevar', para: i.para_cuando && i.para_cuando !== 'Lo antes posible' ? i.para_cuando : '', items: [] })
+      m.get(i.pedido_id).items.push(i)
+    }
+    return [...m.values()]
+  }, [datos])
+  function mover(k, a) {
+    const ids = enCocina.map(x => x.id)
+    ids.splice(a, 0, ...ids.splice(k, 1))
+    accion(() => pedir('POST', '/barra/orden', { negocio_id: id, pedidos: ids }))
+  }
   const preparar = (datos?.items || []).filter(i => ['pendiente', 'listo'].includes(i.estado) && (!esDisco || destino === 'todo' || i.destino === destino))
 
   return (
@@ -119,6 +137,25 @@ export default function Barra() {
           </button>
         )}
       </div>
+      {!esMesero && enCocina.length > 1 && <button className="boton grande" onClick={() => setOrdenando(true)}><ArrowUpDown size={16} /> Cambiar el orden de la cocina</button>}
+      {ordenando && (
+        <Hoja titulo="Orden de la cocina" alCerrar={() => setOrdenando(false)}>
+          <p className="tenue pequeño">El primero es el que la cocina hace primero. Al mover uno, cambia de una en la pantalla de la cocina.</p>
+          {enCocina.map((p, k) => (
+            <div key={p.id} className="orden-fila">
+              <b className="orden-n">{k + 1}</b>
+              <div className="crece">
+                <strong>{p.nombre}</strong> <small className="tenue">#{p.numero} · {haceMin(p.en)}{p.para ? ` · ${p.para}` : ''}</small>
+                <small className="orden-platos">{p.items.map(i => `${i.cantidad} ${tituloPlato(i).nombre}`).join(', ')}</small>
+              </div>
+              {k > 1 && <button className="boton chico" disabled={ocupado} onClick={() => mover(k, 0)}>Primero</button>}
+              <button className="icono" disabled={ocupado || !k} onClick={() => mover(k, k - 1)} aria-label={`Subir ${p.nombre}`}><ArrowUp size={22} /></button>
+              <button className="icono" disabled={ocupado || k === enCocina.length - 1} onClick={() => mover(k, k + 1)} aria-label={`Bajar ${p.nombre}`}><ArrowDown size={22} /></button>
+            </div>
+          ))}
+          {!enCocina.length && <p className="tenue centrado">La cocina no tiene pedidos.</p>}
+        </Hoja>
+      )}
       {/* Barra / cocina solo se separa en la discoteca; en el restaurante va todo junto. */}
       {esDisco && (
         <div className="segmentos">
@@ -134,7 +171,7 @@ export default function Barra() {
           <div className="crece">
             <strong>{i.cantidad}× {tituloPlato(i).nombre}</strong>
             {textoOpciones(tituloPlato(i).opciones) && <small className="opciones-item">{textoOpciones(tituloPlato(i).opciones)}</small>}
-            <small className="tenue">{i.destino === 'cocina' ? 'Cocina' : esDisco ? 'Barra' : 'Bebida'} · {haceMin(i.creado_en)}{i.origen === 'qr' ? ' · QR' : ''}</small>
+            <small className="tenue">{i.destino === 'cocina' ? 'Cocina' : esDisco ? 'Barra' : 'Bebida'} · {haceMin(i.creado_en)}{i.origen === 'qr' ? ' · QR' : ''}{i.adicional ? ' · ➕ Adicional' : ''}</small>
             {i.notas && <small className="nota-pedido">{i.notas}</small>}
           </div>
           <button className="boton chico exito" disabled={ocupado} onClick={() => accion(() => pedir('PATCH', `/barra/items/${i.id}`, { estado: 'entregado' }))}>

@@ -40,19 +40,20 @@ r.get('/barra', async (req, res) => {
   if (!negocioId) return res.status(400).json({ error: 'Elige el negocio' });
   const { rows: items } = await pool.query(
     `SELECT i.id, i.cuenta_id, i.nombre, i.precio::float AS precio, i.cantidad, i.notas, i.estado, i.origen, i.creado_en, i.listo_en,
-            i.opciones, i.puesto, k.numero AS comanda,
+            i.opciones, i.puesto, kr.numero AS comanda, kr.id AS pedido_id, kr.creado_en AS pedido_en, k.adicional_de IS NOT NULL AS adicional,
             COALESCE(mc.destino, 'barra') AS destino, m.nombre AS mesa, z.nombre AS zona, c.nombre AS cuenta_nombre, c.client_uuid AS cuenta_uuid, c.tipo AS cuenta_tipo, c.telefono, c.direccion, c.barrio, c.referencia, c.entrega, c.pago_previsto, c.paga_con::float AS paga_con, c.para_cuando, c.notas_domicilio
      FROM cuenta_items i
      JOIN cuentas_mesa c ON c.id = i.cuenta_id
      JOIN turnos_caja t ON t.id = c.turno_caja_id AND t.estado = 'abierto'
      LEFT JOIN comandas k ON k.id = i.comanda_id
+     LEFT JOIN comandas kr ON kr.id = COALESCE(k.adicional_de, k.id)
      LEFT JOIN menu_items mi ON mi.id = i.menu_item_id
      LEFT JOIN menu_categorias mc ON mc.id = mi.categoria_id
      LEFT JOIN mesas m ON m.id = c.mesa_id
      LEFT JOIN zonas z ON z.id = m.zona_id
      WHERE c.negocio_id = $1 AND c.estado <> 'anulada' AND i.menu_item_id IS NOT NULL
        AND (i.estado = 'por_confirmar' AND c.estado = 'abierta' OR i.estado IN ('pendiente', 'listo'))
-     ORDER BY i.creado_en, i.id`, [negocioId]);
+     ORDER BY COALESCE(kr.orden, extract(epoch FROM COALESCE(kr.creado_en, i.creado_en))), kr.id, k.adicional_de IS NOT NULL, i.id`, [negocioId]);
   const { rows: llamados } = await pool.query(
     `SELECT l.id, l.motivo, l.creado_en, m.nombre AS mesa, z.nombre AS zona
      FROM llamados l JOIN mesas m ON m.id = l.mesa_id LEFT JOIN zonas z ON z.id = m.zona_id
@@ -95,6 +96,28 @@ r.patch('/barra/items/:id', async (req, res) => {
     `UPDATE cuenta_items SET estado = $2::varchar, listo_en = CASE WHEN $2::varchar = 'listo' THEN now() ELSE listo_en END,
        entregado_en = CASE WHEN $2::varchar = 'entregado' THEN now() ELSE NULL END WHERE id = $1`, [item.id, estado]);
   res.json({ ok: true });
+});
+
+// Cambiar el orden de la cocina. { negocio_id, pedidos: [ids en el orden nuevo] }
+// Los pedidos se reparten entre ellos los lugares que ya tenían: los que
+// lleguen después siguen quedando al final.
+r.post('/barra/orden', async (req, res) => {
+  const negocioId = negocioDe(req);
+  if (!negocioId) return res.status(400).json({ error: 'Elige el negocio' });
+  const pedidos = [...new Set((Array.isArray(req.body.pedidos) ? req.body.pedidos : []).map(Number).filter(Number.isInteger))].slice(0, 100);
+  await transaccion(async db => {
+    const { rows } = await db.query(
+      `SELECT k.id, COALESCE(k.orden, extract(epoch FROM k.creado_en))::float AS lugar
+       FROM comandas k JOIN cuentas_mesa c ON c.id = k.cuenta_id
+       WHERE k.id = ANY($1::int[]) AND k.adicional_de IS NULL AND c.negocio_id = $2 ORDER BY k.id FOR UPDATE OF k`, [pedidos, negocioId]);
+    const lugares = rows.map(x => x.lugar).sort((a, b) => a - b);
+    const ids = pedidos.filter(id => rows.some(x => x.id === id));
+    for (const [i, id] of ids.entries()) {
+      if (i && lugares[i] <= lugares[i - 1]) lugares[i] = lugares[i - 1] + 0.001;
+      await db.query('UPDATE comandas SET orden = $2 WHERE id = $1', [id, lugares[i]]);
+    }
+    res.json({ ok: true, ordenados: ids.length });
+  });
 });
 
 // Marcar todo como entregado (para limpiar el tablero).
