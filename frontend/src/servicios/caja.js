@@ -1,6 +1,7 @@
 // Estado de la caja con lo que está pendiente por enviar ya aplicado, para
 // que el encargado vea sus mesas al día aunque no tenga señal.
 import { useMemo } from 'react'
+import { bebidasIncluidas, contarBebidas, esJugoExtra, JUGO_EXTRA } from './platos'
 import { useDatos, usePendientes, sesion } from './api'
 
 const vacioResumen = base => ({
@@ -13,6 +14,17 @@ export const refCuenta = c => c.client_uuid || String(c.id)
 export const refItem = i => i.client_uuid || String(i.id)
 export const totalDe = c => c.items.reduce((a, i) => a + i.precio * i.cantidad, 0)
 const coincide = (c, ref) => c.client_uuid === ref || String(c.id) === ref
+
+// Lo mismo que hace el servidor al cambiar el pedido: deja la línea "Jugo
+// extra" en las bebidas que pasan de las incluidas.
+function cuadrarExtras(cuenta, precio) {
+  const con = cuenta.items.filter(i => i.menu_item_id && i.estado !== 'anulado' && (i.trae_bebida || i.opciones?.bebida))
+  const extra = precio > 0 ? Math.max(0, con.reduce((a, i) => a + contarBebidas(i.opciones?.bebida), 0) - bebidasIncluidas(con)) : 0
+  const linea = cuenta.items.find(esJugoExtra)
+  if (linea && extra) linea.cantidad = extra
+  else if (linea) cuenta.items = cuenta.items.filter(i => i !== linea)
+  else if (extra) cuenta.items.push({ id: null, menu_item_id: null, nombre: JUGO_EXTRA, precio, cantidad: extra, estado: 'entregado', pendiente: true })
+}
 
 export function aplicarPendientes(estado, pendientes, negocioId) {
   if (!estado) return estado
@@ -49,8 +61,9 @@ export function aplicarPendientes(estado, pendientes, negocioId) {
           if (cuenta.items.some(i => i.client_uuid === l.client_uuid)) continue
           cuenta.items.push({ id: null, client_uuid: l.client_uuid, menu_item_id: l.menu_item_id, nombre: l.nombre,
             precio: Number(l.precio), cantidad: Number(l.cantidad) || 1, notas: l.notas || null, opciones: l.opciones || null,
-            puesto: l.puesto || null, destino: l.destino || 'cocina', estado: 'pendiente', creado_en: new Date(p.creado).toISOString(), pendiente: true })
+            puesto: l.puesto || null, destino: l.destino || 'cocina', trae_bebida: !!l.trae_bebida, estado: 'pendiente', creado_en: new Date(p.creado).toISOString(), pendiente: true })
         }
+        cuadrarExtras(cuenta, e.precio_bebida_extra)
       } else if (m[2] === 'entregar') {
         for (const i of cuenta.items) {
           if (b.ids && !b.ids.includes(i.id)) continue
@@ -97,6 +110,7 @@ export function aplicarPendientes(estado, pendientes, negocioId) {
           if ('bebida' in b && !b.linea) item.opciones = { ...(item.opciones || {}), bebida: b.bebida }
           if (b.cantidad != null) item.cantidad = Number(b.cantidad)
           c.items = c.items.filter(i => i.cantidad > 0)
+          cuadrarExtras(c, e.precio_bebida_extra)
         }
       }
     } else if (p.ruta === '/caja/cerrar' && esDeAqui(p)) {

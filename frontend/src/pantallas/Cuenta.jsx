@@ -4,7 +4,7 @@ import { useNavigate, useParams, useSearchParams, Link } from 'react-router-dom'
 import { Minus, Plus, Search, Clock, Trash2, Wallet, CalendarHeart, QrCode, ChefHat, Send, Check, Maximize2, X, Pencil, ShoppingCart, UtensilsCrossed, ChevronDown, Combine, Bike, Bell, Receipt, Lock } from 'lucide-react'
 import { escribir, uuid, pedir, sesion } from '../servicios/api'
 import { useCaja, refCuenta, refItem, totalDe } from '../servicios/caja'
-import { tieneOpciones, textoOpciones, claveLinea, generalesDe, sinPrecio, eleccionDe, armar, gruposDe, tituloPlato, jarraDe, esJarra, precioPartes, parteSuelta, contarBebidas } from '../servicios/platos'
+import { tieneOpciones, textoOpciones, claveLinea, generalesDe, sinPrecio, eleccionDe, armar, gruposDe, tituloPlato, jarraDe, esJarra, precioPartes, parteSuelta, contarBebidas, bebidasIncluidas, esJugoExtra } from '../servicios/platos'
 import { pesos, pesosCorto } from '../utils/formato'
 import Cobrar from '../componentes/Cobrar'
 import ElegirPlato from '../componentes/ElegirPlato'
@@ -174,8 +174,7 @@ export default function Cuenta() {
   // La sopa y el seco del menú del día se piden sueltos, pero quien pide los
   // dos toma una sola bebida: cuentan los que más haya, menos las ya anotadas.
   const sueltos = [...cuenta.items.filter(i => i.estado !== 'anulado'), ...borrador].filter(x => traeBebida(x.menu_item_id) && parteSuelta(x))
-  const deParte = k => sueltos.filter(x => parteSuelta(x) === k).reduce((a, x) => a + x.cantidad, 0)
-  const cupoSueltos = Math.min(Math.max(0, Math.max(deParte('sopa'), deParte('seco')) - sueltos.reduce((a, x) => a + contarBebidas(x.opciones?.bebida || x.bebida), 0)),
+  const cupoSueltos = Math.min(Math.max(0, bebidasIncluidas(sueltos) - sueltos.reduce((a, x) => a + contarBebidas(x.opciones?.bebida || x.bebida), 0)),
     objetivosBebida.filter(parteSuelta).reduce((a, x) => a + x.cantidad, 0))
   const necesarias = l => l.filter(x => !parteSuelta(x)).reduce((a, x) => a + x.cantidad, 0)
   const bebidasNecesarias = recibeMas ? 0 : necesarias(objetivosBebida) + cupoSueltos
@@ -186,6 +185,11 @@ export default function Cuenta() {
   const jarras = opcionesBebida.map(jarraDe).filter(j => bebidasPedidas[j])
   const conJarra = jarras.length > 0 || cuenta.items.some(i => i.estado !== 'anulado' && esJarra(i.opciones?.bebida)) || borrador.some(l => esJarra(l.bebida))
   const faltanBebidas = conJarra ? 0 : Math.max(0, bebidasNecesarias - bebidasAnotadas)
+  // Las que pasan de las incluidas se cobran (la línea "Jugo extra" la pone el servidor).
+  const precioExtra = caja.estado?.precio_bebida_extra || 0
+  const jugoExtra = cuenta.items.find(esJugoExtra)
+  const conBebidaTodos = [...cuenta.items.filter(i => i.menu_item_id && i.estado !== 'anulado' && (i.trae_bebida || i.opciones?.bebida)), ...borrador.filter(l => l.bebida || traeBebida(l.menu_item_id))]
+  const extraNuevas = Math.max(0, conBebidaTodos.reduce((a, x) => a + contarBebidas(x.opciones?.bebida || x.bebida), 0) + bebidasAnotadas - bebidasIncluidas(conBebidaTodos) - (jugoExtra?.cantidad || 0))
   const sumarBebida = (b, d) => setBebidasPedidas(m => {
     const n = Math.min(40, Math.max(0, (m[b] || 0) + d))
     const { [b]: _, ...resto } = m
@@ -196,6 +200,19 @@ export default function Cuenta() {
     const n = {}
     for (const b of lista) n[b] = (n[b] || 0) + 1
     return Object.entries(n).map(([b, c]) => (c > 1 ? `${c}× ${b}` : b)).join(' + ') || null
+  }
+  // "2× Jugo del día + Guandolo" → ['Jugo del día', 'Jugo del día', 'Guandolo']
+  const sueltasDe = i => (i.opciones?.bebida || '').split(' + ').filter(Boolean).flatMap(p => { const m = p.match(/^(\d+)×\s*(.+)$/); return m ? Array(Number(m[1])).fill(m[2]) : [p] })
+  const yaPedidas = [...new Set(conBebida.flatMap(sueltasDe))].filter(b => !esJarra(b))
+  // Quita una bebida ya anotada, primero del plato que tenga de más.
+  async function quitarBebida(b) {
+    const con = conBebida.filter(i => sueltasDe(i).includes(b))
+    const i = con.findLast(x => contarBebidas(x.opciones.bebida) > x.cantidad) || con.at(-1)
+    if (!i || !confirm(`¿Quitar 1 ${b.toLowerCase()} del pedido?`)) return
+    const quedan = sueltasDe(i)
+    quedan.splice(quedan.indexOf(b), 1)
+    try { await escribir(`/caja/items/${refItem(i)}`, { bebida: etiqueta(quedan) }, { metodo: 'PATCH', descripcion: `${titulo}: − ${b}` }) } catch (e) { alert(e.message) }
+    caja.recargar()
   }
   function repartirBebidas() {
     const bolsa = opcionesBebida.flatMap(b => Array(bebidasPedidas[b] || 0).fill(b))
@@ -212,8 +229,7 @@ export default function Cuenta() {
       asignadas[Math.max(0, k)].push(...Array(bebidasPedidas[j]).fill(j))
     }
     // A un plato que ya tenía bebida se le suman, no se le cambian.
-    const tenia = x => (x.opciones?.bebida || '').split(' + ').filter(Boolean).flatMap(p => { const m = p.match(/^(\d+)×\s*(.+)$/); return m ? Array(Number(m[1])).fill(m[2]) : [p] })
-    return asignadas.map((l, k) => (l.length && objetivosBebida[k] === recibeMas ? etiqueta([...tenia(recibeMas), ...l]) : etiqueta(l)))
+    return asignadas.map((l, k) => (l.length && objetivosBebida[k] === recibeMas ? etiqueta([...sueltasDe(recibeMas), ...l]) : etiqueta(l)))
   }
   // Pone las bebidas a los platos ya enviados y devuelve las de los anotados (por clave).
   async function guardarBebidas() {
@@ -400,7 +416,7 @@ export default function Cuenta() {
         client_uuid: l.clave, menu_item_id: l.menu_item_id, dia: l.dia, plato_dia: l.plato_dia, seco: l.seco, presentacion_id: l.presentacion_id, elegidas: l.elegidas, sin: l.sin, extras: l.extras, adiciones: l.adiciones, bebida: l.bebida, llevar: !!l.llevar,
         cantidad: l.cantidad, notas: l.notas, puesto: l.puesto,
         // Para verlo al instante aunque no haya señal:
-        nombre: l.nombre, precio: l.precio, opciones: l.opciones, destino: l.destino,
+        nombre: l.nombre, precio: l.precio, opciones: l.opciones, destino: l.destino, trae_bebida: traeBebida(l.menu_item_id),
       })),
     }
     try {
@@ -478,10 +494,10 @@ export default function Cuenta() {
   // El recuento: lo que falta por enviar, lo que está en camino y lo entregado.
   const porPuesto = (a, b) => (a.puesto || 0) - (b.puesto || 0)
   const anotados = [...borrador].sort(porPuesto)
-  const entregados = conCocina ? cuenta.items.filter(i => i.estado === 'entregado').sort(porPuesto) : []
-  const enCamino = cuenta.items.filter(i => !entregados.includes(i)).sort(porPuesto)
+  const entregados = conCocina ? cuenta.items.filter(i => !esJugoExtra(i) && i.estado === 'entregado').sort(porPuesto) : []
+  const enCamino = cuenta.items.filter(i => !esJugoExtra(i) && !entregados.includes(i)).sort(porPuesto)
   const suma = l => l.reduce((a, i) => a + i.cantidad, 0)
-  const enPedido = suma(borrador) + suma(cuenta.items)
+  const enPedido = suma(borrador) + suma(cuenta.items.filter(i => !esJugoExtra(i)))
   const verPedido = vista === 'pedido'
   const persona = i => (i.puesto ? <small className="de-persona">👤 Persona {i.puesto}</small> : null)
 
@@ -713,6 +729,16 @@ export default function Cuenta() {
               {verEntregados && entregados.map(filaEnviada)}
             </div>
           )}
+          {jugoExtra && (
+            <div className="item-cuenta jugo-extra">
+              <div className="crece">
+                <strong><b>{jugoExtra.cantidad}× </b>Jugo extra</strong>
+                <small className="tenue">A {pesos(jugoExtra.precio)} cada uno. Los platos traen el suyo.</small>
+                <div className="chips">{yaPedidas.map(b => <button key={b} className="chip mini" onClick={() => quitarBebida(b)}>Quitar 1 {b.toLowerCase()}</button>)}</div>
+              </div>
+              <strong className="item-total">{pesos(jugoExtra.precio * jugoExtra.cantidad)}</strong>
+            </div>
+          )}
         </section>
       )}
       {verPedido && opcionesBebida.length > 0 && (
@@ -739,7 +765,7 @@ export default function Cuenta() {
               </div>
             </div>
           ))}
-          {bebidasNecesarias > 0 && bebidasAnotadas > bebidasNecesarias && <small className="tenue">{bebidasAnotadas - bebidasNecesarias} de más: van repartidas como bebida extra.</small>}
+          {extraNuevas > 0 && precioExtra > 0 && <p className="aviso">{extraNuevas === 1 ? '1 jugo extra' : `${extraNuevas} jugos extra`}: se {extraNuevas === 1 ? 'suma' : 'suman'} {pesos(extraNuevas * precioExtra)} a la cuenta.</p>}
           {!anotadosSinBebida.length && bebidasAnotadas + jarras.length > 0 && (
             <button className="boton primario" onClick={soloBebidas}><Check size={18} /> {bebidasNecesarias ? 'Anotar bebidas en lo ya pedido' : 'Agregar al pedido'}</button>
           )}

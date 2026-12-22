@@ -1927,3 +1927,4 @@ body:has(.carta-tema-noche) { --c-fondo-body: #110f1a; }
 .campo-fila { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .campo-fila .campo { width: 130px; text-align: right; }
 .chips.centro { justify-content: center; }
+.jugo-extra .chips { margin-top: 6px; }

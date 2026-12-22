@@ -219,6 +219,24 @@ export function parteSuelta(i) {
 // Cuántas bebidas dice una etiqueta: "2× Jugo del día + Guandolo" → 3 (la jarra no cuenta).
 export const contarBebidas = t => (t ? t.split(' + ').reduce((a, x) => a + (esJarra(x) ? 0 : Number(x.match(/^(\d+)×/)?.[1] || 1)), 0) : 0)
 
+// Cuántas bebidas vienen con lo pedido; las de más se cobran como "Jugo extra".
+// OJO: igual que backend/src/helpers/bebidaExtra.js.
+export const JUGO_EXTRA = 'Jugo extra'
+export const esJugoExtra = i => !i.menu_item_id && i.nombre === JUGO_EXTRA
+export function bebidasIncluidas(items) {
+  let n = 0
+  const sueltos = new Map()
+  for (const i of items) {
+    const parte = i.origen === 'qr' ? null : parteSuelta(i)
+    if (!parte) { n += i.cantidad; continue }
+    const k = i.puesto || 0
+    if (!sueltos.has(k)) sueltos.set(k, { sopa: 0, seco: 0 })
+    sueltos.get(k)[parte] += i.cantidad
+  }
+  for (const s of sueltos.values()) n += Math.max(s.sopa, s.seco)
+  return n
+}
+
 // Dos líneas iguales (mismo plato, misma forma, mismas notas y puesto) se suman.
 export const claveLinea = l => JSON.stringify([l.menu_item_id, l.dia ? [l.dia.sopa, l.dia.seco] : null, l.plato_dia || null, l.seco || null, l.presentacion_id || null, [...(l.elegidas || [])].sort(), [...(l.sin || [])].sort(), [...(l.extras || [])].sort(), [...(l.adiciones || [])].sort(), l.bebida || null, l.notas || '', l.puesto || null, !!(l.llevar || l.opciones?.llevar)])
 

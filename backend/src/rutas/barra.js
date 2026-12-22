@@ -6,6 +6,8 @@ const { pool, transaccion } = require('../db');
 const { autenticar, puedeVerNegocio } = require('../middleware/auth');
 const { nuevaComanda } = require('../helpers/platos');
 
+const { cuadrarExtras } = require('../helpers/bebidaExtra');
+
 const r = express.Router();
 r.use(autenticar);
 
@@ -79,6 +81,7 @@ r.post('/barra/confirmar', async (req, res) => {
       const ids = rows.filter(x => x.cuenta_id === cuentaId && si.includes(x.id)).map(x => x.id);
       const comanda = await nuevaComanda(db, { cuentaId, turnoId: fila.turno_caja_id, usuarioId: req.usuario.id, origen: 'qr' });
       await db.query(`UPDATE cuenta_items SET estado = 'pendiente', comanda_id = $2 WHERE id = ANY($1::int[])`, [ids, comanda.id]);
+      await cuadrarExtras(db, cuentaId);
     }
     if (no.length) await db.query(`UPDATE cuenta_items SET estado = 'anulado' WHERE id = ANY($1::int[])`, [no]);
     res.json({ aceptados: si.length, rechazados: no.length });

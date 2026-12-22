@@ -7,9 +7,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { Plus, Bike, ClipboardList, Copy, Send, RefreshCw, Phone, CalendarRange, ChevronRight, ShoppingBag, Pencil, MapPin } from 'lucide-react'
-import { escribir, uuid, useDatos, pedir } from '../servicios/api'
+import { escribir, uuid, useDatos, pedir, sesion } from '../servicios/api'
 import { refCuenta, totalDe } from '../servicios/caja'
-import { pesos, pesosCorto, fechaLarga } from '../utils/formato'
+import { pesos, pesosCorto, fechaLarga, aNumero, conPuntos } from '../utils/formato'
 import { Hoja } from './InventarioHojas'
 import HoraEntrega from './HoraEntrega'
 import PlatosDeHoy from './PlatosDeHoy'
@@ -217,7 +217,7 @@ function MenuDelDia({ negocioId, negocio, alCerrar }) {
             <button className="boton chico" onClick={() => setTexto(datos.anterior.texto)}>Usar el último ({new Date(datos.anterior.fecha).toLocaleDateString('es-CO', { weekday: 'long', timeZone: 'UTC' })})</button>
           )}
           {texto !== null && <button className="boton" onClick={() => guardar()}>Guardar</button>}
-          <BebidasDelDia negocioId={negocioId} bebidas={datos.bebidas || []} fijas={datos.bebidas_fijas || []} alGuardar={recargar} />
+          <BebidasDelDia negocioId={negocioId} bebidas={datos.bebidas || []} fijas={datos.bebidas_fijas || []} precioExtra={datos.precio_bebida_extra} alGuardar={recargar} />
           <div className="fila">
             <button className="boton crece" onClick={copiar} disabled={!valor.trim()}><Copy size={15} /> Copiar</button>
             <button className="boton whatsapp crece" onClick={enviar} disabled={!valor.trim()}><Send size={15} /> WhatsApp</button>
@@ -337,7 +337,7 @@ export function DatosDomicilio({ negocioId, cuenta, total = 0, alGuardar }) {
 
 // Bebidas del día: en los platos que la incluyen, cada persona elige una.
 const SUGERIDAS = ['Jugo de mora', 'Jugo de maracuyá', 'Jugo de guayaba', 'Limonada', 'Jugo de lulo', 'Jugo de mango']
-function BebidasDelDia({ negocioId, bebidas, fijas = [], alGuardar }) {
+function BebidasDelDia({ negocioId, bebidas, fijas = [], precioExtra, alGuardar }) {
   const [nueva, setNueva] = useState('')
   const [nuevaFija, setNuevaFija] = useState('')
   const [guardando, setGuardando] = useState(false)
@@ -345,6 +345,14 @@ function BebidasDelDia({ negocioId, bebidas, fijas = [], alGuardar }) {
     setGuardando(true)
     try { await pedir('PUT', `/caja/menu-dia/${ruta}`, { negocio_id: negocioId, bebidas: lista }); alGuardar() }
     catch (e) { alert(e.message === 'Sin conexión' ? 'Necesitas señal para guardar las bebidas.' : e.message) }
+    finally { setGuardando(false) }
+  }
+  const [precio, setPrecio] = useState(null)
+  const esAdmin = sesion.usuario()?.rol === 'admin'
+  async function guardarPrecio() {
+    setGuardando(true)
+    try { await pedir('PUT', '/caja/menu-dia/bebida-extra', { negocio_id: negocioId, precio }); setPrecio(null); alGuardar() }
+    catch (e) { alert(e.message === 'Sin conexión' ? 'Necesitas señal para guardar el precio.' : e.message) }
     finally { setGuardando(false) }
   }
   const agregar = b => { const t = b.trim(); if (t && !bebidas.some(x => x.toLowerCase() === t.toLowerCase())) guardar([...bebidas, t]); setNueva('') }
@@ -382,6 +390,14 @@ function BebidasDelDia({ negocioId, bebidas, fijas = [], alGuardar }) {
         <input className="campo crece" placeholder="Ej. Guandolo" value={nuevaFija} maxLength={40} onChange={e => setNuevaFija(e.target.value)} />
         <button className="boton" disabled={!nuevaFija.trim() || guardando}>Agregar</button>
       </form>
+      {precioExtra != null && <>
+        <h4 className="bebidas-fijas-titulo">Jugo extra</h4>
+        <p className="tenue pequeño">Cada plato trae una bebida. {precioExtra > 0 ? `Las de más valen ${pesos(precioExtra)} cada una y se suman solas a la cuenta.` : 'Las de más no se cobran.'}</p>
+        {esAdmin && <form className="fila" onSubmit={e => { e.preventDefault(); guardarPrecio() }}>
+          <input className="campo crece" inputMode="numeric" aria-label="Precio del jugo extra" value={conPuntos(precio ?? precioExtra)} onChange={e => setPrecio(aNumero(e.target.value))} />
+          <button className="boton" disabled={precio == null || guardando}>Guardar</button>
+        </form>}
+      </>}
     </div>
   )
 }
