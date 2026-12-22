@@ -5,7 +5,7 @@ import { useDatos, pedir, sesion } from '../servicios/api'
 import { negocioCaja } from '../servicios/caja'
 import { useSondeo, avisarNuevo } from '../servicios/barra'
 import { pesos } from '../utils/formato'
-import { textoOpciones } from '../servicios/platos'
+import { textoOpciones, tituloPlato } from '../servicios/platos'
 
 const haceMin = f => {
   const m = Math.floor((Date.now() - new Date(f)) / 60000)
@@ -95,7 +95,7 @@ export default function Barra() {
                 <b>{i.cantidad}</b>
                 <button aria-label="Más" disabled={ocupado} onClick={() => accion(() => pedir('PATCH', `/caja/items/${i.id}`, { cantidad: i.cantidad + 1 }))}>+</button>
               </div>
-              <div className="crece">{i.nombre}{i.opciones && <small className="opciones-item">{textoOpciones(i.opciones)}</small>}{i.notas && <small className="nota-pedido">{i.notas}</small>}</div>
+              <div className="crece">{tituloPlato(i).nombre}{textoOpciones(tituloPlato(i).opciones) && <small className="opciones-item">{textoOpciones(tituloPlato(i).opciones)}</small>}{i.notas && <small className="nota-pedido">{i.notas}</small>}</div>
               <span className="tenue">{pesos(i.precio * i.cantidad)}</span>
               <button className="icono" aria-label={`Quitar ${i.nombre}`} disabled={ocupado}
                 onClick={() => accion(() => pedir('POST', '/barra/confirmar', { rechazar: [i.id] }))}><X size={16} /></button>
@@ -132,7 +132,8 @@ export default function Barra() {
         <div key={i.id} className={`preparar ${i.estado}`}>
           <div className="preparar-mesa">{i.cuenta_tipo === 'domicilio' ? '🛵' : i.mesa || i.cuenta_nombre || (esDisco ? 'Barra' : '—')}</div>
           <div className="crece">
-            <strong>{i.cantidad}× {i.nombre}</strong>
+            <strong>{i.cantidad}× {tituloPlato(i).nombre}</strong>
+            {textoOpciones(tituloPlato(i).opciones) && <small className="opciones-item">{textoOpciones(tituloPlato(i).opciones)}</small>}
             <small className="tenue">{i.destino === 'cocina' ? 'Cocina' : esDisco ? 'Barra' : 'Bebida'} · {haceMin(i.creado_en)}{i.origen === 'qr' ? ' · QR' : ''}</small>
             {i.notas && <small className="nota-pedido">{i.notas}</small>}
           </div>
