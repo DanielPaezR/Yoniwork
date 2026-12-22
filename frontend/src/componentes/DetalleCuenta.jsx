@@ -35,7 +35,7 @@ export function DetalleCuenta({ items, descuento = 0, anticipo = 0, propina = 0,
         {anticipo > 0 && <div><span>Anticipo de la reserva</span><span>−{pesos(anticipo)}</span></div>}
         {(descuento > 0 || anticipo > 0) && <div className="total"><span>Total</span><strong>{pesos(Math.max(0, total - descuento - anticipo))}</strong></div>}
         {pagos.map(p => <div key={p.metodo} className="tenue"><span>{METODO[p.metodo] || p.metodo}{p.metodo === 'fiado' && fiadoA ? ` a ${fiadoA}` : ''}</span><span>{pesos(p.monto)}</span></div>)}
-        {propina > 0 && <div className="tenue"><span>💛 Servicio aparte{propinaMetodo ? ` (${METODO[propinaMetodo].toLowerCase()})` : ''}</span><span>{pesos(propina)}</span></div>}
+        {propina > 0 && <div className="tenue"><span>💛 Propina aparte{propinaMetodo ? ` (${METODO[propinaMetodo].toLowerCase()})` : ''}</span><span>{pesos(propina)}</span></div>}
       </div>
     </div>
   )

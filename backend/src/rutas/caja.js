@@ -549,7 +549,8 @@ r.post('/cuentas/:ref/pagar', h(async (req, res) => {
     const propina = Math.max(0, Math.round(Number(req.body.propina?.monto) || 0));
     const propinaMetodo = propina > 0 ? req.body.propina?.metodo : null;
     if (propina > 0 && !METODOS.includes(propinaMetodo)) throw new ErrorNegocio('Elige cómo dejaron la propina');
-    if (propina > Math.max(total, 1) * 0.5) throw new ErrorNegocio('Revisa la propina: es más de la mitad de la cuenta');
+    // Pueden dejar la devuelta completa; el tope solo ataja un cero de más.
+    if (propina > Math.max(total * 2, 100000)) throw new ErrorNegocio('Revisa la propina: es mucho más que la cuenta');
     const destino = propinaMetodo === 'transferencia' || pagos.some(p => p.metodo === 'transferencia')
       ? await cuentaTransferencias(db, cuenta.negocio_id) : null;
     const propinaCuenta = propinaMetodo === 'transferencia' ? destino : null;

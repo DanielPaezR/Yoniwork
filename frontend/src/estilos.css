@@ -1933,3 +1933,11 @@ body:has(.carta-tema-noche) { --c-fondo-body: #110f1a; }
 .les-corresponden { margin: 6px 0 8px; font-size: 14px; }
 .con-plato { display: flex; align-items: center; gap: 10px; padding: 10px 0; font-size: 15px; font-weight: 600; }
 .con-plato input { width: 22px; height: 22px; }
+
+/* Propina por valor (lo que dejaron) y "dejaron la devuelta" */
+.vueltas .chip { width: 100%; margin-top: 8px; justify-content: center; display: flex; align-items: center; gap: 6px; }
+.propina-valor { display: flex; align-items: center; gap: 10px; margin-top: 8px; padding: 10px 12px; border: 1.5px solid var(--borde); border-radius: 12px; background: var(--superficie); }
+.propina-valor small { display: block; }
+.propina-valor input { width: 120px; padding: 10px; border: 1px solid var(--borde); border-radius: 10px; background: var(--superficie-2); text-align: right; font-size: 17px; font-weight: 700; outline: none; }
+.propina-valor.activa { border-color: var(--exito, #1d9a60); background: color-mix(in srgb, var(--exito, #1d9a60) 8%, var(--superficie)); }
+.propina .chips { margin-top: 8px; }
