@@ -91,6 +91,16 @@ function sumarBebidas(items) {
 const leer = (k, d) => { try { return localStorage.getItem(k) ?? d } catch { return d } }
 const guardar = (k, v) => { try { localStorage.setItem(k, v) } catch {} }
 
+// Color de cada una de las 3 tarjetas grandes: es del pedido, no del puesto.
+// Al correrse lo conserva, y el que entra toma el que dejó el que salió.
+const COLORES = ['amarillo', 'azul', 'rojo']
+function repartirColores(antes, claves) {
+  const ahora = {}
+  for (const k of claves) if (COLORES.includes(antes[k]) && !Object.values(ahora).includes(antes[k])) ahora[k] = antes[k]
+  for (const k of claves) if (!ahora[k]) ahora[k] = COLORES.find(c => !Object.values(ahora).includes(c))
+  return ahora
+}
+
 export default function Cocina() {
   const token = decodeURIComponent(location.pathname.split('/')[2] || '')
   const [datos, setDatos] = useState(null)
@@ -102,6 +112,10 @@ export default function Cocina() {
   const [sonido, setSonido] = useState(() => leer('cocina_sonido', '1') === '1')
   const [empezado, setEmpezado] = useState(false)
   const vistos = useRef(null)
+  // Se guardan para que al recargar la página cada pedido siga con el suyo.
+  const colores = useRef(null)
+  if (!colores.current) { try { colores.current = JSON.parse(leer('cocina_colores', '{}')) || {} } catch { colores.current = {} } }
+  useEffect(() => { if (datos) guardar('cocina_colores', JSON.stringify(colores.current)) })
   // Comandas nuevas: suena UN tono al llegar y quedan marcadas como "NUEVO"
   // hasta que alguien las toque (o pasa un minuto).
   const [nuevas, setNuevas] = useState([])
@@ -252,6 +266,7 @@ export default function Cocina() {
   const porHacer = c => c.items.filter(i => i.estado === 'pendiente')
   // Izquierda: los 3 más viejos que siguen vivos. Derecha: todo lo demás.
   const enPrincipal = pendientes.filter(c => !c.cancelada).slice(0, 3)
+  colores.current = repartirColores(colores.current, enPrincipal.map(c => c.clave))
   const resto = pendientes.filter(c => !enPrincipal.includes(c))
   const detalle = i => [...platoCocina(i).otras.map(e => e.nombre),
     ...(i.opciones?.sin || []).map(x => `SIN ${x}`), ...(i.opciones?.extras || []).map(e => `+ ${nombreExtra(e.nombre)}`),
@@ -260,7 +275,7 @@ export default function Cocina() {
     const m = minutos(c.creado_en)
     return (
       <div key={c.clave} className={`cola-pedido ${c.cancelada ? 'cancelada' : m >= 25 ? 'tarde' : m >= 15 ? 'demora' : ''} ${c.domicilio ? 'domicilio' : ''} ${nuevas.includes(c.clave) ? 'nueva' : ''}`}>
-        <div className="cola-cabeza"><b>{c.domicilio ? '🛵 ' : ''}{nombreDe(c)}</b>{nuevas.includes(c.clave) && <em>NUEVO</em>}<small>{tiempo(m)}</small></div>
+        <div className="cola-cabeza"><b>{c.domicilio ? '🛵 ' : ''}{nombreDe(c)}</b>{nuevas.includes(c.clave) && <em>NUEVO</em>}<small>{m >= 25 ? '⏰ TARDE ' : m >= 15 ? '⏰ ' : ''}{tiempo(m)}</small></div>
         {c.cancelada ? <div className="cola-cancelado">✕ CANCELARON ESTE PEDIDO</div> : <>
           {c.para_llevar && <div className="cola-llevar">{c.domicilio ? (c.recogen ? '🛍️ Empacar · lo recogen' : '🛵 Empacar para domicilio') : '🥡 Todo para llevar'}</div>}
           {c.para_cuando && <div className="cola-llevar">🕐 {c.para_cuando}</div>}
@@ -356,14 +371,14 @@ export default function Cocina() {
           const Icono = c.domicilio ? Bike : c.origen === 'qr' ? QrCode : UserRound
           return (
             <section key={c.clave} data-clave={c.clave} onClick={() => (nuevas.includes(c.clave) || cambios.includes(c.clave)) && visto(c.clave)}
-              className={`comanda ${m >= 25 ? 'tarde' : m >= 15 ? 'demora' : ''} ${nuevas.includes(c.clave) ? 'nueva' : ''} ${cambios.includes(c.clave) ? 'cambiada' : ''} ${c.domicilio ? 'domicilio' : ''}`}>
+              className={`comanda color-${colores.current[c.clave]} ${m >= 25 ? 'tarde' : m >= 15 ? 'demora' : ''} ${nuevas.includes(c.clave) ? 'nueva' : ''} ${cambios.includes(c.clave) ? 'cambiada' : ''} ${c.domicilio ? 'domicilio' : ''}`}>
               <div className="comanda-cabeza">
                 <Icono size={16} className="comanda-icono" />
                 <div className="crece">
                   <strong>{nombreDe(c)}</strong>
                   <small>{[c.numero && `Comanda #${c.numero}`, c.domicilio ? 'Domicilio' : c.origen === 'qr' ? 'Pedido por QR' : null, c.zona].filter(Boolean).join(' · ')}</small>
                 </div>
-                <span className="comanda-min">{m < 60 ? <><b>{m}</b> min</> : <><b>{Math.floor(m / 60)}</b> h {m % 60 ? `${m % 60} min` : ''}</>}</span>
+                <span className="comanda-min">{m >= 25 ? '⏰ TARDE ' : m >= 15 ? '⏰ ' : ''}{m < 60 ? <><b>{m}</b> min</> : <><b>{Math.floor(m / 60)}</b> h {m % 60 ? `${m % 60} min` : ''}</>}</span>
               </div>
               {nuevas.includes(c.clave) ? <span className="comanda-nueva">NUEVO</span> : cambios.includes(c.clave) && <span className="comanda-nueva cambio">{masNuevo(c) ? 'ADICIONAL' : 'CAMBIÓ'}</span>}
               {c.para_llevar && <div className="comanda-llevar">{c.domicilio ? (c.recogen ? '🛍️ EMPACAR · LO RECOGEN' : '🛵 EMPACAR PARA DOMICILIO') : '🥡 TODO PARA LLEVAR'}{c.para_cuando && <div>🕐 {c.para_cuando.toUpperCase()}</div>}</div>}

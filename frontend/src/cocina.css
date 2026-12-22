@@ -253,3 +253,20 @@
 .comanda li.adicional .comanda-item { background: #fff3df; box-shadow: inset 5px 0 0 #ff9f1a; }
 .comanda li.adicional .ci-cant { background: #b35c00; }
 .cola-adicional { margin-right: 5px; padding: 0 5px; border-radius: 5px; background: #ff9f1a; color: #2e1a00; font-style: normal; font-weight: 900; font-size: .75em; }
+
+/* Color de cada pedido (no del puesto): las cocineras lo siguen aunque la
+   tarjeta se corra. La demora no usa color, para no confundirse: va en el reloj. */
+.cocina-principal > .comanda { border: 6px solid var(--tarjeta); }
+.cocina-principal > .comanda .comanda-cabeza { background: var(--tarjeta); color: var(--tarjeta-letra); border-radius: 9px 9px 0 0; padding: 6px 8px 8px; }
+.cocina-principal > .comanda .comanda-cabeza small { opacity: 1; }
+.comanda.color-amarillo { --tarjeta: #ffd21f; --tarjeta-letra: #10202f; }
+.comanda.color-azul { --tarjeta: #1a5fd0; --tarjeta-letra: #fff; }
+.comanda.color-rojo { --tarjeta: #cf2626; --tarjeta-letra: #fff; }
+.cocina-principal > .comanda .comanda-min { background: #fff; color: #10202f; }
+.cocina-principal > .comanda.tarde .comanda-min { background: #10202f; color: #fff; }
+.cocina-principal > .comanda.domicilio { outline: 0; }
+.cocina-principal > .comanda.nueva, .cocina-principal > .comanda.cambiada { outline: 4px solid #fff; }
+.cocina-principal .comanda-nueva { top: -13px; }
+.cola-pedido, .cola-pedido.demora, .cola-pedido.tarde { border-left-color: #5d7890; }
+.cola-pedido.demora .cola-cabeza small, .cola-pedido.tarde .cola-cabeza small { color: #fff; }
+.cola-pedido.tarde .cola-cabeza small { padding: 0 6px; border-radius: 6px; background: #08121c; }
