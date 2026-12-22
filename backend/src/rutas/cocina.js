@@ -13,10 +13,15 @@ async function negocioPorToken(token) {
   const largo = /^[0-9a-f]{16,40}$/i.test(token);
   if (!largo && !/^[a-z0-9]{4,12}$/i.test(token)) return null;
   const { rows: [n] } = await pool.query(
-    `SELECT id, nombre, color FROM negocios WHERE ${largo ? 'cocina_token = $1' : 'cocina_codigo = lower($1)'} AND activo`, [token]);
+    `SELECT id, nombre, color, tipo FROM negocios WHERE ${largo ? 'cocina_token = $1' : 'cocina_codigo = lower($1)'} AND activo`, [token]);
   return n || null;
 }
 
+// Gaseosas, cervezas, agua… (categorías de barra) y las adiciones que se toman.
+// En el restaurante la cocina también las ve, en la sección de bebidas; en la
+// discoteca las saca la barra.
+const ES_BEBIDA = `(COALESCE(mc.destino, 'cocina') = 'barra' OR (COALESCE(mc.adiciones, false) AND mi.nombre ~* '^(chocolate|caf[eé]|tinto|arom[aá]tica|aguapanela|jugo|gaseosa|agua |t[eé] |vaso de leche|milo)'))`;
+const MINUTOS_SOLO_BEBIDAS = 20;
 const DE_COCINA = `COALESCE(mc.destino, 'cocina') = 'cocina'`;
 
 r.get('/cocina/:token', async (req, res) => {
@@ -25,7 +30,7 @@ r.get('/cocina/:token', async (req, res) => {
   // Lo pendiente. Lo que el mesero ya entregó sigue chuleado mientras a esa
   // comanda le falte algo (si se quitara, sonaría como si la hubieran cambiado).
   const { rows } = await pool.query(
-    `SELECT i.id, i.nombre, i.cantidad, i.notas, i.opciones, i.puesto, CASE WHEN i.estado = 'entregado' THEN 'listo' ELSE i.estado END AS estado, i.listo_en, i.creado_en, i.origen, i.cambiado_en, i.cambio, i.anulado_en,
+    `SELECT i.id, i.nombre, ${ES_BEBIDA} AS es_bebida, i.cantidad, i.notas, i.opciones, i.puesto, CASE WHEN i.estado = 'entregado' THEN 'listo' ELSE i.estado END AS estado, i.listo_en, i.creado_en, i.origen, i.cambiado_en, i.cambio, i.anulado_en,
             i.cuenta_id, kr.id AS comanda_id, kr.numero, kr.creado_en AS comanda_en, k.adicional_de IS NOT NULL AS adicional,
             m.nombre AS mesa, z.nombre AS zona, c.nombre AS cuenta_nombre, c.tipo AS cuenta_tipo, c.para_llevar, c.entrega, c.para_cuando
      FROM cuenta_items i
@@ -37,14 +42,14 @@ r.get('/cocina/:token', async (req, res) => {
      LEFT JOIN menu_categorias mc ON mc.id = mi.categoria_id
      LEFT JOIN mesas m ON m.id = c.mesa_id
      LEFT JOIN zonas z ON z.id = m.zona_id
-     WHERE c.negocio_id = $1 AND c.estado <> 'anulada' AND i.menu_item_id IS NOT NULL AND ${DE_COCINA}
+     WHERE c.negocio_id = $1 AND c.estado <> 'anulada' AND i.menu_item_id IS NOT NULL AND (${DE_COCINA} OR $2)
        AND (i.estado = 'pendiente'
             OR (i.estado IN ('listo', 'entregado') AND EXISTS (
               SELECT 1 FROM cuenta_items f LEFT JOIN comandas kf ON kf.id = f.comanda_id WHERE f.cuenta_id = i.cuenta_id AND COALESCE(kf.adicional_de, kf.id) IS NOT DISTINCT FROM kr.id AND f.estado = 'pendiente'))
             -- Lo que el personal quitó mientras estaba en la cocina se ve tachado 2 minutos, para que
             -- dejen de prepararlo, y desaparece.
-            OR (i.estado = 'anulado' AND i.anulado_en > now() - interval '2 minutes'))
-     ORDER BY COALESCE(kr.orden, extract(epoch FROM COALESCE(kr.creado_en, i.creado_en))), kr.id, k.adicional_de IS NOT NULL, i.id`, [n.id]);
+            OR (i.estado = 'anulado' AND NOT ${ES_BEBIDA} AND i.anulado_en > now() - interval '2 minutes'))
+     ORDER BY COALESCE(kr.orden, extract(epoch FROM COALESCE(kr.creado_en, i.creado_en))), kr.id, k.adicional_de IS NOT NULL, i.id`, [n.id, n.tipo !== 'discoteca']);
   // Agrupar por comanda (lo viejo sin comanda, por cuenta).
   const grupos = new Map();
   for (const i of rows) {
@@ -61,7 +66,14 @@ r.get('/cocina/:token', async (req, res) => {
     const { comanda_id, numero, comanda_en, mesa, zona, cuenta_nombre, cuenta_tipo, cuenta_id, para_llevar, entrega, para_cuando, ...item } = i;
     grupos.get(clave).items.push(item);
   }
-  const comandas = [...grupos.values()].map(g => {
+  // El pedido sale de la pantalla cuando salen sus platos, aunque nadie haya
+  // marcado las gaseosas. Si es de solo bebidas, se va al entregarlas o a los 20 minutos.
+  const sigue = g => {
+    const platos = g.items.filter(i => !i.es_bebida);
+    if (platos.length) return platos.some(i => i.estado === 'pendiente' || i.estado === 'anulado');
+    return g.items.some(i => i.estado === 'pendiente' && Date.now() - new Date(i.creado_en) < MINUTOS_SOLO_BEBIDAS * 60000);
+  };
+  const comandas = [...grupos.values()].filter(sigue).map(g => {
     const vivos = g.items.filter(i => i.estado !== 'anulado');
     return { ...g, cancelada: !vivos.length, listo: vivos.length > 0 && vivos.every(i => i.estado === 'listo') };
   });

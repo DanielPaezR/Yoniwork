@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import Cabecera from '../componentes/Cabecera'
 import { useNavigate, useParams, useSearchParams, Link } from 'react-router-dom'
 import { Minus, Plus, Search, Clock, Trash2, Wallet, CalendarHeart, QrCode, ChefHat, Send, Check, Maximize2, X, Pencil, ShoppingCart, UtensilsCrossed, ChevronDown, Combine, Bike, Bell, Receipt, Lock } from 'lucide-react'
-import { escribir, uuid, pedir, sesion } from '../servicios/api'
+import { escribir, uuid, pedir, sesion, useDatos } from '../servicios/api'
 import { useCaja, refCuenta, refItem, totalDe } from '../servicios/caja'
 import { tieneOpciones, textoOpciones, claveLinea, generalesDe, sinPrecio, eleccionDe, armar, gruposDe, tituloPlato, jarraDe, esJarra, precioPartes, parteSuelta, contarBebidas, bebidasIncluidas, esJugoExtra } from '../servicios/platos'
 import { pesos, pesosCorto } from '../utils/formato'
@@ -26,11 +26,17 @@ function useBorrador(clave, vacio = []) {
   return [lineas, setLineas]
 }
 
+// Adiciones que se toman (las mismas que la cocina ve como bebida).
+const SE_TOMA = /^(chocolate|caf[eé]|tinto|arom[aá]tica|aguapanela|jugo|gaseosa|agua |t[eé] |vaso de leche|milo)/i
+
 export default function Cuenta() {
   const { ref } = useParams()
   const [params] = useSearchParams()
   const negocioId = Number(params.get('negocio'))
   const caja = useCaja(negocioId)
+  const { datos: negocios } = useDatos('/negocios')
+  // En el restaurante las gaseosas también las ve la cocina (en la discoteca salen de la barra).
+  const esDisco = negocios?.find(n => n.id === negocioId)?.tipo === 'discoteca'
   const navegar = useNavigate()
   const [buscar, setBuscar] = useState('')
   const [categoria, setCategoria] = useState(null)
@@ -614,6 +620,27 @@ export default function Cuenta() {
       </div>
     </>
   )
+  // Gaseosas, agua, cerveza… de la carta, a la mano en la sección de bebidas.
+  const deLaCarta = esDisco || !conCocina ? [] : (caja.menu?.items || []).filter(p => (destinoDe(p) === 'barra' || (categorias.find(c => c.id === p.categoria_id)?.adiciones && SE_TOMA.test(p.nombre))) && p.disponible && !sinPrecio(p))
+  const nCarta = suma(borrador.filter(l => deLaCarta.some(p => p.id === l.menu_item_id)))
+  // Las que tienen sabores o tamaños van con un botón por cada uno.
+  const botonesBebida = p => {
+    const de = l => l.menu_item_id === p.id, g = gruposDe(p)[0], tamanos = (p.presentaciones || []).filter(x => x.precio > 0)
+    if (tamanos.length > 1) return tamanos.map(x => ({ k: `${p.id}p${x.id}`, p, nombre: `${p.nombre} ${x.nombre}`, detalle: pesos(x.precio), eleccion: { presentacion_id: x.id, nombre: x.nombre }, es: l => de(l) && l.presentacion_id === x.id }))
+    if (g) return g.opciones.map(o => ({ k: `${p.id}o${o.id}`, p, nombre: o.nombre, detalle: `${p.nombre} · ${pesos((tamanos[0]?.precio || p.precio) + (o.precio || 0))}`, eleccion: { opcion_id: o.id, nombre: o.nombre }, es: l => de(l) && (l.elegidas || []).includes(o.id) }))
+    return [{ k: p.id, p, nombre: p.nombre, detalle: pesos(tamanos[0]?.precio || p.precio), eleccion: {}, es: de }]
+  }
+  const bebidasCarta = deLaCarta.length > 0 && (
+    <details className="bebidas-carta">
+      <summary>Gaseosas y otras bebidas{nCarta > 0 && <b> · {nCarta}</b>}</summary>
+      <div className="hoy-botones">
+        {deLaCarta.flatMap(botonesBebida).map(x => (
+          <BotonPlato key={x.k} nombre={x.nombre} n={suma(borrador.filter(x.es))} detalle={x.detalle}
+            alPoner={() => anotarRapido(x.p, x.eleccion)} alQuitar={() => quitarUno(x.es)} />
+        ))}
+      </div>
+    </details>
+  )
   const conBotones = conCocina && platosDia.length + fijosDia.length > 0
 
   return (
@@ -802,8 +829,10 @@ export default function Cuenta() {
           {!anotadosSinBebida.length && !recibeAnotado && bebidasAnotadas + jarras.length > 0 && (
             <button className="boton primario" onClick={soloBebidas}><Check size={18} /> {bebidasNecesarias ? 'Anotar bebidas en lo ya pedido' : 'Agregar al pedido'}</button>
           )}
+          {bebidasCarta}
         </section>
       )}
+      {verPedido && !opcionesBebida.length && bebidasCarta && <section className="tarjeta bebidas-pedido"><strong>🥤 Bebidas</strong>{bebidasCarta}</section>}
 
       {deshacer && !verPedido && !eligiendo && (
         <div className="toast-deshacer">
@@ -822,7 +851,7 @@ export default function Cuenta() {
         <div className="barra-cobro envio">
           <button className="boton secundario" onClick={() => confirm('¿Borrar lo anotado sin enviar?') && limpiarBorrador()} aria-label="Borrar lo anotado"><X size={18} /></button>
           <button className={`boton crece enviar-cocina ${cuantosSinDefinir ? 'falta-definir' : 'primario'}`} disabled={enviando} onClick={enviar}>
-            {cuantosSinDefinir ? `Falta definir ${cuantosSinDefinir} plato${cuantosSinDefinir === 1 ? '' : 's'}` : <><Send size={18} /> {borrador.some(l => l.destino === 'cocina') ? 'Enviar a cocina' : 'Enviar a barra'} ({suma(borrador)}) · {pesosCorto(totalBorrador + (vienenConPlato ? 0 : extraNuevas * precioExtra))}</>}
+            {cuantosSinDefinir ? `Falta definir ${cuantosSinDefinir} plato${cuantosSinDefinir === 1 ? '' : 's'}` : <><Send size={18} /> {!esDisco || borrador.some(l => l.destino === 'cocina') ? 'Enviar a cocina' : 'Enviar a barra'} ({suma(borrador)}) · {pesosCorto(totalBorrador + (vienenConPlato ? 0 : extraNuevas * precioExtra))}</>}
           </button>
         </div>
       ) : (

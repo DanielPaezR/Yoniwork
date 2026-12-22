@@ -1961,3 +1961,8 @@ body:has(.carta-tema-noche) { --c-fondo-body: #110f1a; }
 .en-caja small { display: block; color: var(--tenue); font-size: 13px; }
 .en-caja strong { display: block; font-size: 26px; letter-spacing: -0.02em; }
 .en-caja p { margin: 8px 0 0; font-size: 14px; }
+
+/* Gaseosas y demás bebidas de la carta, en la sección de bebidas del pedido */
+.bebidas-carta { border-top: 1px solid var(--borde); padding-top: 10px; }
+.bebidas-carta summary { cursor: pointer; font-weight: 700; padding: 4px 0; }
+.bebidas-carta .hoy-botones { margin-top: 8px; }

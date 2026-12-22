@@ -65,7 +65,7 @@ function platoCocina(i) {
 // los separa: va aparte, abajo). Lo cambiado o quitado se deja solo.
 function juntarPlatos(items) {
   const grupos = new Map()
-  for (const i of items) {
+  for (const i of items.filter(x => !x.es_bebida)) {
     const op = i.opciones || {}, p = platoCocina(i)
     const k = i.cambiado_en || i.estado === 'anulado' ? `i${i.id}`
       : JSON.stringify([i.estado, p.nombre, p.otras.map(e => [e.grupo, e.nombre]), op.sin, (op.extras || []).map(e => e.nombre), !!op.llevar, !!i.adicional, i.notas || '', i.puesto || null])
@@ -75,10 +75,20 @@ function juntarPlatos(items) {
   }
   return [...grupos.values()]
 }
+// Gaseosa, cerveza, chocolate…: "Gaseosa 350 ml Colombiana (sin hielo)".
+const bebidaCarta = i => {
+  const op = i.opciones || {}
+  const elegidas = (op.elegidas || []).map(e => e.nombre)
+  // "Chocolate con leche" ya trae el nombre: no se repite.
+  const repetido = elegidas.some(e => minuscula(e).startsWith(minuscula(i.nombre)))
+  return [!repetido && i.nombre, op.presentacion, ...elegidas, ...(op.sin || []).map(x => `sin ${minuscula(x)}`), ...(op.extras || []).map(e => `+ ${minuscula(e.nombre)}`)].filter(Boolean).join(' ')
+    + (i.notas ? ` (${i.notas})` : '') + (op.llevar ? ' · 🥡 llevar' : '')
+}
 // Las bebidas de lo que falta por entregar, sumadas: [['Guandolo', 3], ['Jarra de jugo del día', 1]].
 function sumarBebidas(items) {
   const n = new Map()
   for (const i of items) {
+    if (i.es_bebida && i.estado === 'pendiente') n.set(bebidaCarta(i), (n.get(bebidaCarta(i)) || 0) + i.cantidad)
     if (i.estado !== 'pendiente' || !i.opciones?.bebida) continue
     for (const parte of i.opciones.bebida.split(' + ')) {
       const m = parte.match(/^(\d+)×\s*(.+)$/), b = m ? m[2] : parte
@@ -383,7 +393,7 @@ export default function Cocina() {
               {nuevas.includes(c.clave) ? <span className="comanda-nueva">NUEVO</span> : cambios.includes(c.clave) && <span className="comanda-nueva cambio">{masNuevo(c) ? 'ADICIONAL' : 'CAMBIÓ'}</span>}
               {c.para_llevar && <div className="comanda-llevar">{c.domicilio ? (c.recogen ? '🛍️ EMPACAR · LO RECOGEN' : '🛵 EMPACAR PARA DOMICILIO') : '🥡 TODO PARA LLEVAR'}{c.para_cuando && <div>🕐 {c.para_cuando.toUpperCase()}</div>}</div>}
               <div className="comanda-avance"><i style={{ width: `${(hechos / Math.max(1, vivos(c).length)) * 100}%` }} /></div>
-              <ul>
+              {c.items.some(i => !i.es_bebida) && <ul>
                 {juntarPlatos(c.items).map((i, k, lista) => {
                   // Los adicionales van de últimos, bajo su propio título.
                   const titulo = i.adicional && !lista[k - 1]?.adicional && <div className="ci-adicional">➕ Adicional</div>
@@ -411,7 +421,7 @@ export default function Cocina() {
                     </li>
                   )
                 })}
-              </ul>
+              </ul>}
               {sumarBebidas(c.items).length > 0 && (
                 <div className="comanda-bebidas">
                   <small>🥤 Bebidas</small>
