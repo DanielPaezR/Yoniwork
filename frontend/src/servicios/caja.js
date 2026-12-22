@@ -4,7 +4,7 @@ import { useMemo } from 'react'
 import { useDatos, usePendientes, sesion } from './api'
 
 const vacioResumen = base => ({
-  base, ventas_total: 0, por_metodo: { efectivo: 0, tarjeta: 0, transferencia: 0 },
+  base, ventas_total: 0, por_metodo: { efectivo: 0, tarjeta: 0, transferencia: 0, fiado: 0 }, abonos: { total: 0, efectivo: 0, tarjeta: 0, transferencia: 0, lista: [] },
   transferencias_por_cuenta: [], gastos_total: 0, gastos_cantidad: 0, efectivo_esperado: base,
   cuentas_pagadas: 0, ticket_promedio: 0, cuentas_abiertas: 0, cuentas_abiertas_total: 0, platos_top: [],
 })
@@ -71,7 +71,7 @@ export function aplicarPendientes(estado, pendientes, negocioId) {
         }
       } else if (m[2] === 'pagar') {
         e.cuentas = e.cuentas.filter(c => c !== cuenta)
-        for (const pago of b.pagos || []) e.resumen.por_metodo[pago.metodo] += Number(pago.monto)
+        for (const pago of b.pagos || []) e.resumen.por_metodo[pago.metodo] = (e.resumen.por_metodo[pago.metodo] || 0) + Number(pago.monto)
         e.resumen.ventas_total += totalDe(cuenta) - (Number(b.descuento) || 0)
         e.resumen.cuentas_pagadas++
       } else {
@@ -87,12 +87,15 @@ export function aplicarPendientes(estado, pendientes, negocioId) {
         if (b.mesas_unidas) c.mesas_unidas = b.mesas_unidas.filter(x => x !== c.mesa_id)
         for (const k of ['nombre', 'telefono', 'direccion', 'pago_previsto']) if (b[k] !== undefined) c[k] = b[k]
       }
+    } else if (/^\/clientes\/\d+\/abonos$/.test(p.ruta) && esDeAqui(p) && !b.directo && e.resumen?.abonos) {
+      if (b.metodo in e.resumen.abonos) { e.resumen.abonos[b.metodo] += Number(b.monto); e.resumen.abonos.total += Number(b.monto) }
     } else if (p.ruta.startsWith('/caja/items/')) {
       const ref = p.ruta.slice('/caja/items/'.length)
       for (const c of e.cuentas) {
         const item = c.items.find(i => coincide(i, ref))
         if (item) {
-          item.cantidad = Number(b.cantidad)
+          if ('bebida' in b && !b.linea) item.opciones = { ...(item.opciones || {}), bebida: b.bebida }
+          if (b.cantidad != null) item.cantidad = Number(b.cantidad)
           c.items = c.items.filter(i => i.cantidad > 0)
         }
       }
@@ -101,7 +104,7 @@ export function aplicarPendientes(estado, pendientes, negocioId) {
     }
   }
   if (e.resumen?.por_metodo) { // el mesero no recibe la plata del turno
-    e.resumen.efectivo_esperado = e.resumen.base + e.resumen.por_metodo.efectivo - e.resumen.gastos_total
+    e.resumen.efectivo_esperado = e.resumen.base + e.resumen.por_metodo.efectivo + (e.resumen.abonos?.efectivo || 0) - e.resumen.gastos_total
     e.resumen.cuentas_abiertas = e.cuentas.length
     e.resumen.cuentas_abiertas_total = e.cuentas.reduce((a, c) => a + totalDe(c), 0)
   }

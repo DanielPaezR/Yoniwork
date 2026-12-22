@@ -49,11 +49,14 @@ export default function CerrarCaja({ negocioId, estado, alCerrar, alGuardar }) {
         <div className="cuadre">
           <div><span>Base</span><span>{pesos(r.base)}</span></div>
           <div><span>Ventas en efectivo</span><span className="positivo">+{pesos(r.por_metodo.efectivo)}</span></div>
+          {r.abonos?.efectivo > 0 && <div><span>Abonos de clientes en efectivo</span><span className="positivo">+{pesos(r.abonos.efectivo)}</span></div>}
           <div><span>Gastos de caja</span><span className="negativo">−{pesos(r.gastos_total)}</span></div>
           <div className="total"><span>Debería haber</span><strong>{pesos(r.efectivo_esperado)}</strong></div>
           <div className="tenue"><span>Transferencias</span><span>{pesos(r.por_metodo.transferencia)}</span></div>
           <div className="tenue"><span>Tarjeta (Bold)</span><span>{pesos(r.por_metodo.tarjeta)}</span></div>
+          {r.por_metodo.fiado > 0 && <div className="tenue"><span>📒 Fiado (no entró plata)</span><span>{pesos(r.por_metodo.fiado)}</span></div>}
           <div className="tenue"><span>Total vendido</span><span>{pesos(r.ventas_total)}</span></div>
+          {r.abonos?.total - r.abonos?.efectivo > 0 && <div className="tenue"><span>Abonos por transferencia o tarjeta</span><span>{pesos(r.abonos.total - r.abonos.efectivo)}</span></div>}
         </div>
         {r.propinas?.total > 0 && (
           <div className="propinas-cierre">

@@ -70,6 +70,7 @@ function DetalleTurno({ id, alCerrar, alRecibir }) {
             <div className="cuadre">
               <div><span>Base</span><span>{pesos(t.base_inicial)}</span></div>
               <div><span>Ventas en efectivo</span><span className="positivo">+{pesos(r.por_metodo.efectivo)}</span></div>
+              {r.abonos?.efectivo > 0 && <div><span>Abonos de clientes</span><span className="positivo">+{pesos(r.abonos.efectivo)}</span></div>}
               <div><span>Gastos de caja</span><span className="negativo">−{pesos(r.gastos_total)}</span></div>
               <div className="total"><span>Debería haber</span><strong>{pesos(t.efectivo_esperado)}</strong></div>
               <div><span>Contaron</span><strong>{pesos(t.efectivo_contado)}</strong></div>
@@ -90,15 +91,23 @@ function DetalleTurno({ id, alCerrar, alRecibir }) {
                 <div key={x.cuenta_dinero_id}><span>{nombreCuenta(x.cuenta_dinero_id)}</span><span>{pesos(x.total)}</span></div>
               ))}
               {r.por_metodo.tarjeta > 0 && <div><span>Bold</span><span>{pesos(r.por_metodo.tarjeta)}</span></div>}
+              {r.abonos?.total - r.abonos?.efectivo > 0 && <div><span>Abonos por transferencia o tarjeta</span><span>{pesos(r.abonos.total - r.abonos.efectivo)}</span></div>}
+              {r.por_metodo.fiado > 0 && <div className="tenue"><span>📒 Fiado (no entró plata)</span><span>{pesos(r.por_metodo.fiado)}</span></div>}
               <div className="total"><span>Total vendido</span><strong>{pesos(r.ventas_total)}</strong></div>
             </div>
+            {r.abonos?.lista.length > 0 && (
+              <>
+                <h3>Abonos de clientes · {pesos(r.abonos.total)}</h3>
+                {r.abonos.lista.map((a, i) => <div key={i} className="fila-negocio"><span className="crece">{a.cliente} <small className="tenue">{a.metodo}</small></span><span>{pesos(a.monto)}</span></div>)}
+              </>
+            )}
             {r.cuentas_pagadas > 0 && (
               <details className="descuento">
                 <summary>Ver cada cuenta con sus platos</summary>
                 <Vendido negocioId={t.negocio_id} turnoId={t.id} />
               </details>
             )}
-            {(r.por_metodo.transferencia > 0 || r.propinas.transferencias.length > 0) && (
+            {(r.por_metodo.transferencia > 0 || r.abonos?.transferencia > 0 || r.propinas.transferencias.length > 0) && (
               <details className="descuento">
                 <summary>Ver transferencias y comprobantes</summary>
                 <Transferencias negocioId={t.negocio_id} turnoId={t.id} />

@@ -21,6 +21,7 @@ const PASOS = {
   conteo: { yoni: 'conteo', enc: 'conteo' },
   reservas: { yoni: 'reservas', enc: 'reservas', mesero: 'reservas' },
   barra: { yoni: 'pedidos', enc: 'pedidos', mesero: 'pedidos' },
+  clientes: { yoni: 'clientes', enc: 'clientes' },
   midia: { yoni: 'midia', enc: 'midia', mesero: 'midia' },
   avisos: { yoni: 'avisos', enc: 'l-avisos' },
   mas: { yoni: 'mas', enc: 'l-mas', mesero: 'm-mas' },

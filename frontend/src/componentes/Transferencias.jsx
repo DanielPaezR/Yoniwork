@@ -4,6 +4,8 @@ import { useDatos, pedir, escribir } from '../servicios/api'
 import { pesos, fechaHora } from '../utils/formato'
 import BotonesFoto from './BotonesFoto'
 
+const clave = t => (t.abono ? 'a' : 'c') + t.id
+
 // Transferencias cobradas con la foto de su comprobante, para revisarlas
 // contra Bancolombia o Nequi. Con turnoId, solo las de ese cierre.
 export default function Transferencias({ negocioId, turnoId = null }) {
@@ -17,7 +19,7 @@ export default function Transferencias({ negocioId, turnoId = null }) {
     catch (e) { setFoto(null); alert(e.message === 'Sin conexión' ? 'Necesitas señal para ver la foto.' : e.message) }
   }
   async function subir(t, imagen) {
-    const r = await escribir(`/caja/cuentas/${t.id}/comprobante`, { imagen }, { descripcion: `Comprobante ${t.donde}` })
+    const r = await escribir(t.abono ? `/clientes/abonos/${t.id}/comprobante` : `/caja/cuentas/${t.id}/comprobante`, { imagen }, { descripcion: `Comprobante ${t.donde}` })
     setAgregando(null)
     if (r.pendiente) alert('Sin señal: la foto se sube sola cuando vuelva.')
     recargar()
@@ -28,7 +30,7 @@ export default function Transferencias({ negocioId, turnoId = null }) {
   return (
     <>
       {datos.map(t => (
-        <div key={t.id} className="transferencia">
+        <div key={clave(t)} className="transferencia">
           <div className="fila-negocio">
             <div className="crece"><strong>{t.domicilio ? '🛵 ' : ''}{t.donde}</strong><small className="tenue">{fechaHora(t.cerrada_en)}</small></div>
             <strong>{pesos(t.monto)}</strong>
@@ -36,9 +38,9 @@ export default function Transferencias({ negocioId, turnoId = null }) {
           <div className="chips">
             {t.fotos.map((f, i) => <button key={f} className="chip mini" onClick={() => ver(f)}>📷 Ver foto{t.fotos.length > 1 ? ` ${i + 1}` : ''}</button>)}
             {t.fotos.length === 0 && <small className="tenue">Sin foto</small>}
-            {t.fotos.length < 10 && agregando !== t.id && <button className="chip mini" onClick={() => setAgregando(t.id)}>+ Agregar</button>}
+            {t.fotos.length < 10 && agregando !== clave(t) && <button className="chip mini" onClick={() => setAgregando(clave(t))}>+ Agregar</button>}
           </div>
-          {agregando === t.id && <BotonesFoto alTener={f => subir(t, f)} />}
+          {agregando === clave(t) && <BotonesFoto alTener={f => subir(t, f)} />}
         </div>
       ))}
       {foto && (

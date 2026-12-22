@@ -10,6 +10,7 @@ const { pool, transaccion } = require('../db');
 const { datosDomicilio, costoEnvio, agregarEnvio } = require('../helpers/domicilio');
 const { autenticar, requiereRol, puedeVerNegocio } = require('../middleware/auth');
 const { avisar } = require('../helpers/notificaciones');
+const { clienteParaFiar } = require('../helpers/clientes');
 const { armarLinea, ErrorLinea, nuevaComanda, bebidasDeHoy, etiquetaBebidas } = require('../helpers/platos');
 const { cicloDe, textoDia, textoHoy } = require('./dia');
 
@@ -18,6 +19,8 @@ r.use(autenticar);
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const METODOS = ['efectivo', 'tarjeta', 'transferencia'];
+// Fiado: es venta, pero la plata no ha entrado (queda en la cuenta del cliente).
+const METODOS_COBRO = [...METODOS, 'fiado'];
 
 class ErrorNegocio extends Error {
   constructor(msg, estado = 400) { super(msg); this.estado = estado; }
@@ -97,10 +100,17 @@ async function resumenTurno(db, turno) {
       `SELECT propina_metodo AS metodo, propina_cuenta_dinero_id AS cuenta_dinero_id, SUM(propina)::float AS total, COUNT(*)::int AS cuentas
        FROM cuentas_mesa WHERE turno_caja_id = $1 AND estado = 'pagada' AND propina > 0
        GROUP BY propina_metodo, propina_cuenta_dinero_id`, [turno.id]],
+    [
+      `SELECT c.nombre AS cliente, a.metodo, a.cuenta_dinero_id, a.monto::float AS monto
+       FROM cliente_movimientos a JOIN clientes c ON c.id = a.cliente_id
+       WHERE a.turno_caja_id = $1 AND a.tipo = 'abono' AND NOT a.anulado ORDER BY a.id`, [turno.id]],
   ];
   const res = [];
   for (const [sql, params] of consultas) res.push(await db.query(sql, params));
-  const [pagos, transf, gastos, abiertas, platos, props] = res;
+  const [pagos, transf, gastos, abiertas, platos, props, abon] = res;
+  // Abonos de clientes: entran a la caja de hoy, pero no son ventas de hoy.
+  const abonado = m => abon.rows.filter(a => !m || a.metodo === m).reduce((t, a) => t + a.monto, 0);
+  const abonos = { total: abonado(), efectivo: abonado('efectivo'), tarjeta: abonado('tarjeta'), transferencia: abonado('transferencia'), lista: abon.rows };
   const propinas = {
     total: props.rows.reduce((a, p) => a + p.total, 0),
     cuentas: props.rows.reduce((a, p) => a + p.cuentas, 0),
@@ -108,7 +118,7 @@ async function resumenTurno(db, turno) {
     tarjeta: props.rows.filter(p => p.metodo === 'tarjeta').reduce((a, p) => a + p.total, 0),
     transferencias: props.rows.filter(p => p.metodo === 'transferencia').map(p => ({ cuenta_dinero_id: p.cuenta_dinero_id, total: p.total })),
   };
-  const porMetodo = Object.fromEntries(METODOS.map(m => [m, 0]));
+  const porMetodo = Object.fromEntries(METODOS_COBRO.map(m => [m, 0]));
   let cuentasPagadas = 0;
   for (const p of pagos.rows) porMetodo[p.metodo] = p.total;
   const { rows: [cp] } = await db.query(
@@ -116,7 +126,7 @@ async function resumenTurno(db, turno) {
      FROM cuentas_mesa WHERE turno_caja_id = $1 AND estado = 'pagada'`, [turno.id]);
   cuentasPagadas = cp.n;
   const base = Number(turno.base_inicial);
-  const ventas = porMetodo.efectivo + porMetodo.tarjeta + porMetodo.transferencia;
+  const ventas = porMetodo.efectivo + porMetodo.tarjeta + porMetodo.transferencia + porMetodo.fiado;
   return {
     base,
     ventas_total: ventas,
@@ -124,7 +134,8 @@ async function resumenTurno(db, turno) {
     transferencias_por_cuenta: transf.rows,
     gastos_total: gastos.rows[0].total,
     gastos_cantidad: gastos.rows[0].cantidad,
-    efectivo_esperado: base + porMetodo.efectivo - gastos.rows[0].total,
+    abonos,
+    efectivo_esperado: base + porMetodo.efectivo + abonos.efectivo - gastos.rows[0].total,
     cuentas_pagadas: cuentasPagadas,
     descuentos: cp.descuentos,
     ticket_promedio: cuentasPagadas ? Math.round(ventas / cuentasPagadas) : 0,
@@ -383,7 +394,7 @@ r.patch('/items/:ref', h(async (req, res) => {
          cambiado_en = CASE WHEN $3 THEN now() ELSE cambiado_en END,
          cambio = CASE WHEN $3 THEN $4 ELSE cambio END
        WHERE id = $1`,
-      [item.id, Object.keys(opciones).length ? JSON.stringify(opciones) : null, enCocina, antes]);
+      [item.id, Object.keys(opciones).length ? JSON.stringify(opciones) : null, enCocina, `🥤 Bebida: ${bebida || 'ninguna'}`.slice(0, 190)]);
     return res.json({ ok: true, bebida });
   }
 
@@ -501,8 +512,8 @@ async function cuentaTransferencias(db, negocioId) {
   return c.id;
 }
 
-// Cobrar: pagos = [{ metodo, monto }]. Se puede
-// dividir entre varios métodos. Las vueltas no se registran: solo lo que
+// Cobrar: pagos = [{ metodo, monto }]. Se puede dividir entre varios métodos.
+// Si una parte es fiada, cliente = { id } o { client_uuid, nombre, telefono }. Las vueltas no se registran: solo lo que
 // realmente se queda el negocio.
 r.post('/cuentas/:ref/pagar', h(async (req, res) => {
   await transaccion(async db => {
@@ -519,7 +530,7 @@ r.post('/cuentas/:ref/pagar', h(async (req, res) => {
     const pagos = (req.body.pagos || []).filter(p => Number(p.monto) > 0);
     if (!pagos.length && aPagar > 0) throw new ErrorNegocio('Agrega cómo pagaron');
     for (const p of pagos) {
-      if (!METODOS.includes(p.metodo)) throw new ErrorNegocio('Método de pago inválido');
+      if (!METODOS_COBRO.includes(p.metodo)) throw new ErrorNegocio('Método de pago inválido');
     }
     // Propina: aparte de lo vendido (no entra en ventas ni en la caja).
     const propina = Math.max(0, Math.round(Number(req.body.propina?.monto) || 0));
@@ -534,6 +545,15 @@ r.post('/cuentas/:ref/pagar', h(async (req, res) => {
       throw new ErrorNegocio(`Los pagos suman ${pagado.toLocaleString('es-CO')} y la cuenta es ${aPagar.toLocaleString('es-CO')}`);
     }
 
+    const fiado = pagos.filter(p => p.metodo === 'fiado').reduce((a, p) => a + Number(p.monto), 0);
+    if (fiado > 0) {
+      const cliente = await clienteParaFiar(db, cuenta.negocio_id, req.body.cliente, req.usuario.id);
+      if (!cliente) throw new ErrorNegocio('Elige a quién se le fía');
+      await db.query('UPDATE clientes SET activo = true WHERE id = $1 AND NOT activo', [cliente.id]);
+      await db.query(
+        `INSERT INTO cliente_movimientos (cliente_id, tipo, monto, cuenta_id, usuario_id, creado_en) VALUES ($1, 'fiado', $2, $3, $4, COALESCE($5::timestamptz, now()))`,
+        [cliente.id, fiado, cuenta.id, req.usuario.id, req.body.fecha || null]);
+    }
     for (const p of pagos) {
       await db.query(
         `INSERT INTO cuenta_pagos (cuenta_id, metodo, monto, cuenta_dinero_id) VALUES ($1, $2, $3, $4)`,
@@ -575,7 +595,9 @@ r.post('/cuentas/:ref/comprobante', h(async (req, res) => {
 r.get('/comprobantes/:id', h(async (req, res) => {
   if (!/^\d+$/.test(req.params.id)) throw new ErrorNegocio('No existe', 404);
   const { rows: [f] } = await pool.query(
-    `SELECT p.imagen, p.tipo, c.negocio_id FROM comprobantes_pago p JOIN cuentas_mesa c ON c.id = p.cuenta_id WHERE p.id = $1`, [req.params.id]);
+    `SELECT p.imagen, p.tipo, COALESCE(c.negocio_id, cl.negocio_id) AS negocio_id FROM comprobantes_pago p
+     LEFT JOIN cuentas_mesa c ON c.id = p.cuenta_id
+     LEFT JOIN cliente_movimientos a ON a.id = p.abono_id LEFT JOIN clientes cl ON cl.id = a.cliente_id WHERE p.id = $1`, [req.params.id]);
   if (!f) throw new ErrorNegocio('No existe', 404);
   if (!puedeVerNegocio(req.usuario, f.negocio_id)) throw new ErrorNegocio('Sin acceso', 403);
   res.set('Cache-Control', 'private, no-store').json({ imagen: `data:${f.tipo};base64,${f.imagen.toString('base64')}` });
@@ -588,6 +610,7 @@ r.get('/ventas', h(async (req, res) => {
   const { rows } = await pool.query(
     `SELECT c.id, c.tipo, c.cerrada_en, COALESCE(m.nombre, c.nombre, 'Para llevar') AS donde,
             c.descuento::float AS descuento, c.anticipo::float AS anticipo, c.propina::float AS propina, c.propina_metodo,
+            (SELECT cl.nombre FROM cliente_movimientos f JOIN clientes cl ON cl.id = f.cliente_id WHERE f.cuenta_id = c.id) AS fiado_a,
             COALESCE((SELECT json_agg(json_build_object('id', i.id, 'nombre', i.nombre, 'precio', i.precio::float,
                 'cantidad', i.cantidad, 'notas', i.notas, 'opciones', i.opciones) ORDER BY i.id)
               FROM cuenta_items i WHERE i.cuenta_id = c.id AND i.estado NOT IN ('anulado', 'por_confirmar')), '[]') AS items,
@@ -605,12 +628,17 @@ r.get('/transferencias', h(async (req, res) => {
   const turno = /^\d+$/.test(req.query.turno_id || '') ? Number(req.query.turno_id) : null;
   const { rows } = await pool.query(
     `SELECT * FROM (
-       SELECT c.id, c.cerrada_en, COALESCE(m.nombre, c.nombre, 'Para llevar') AS donde, c.tipo = 'domicilio' AS domicilio,
+       SELECT c.id, false AS abono, c.cerrada_en, COALESCE(m.nombre, c.nombre, 'Para llevar') AS donde, c.tipo = 'domicilio' AS domicilio,
               (COALESCE((SELECT SUM(p.monto) FROM cuenta_pagos p WHERE p.cuenta_id = c.id AND p.metodo = 'transferencia'), 0)
                 + CASE WHEN c.propina_metodo = 'transferencia' THEN COALESCE(c.propina, 0) ELSE 0 END)::float AS monto,
               ARRAY(SELECT f.id FROM comprobantes_pago f WHERE f.cuenta_id = c.id ORDER BY f.id) AS fotos
        FROM cuentas_mesa c LEFT JOIN mesas m ON m.id = c.mesa_id
-       WHERE c.negocio_id = $1 AND c.estado = 'pagada' AND ($2::int IS NULL OR c.turno_caja_id = $2)) t
+       WHERE c.negocio_id = $1 AND c.estado = 'pagada' AND ($2::int IS NULL OR c.turno_caja_id = $2)
+       UNION ALL
+       SELECT a.id, true, a.creado_en, 'Abono de ' || cl.nombre, false, a.monto::float,
+              ARRAY(SELECT f.id FROM comprobantes_pago f WHERE f.abono_id = a.id ORDER BY f.id)
+       FROM cliente_movimientos a JOIN clientes cl ON cl.id = a.cliente_id
+       WHERE cl.negocio_id = $1 AND a.tipo = 'abono' AND a.metodo = 'transferencia' AND NOT a.anulado AND ($2::int IS NULL OR a.turno_caja_id = $2)) t
      WHERE monto > 0 ORDER BY cerrada_en DESC LIMIT 200`, [negocioId, turno]);
   res.json(rows);
 }));
@@ -847,7 +875,7 @@ r.post('/cerrar', h(async (req, res) => {
     const plata = n => '$' + Math.round(n).toLocaleString('es-CO');
     avisar({ admins: true }, {
       titulo: `${neg.nombre} cerró caja`,
-      cuerpo: `Vendió ${plata(resumen.ventas_total)} · te entrega ${plata(entregado)} en efectivo` +
+      cuerpo: `Vendió ${plata(resumen.ventas_total)}${resumen.por_metodo.fiado > 0 ? ` (fiado ${plata(resumen.por_metodo.fiado)})` : ''} · te entrega ${plata(entregado)} en efectivo` +
         (diferencia < 0 ? ` · faltaron ${plata(-diferencia)}` : diferencia > 0 ? ` · sobraron ${plata(diferencia)}` : ' · cuadró'),
       url: '/caja', etiqueta: `cierre-${turno.id}`,
     });
@@ -925,6 +953,11 @@ r.post('/turnos/:id/recibir', requiereRol('admin'), h(async (req, res) => {
     agregar('ingreso', resumen.por_metodo.tarjeta, datafonoId || efectivoId, ventas, `Ventas con tarjeta ${dia}`);
     for (const t of resumen.transferencias_por_cuenta) {
       agregar('ingreso', t.total, t.cuenta_dinero_id, ventas, `Transferencias ${dia}`);
+    }
+    // Lo fiado no entra: entra lo que abonaron en este turno.
+    const abonos = cat('Abonos de clientes', 'ingreso');
+    for (const a of resumen.abonos.lista) {
+      agregar('ingreso', a.monto, a.metodo === 'transferencia' ? a.cuenta_dinero_id : a.metodo === 'tarjeta' ? datafonoId || efectivoId : efectivoId, abonos, `Abono de ${a.cliente} ${dia}`);
     }
     const { rows: gastos } = await db.query(
       `SELECT monto::float AS monto, descripcion, categoria_id, pedido_proveedor_id, pago_empleado_id FROM gastos_caja WHERE turno_caja_id = $1 AND NOT anulado`, [turno.id]);

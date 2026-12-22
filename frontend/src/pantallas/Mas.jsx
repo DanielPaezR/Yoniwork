@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import CambiarClave from '../componentes/CambiarClave'
-import { Truck, UtensilsCrossed, CalendarHeart, LogOut, ChevronRight, UserCog, Users, BellRing, Bell, GraduationCap, KeyRound, ListChecks, CalendarRange, BookOpen } from 'lucide-react'
+import { Truck, UtensilsCrossed, CalendarHeart, LogOut, ChevronRight, UserCog, Users, BellRing, Bell, GraduationCap, KeyRound, NotebookPen, ListChecks, CalendarRange, BookOpen } from 'lucide-react'
 import { desactivar } from '../servicios/notificaciones'
 import Cabecera from '../componentes/Cabecera'
 import { sesion, useDatos } from '../servicios/api'
@@ -18,6 +18,7 @@ export default function Mas({ usuario }) {
     esMesero && { a: '/menu', icono: UtensilsCrossed, titulo: 'Agotados', sub: 'Marcar lo que se acabó y lo que volvió' },
     !esMesero && { a: '/menu', icono: UtensilsCrossed, titulo: 'Menú y mesas', sub: esAdmin ? 'Platos, precios, zonas y mesas' : esDisco ? 'Platos, precios, mesas y zonas de tu negocio' : 'Platos, precios y mesas de tu negocio' },
     { a: '/carta', icono: BookOpen, titulo: 'Carta y juegos', sub: esMesero ? 'Ver y compartir la carta, entregar premios de los juegos' : 'Ver la carta, copiar el enlace, portada y juegos para los clientes' },
+    { a: '/clientes', icono: NotebookPen, titulo: 'Clientes y fiados', sub: 'Quién debe, cuánto y sus abonos' },
     { a: '/proveedores', icono: Truck, titulo: 'Proveedores e inventario', sub: 'Conteos, pedidos y sugerencias' },
     (esAdmin || esDisco) && { a: '/personal', icono: Users, titulo: 'Personal', sub: esAdmin ? 'Equipo, cronograma de turnos y nómina' : 'Turnos de la semana y pagos por turno' },
     { a: '/reservas', icono: CalendarHeart, titulo: esMesero ? 'Reservas' : 'Eventos y reservas', sub: esMesero ? 'Anotar reservas y marcar cuando llegan' : 'Eventos, cover y reservas de mesas' },

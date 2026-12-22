@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Check, Volume2, VolumeX, ZoomIn, ZoomOut, Maximize, BellRing, Bike, QrCode, UserRound, Pencil } from 'lucide-react'
 import { desbloquearSonido, sonarTimbre, probarModo, elegirModo, modoSonido, diagnostico, MODOS } from '../servicios/sonido'
-import { tituloPlato } from '../servicios/platos'
+import { tituloPlato, parteSuelta } from '../servicios/platos'
 import '../cocina.css'
 
 // Cada cuánto pregunta si hay pedidos nuevos.
@@ -29,11 +29,23 @@ const esPescado = i => PESCADO.test([i.nombre, i.opciones?.presentacion, ...(i.o
 // El plato con su carne en un solo renglón: "Bandeja con chorizo", "Sopa de
 // guineo + pollo sudado". → { nombre, otras } (otras = lo demás que eligieron).
 const minuscula = t => t.charAt(0).toLowerCase() + t.slice(1)
+// "Porción de carne" + cerdo → "Porción de cerdo" (null si el nombre no dice carne).
+const conSuCarne = (nombre, carne) => (/\bcarne\b/i.test(nombre) ? nombre.replace(/\bcarne\b/i, minuscula(carne).replace(/^(con|de) /i, '').replace(/^carne de (la |el )?/, '')) : null)
+// La adición con su carne: "Porción de carne (Cerdo)" → "Porción de cerdo".
+const nombreExtra = n => { const m = n.match(/^(.*\bcarne\b.*) \((.+)\)$/i); return m ? conSuCarne(m[1], m[2]) : n }
+// Del menú pidieron solo una parte: "Solo sopa de guineo", "Solo seco con pollo".
+const soloParte = (parte, nombre) => (new RegExp(`^${parte}\\b`, 'i').test(nombre) ? `Solo ${minuscula(nombre)}` : `Solo ${parte}: ${minuscula(nombre)}`)
+
 function platoCocina(i) {
   const t = tituloPlato(i), el = t.opciones?.elegidas || []
+  const parte = parteSuelta(i)
+  if (parte) t.nombre = soloParte(parte, t.nombre)
   const esCarne = e => /carne|prote|pesc|pollo/i.test(e.grupo || '')
+  // La primera carne va en lugar de la palabra "carne" del nombre.
+  const enNombre = t.nombre === i.nombre && /\bcarne\b/i.test(t.nombre) && el.find(esCarne)
+  if (enNombre) t.nombre = conSuCarne(t.nombre, enNombre.nombre)
   const partes = [t.opciones?.presentacion && minuscula(t.opciones.presentacion),
-    ...el.filter(esCarne).map(e => (/^(con|sin|de|al|en) /i.test(e.nombre) ? minuscula(e.nombre) : `con ${minuscula(e.nombre)}`))]
+    ...el.filter(e => esCarne(e) && e !== enNombre).map(e => (/^(con|sin|de|al|en) /i.test(e.nombre) ? minuscula(e.nombre) : `con ${minuscula(e.nombre)}`))]
     .filter(Boolean).map(x => x.replace(/^con carne de (la |el )?/, 'con ')) // corto, para que quepa en un renglón
   // La carta dice "Bandejas"; uno solo es "Bandeja con chorizo".
   const base = i.cantidad === 1 && partes.length ? t.nombre.replace(/^(bandeja|seco)s$/i, '$1') : t.nombre
@@ -233,7 +245,7 @@ export default function Cocina() {
   const enPrincipal = pendientes.filter(c => !c.cancelada).slice(0, 3)
   const resto = pendientes.filter(c => !enPrincipal.includes(c))
   const detalle = i => [...platoCocina(i).otras.map(e => e.nombre),
-    ...(i.opciones?.sin || []).map(x => `SIN ${x}`), ...(i.opciones?.extras || []).map(e => `+ ${e.nombre}`),
+    ...(i.opciones?.sin || []).map(x => `SIN ${x}`), ...(i.opciones?.extras || []).map(e => `+ ${nombreExtra(e.nombre)}`),
     i.opciones?.llevar && '🥡 llevar'].filter(Boolean).join(' · ')
   const pedidoCola = c => {
     const m = minutos(c.creado_en)
@@ -365,7 +377,7 @@ export default function Cocina() {
                           <span className="ci-nombre">{esPescado(i) ? '🐟 ' : ''}{platoCocina(i).nombre}{i.puesto ? <small> · P{i.puesto}</small> : null}{i.cambiado_en && <em className="ci-cambio">CAMBIÓ</em>}</span>
                           {platoCocina(i).otras.map(e => <span key={e.grupo} className="ci-pres">{e.nombre}</span>)}
                           {(i.opciones?.sin || []).map(x => <span key={x} className="ci-sin">SIN {x.toUpperCase()}</span>)}
-                          {(i.opciones?.extras || []).map(e => <span key={e.nombre} className="ci-extra">+ {e.nombre.toUpperCase()}</span>)}
+                          {(i.opciones?.extras || []).map(e => <span key={e.nombre} className="ci-extra">+ {nombreExtra(e.nombre).toUpperCase()}</span>)}
                           {i.opciones?.llevar && !c.para_llevar && <span className="ci-llevar">🥡 PARA LLEVAR</span>}
                           {i.cambiado_en && i.cambio && <span className="ci-antes">{i.cambio}</span>}
                           {i.notas && <span className="ci-nota">{i.notas}</span>}

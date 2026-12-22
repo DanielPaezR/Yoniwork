@@ -165,7 +165,12 @@ export default function Cuenta() {
   const traeBebida = id => (platoDe(id)?.bebidas?.length || 0) > 0
   const enviadosSinBebida = cuenta.items.filter(i => i.menu_item_id && i.estado !== 'anulado' && !i.opciones?.bebida && traeBebida(i.menu_item_id))
   const anotadosSinBebida = borrador.filter(l => !l.bebida && traeBebida(l.menu_item_id))
-  const objetivosBebida = [...enviadosSinBebida, ...anotadosSinBebida]
+  // Si todo tiene ya su bebida y piden más, van con un plato ya enviado (uno
+  // que siga en la cocina, para que allá las vean en el mismo pedido).
+  const conBebida = cuenta.items.filter(i => i.menu_item_id && i.estado !== 'anulado' && i.estado !== 'por_confirmar' && i.opciones?.bebida && traeBebida(i.menu_item_id))
+  const recibeMas = enviadosSinBebida.length + anotadosSinBebida.length ? null : conBebida.findLast(i => i.estado === 'pendiente') || conBebida.at(-1)
+  const enviadosObjetivo = recibeMas ? [recibeMas] : enviadosSinBebida
+  const objetivosBebida = [...enviadosObjetivo, ...anotadosSinBebida]
   // La sopa y el seco del menú del día se piden sueltos, pero quien pide los
   // dos toma una sola bebida: cuentan los que más haya, menos las ya anotadas.
   const sueltos = [...cuenta.items.filter(i => i.estado !== 'anulado'), ...borrador].filter(x => traeBebida(x.menu_item_id) && parteSuelta(x))
@@ -173,7 +178,8 @@ export default function Cuenta() {
   const cupoSueltos = Math.min(Math.max(0, Math.max(deParte('sopa'), deParte('seco')) - sueltos.reduce((a, x) => a + contarBebidas(x.opciones?.bebida || x.bebida), 0)),
     objetivosBebida.filter(parteSuelta).reduce((a, x) => a + x.cantidad, 0))
   const necesarias = l => l.filter(x => !parteSuelta(x)).reduce((a, x) => a + x.cantidad, 0)
-  const bebidasNecesarias = necesarias(objetivosBebida) + cupoSueltos
+  const bebidasNecesarias = recibeMas ? 0 : necesarias(objetivosBebida) + cupoSueltos
+  const enCocinaBebida = enviadosObjetivo.some(i => i.estado === 'pendiente')
   const opcionesBebida = [...new Set(objetivosBebida.flatMap(x => platoDe(x.menu_item_id).bebidas))]
   const bebidasAnotadas = opcionesBebida.reduce((a, b) => a + (bebidasPedidas[b] || 0), 0)
   // Con una jarra (anotada o ya pedida) la mesa se sirve de ahí: no falta nada.
@@ -205,7 +211,9 @@ export default function Cuenta() {
       const k = asignadas.findIndex(a => !a.length)
       asignadas[Math.max(0, k)].push(...Array(bebidasPedidas[j]).fill(j))
     }
-    return asignadas.map(etiqueta)
+    // A un plato que ya tenía bebida se le suman, no se le cambian.
+    const tenia = x => (x.opciones?.bebida || '').split(' + ').filter(Boolean).flatMap(p => { const m = p.match(/^(\d+)×\s*(.+)$/); return m ? Array(Number(m[1])).fill(m[2]) : [p] })
+    return asignadas.map((l, k) => (l.length && objetivosBebida[k] === recibeMas ? etiqueta([...tenia(recibeMas), ...l]) : etiqueta(l)))
   }
   // Pone las bebidas a los platos ya enviados y devuelve las de los anotados (por clave).
   async function guardarBebidas() {
@@ -213,7 +221,7 @@ export default function Cuenta() {
     const deAnotados = {}
     for (const [k, x] of objetivosBebida.entries()) {
       if (!etiquetas[k]) continue
-      if (k >= enviadosSinBebida.length) { deAnotados[x.clave] = etiquetas[k]; continue }
+      if (k >= enviadosObjetivo.length) { deAnotados[x.clave] = etiquetas[k]; continue }
       await escribir(`/caja/items/${refItem(x)}`, { bebida: etiquetas[k] },
         { metodo: 'PATCH', descripcion: `${titulo}: 🥤 ${etiquetas[k]} con ${x.nombre}` })
     }
@@ -707,13 +715,17 @@ export default function Cuenta() {
           )}
         </section>
       )}
-      {verPedido && bebidasNecesarias > 0 && (
+      {verPedido && opcionesBebida.length > 0 && (
         <section id="bebidas-pedido" className="tarjeta bebidas-pedido">
           <div className="fila-titulo">
-            <strong>🥤 ¿Qué bebidas pidieron?</strong>
-            <small className={faltanBebidas ? 'aviso-texto' : 'positivo'}>{faltanBebidas ? `${bebidasAnotadas} de ${bebidasNecesarias} · faltan ${faltanBebidas}` : conJarra ? `jarra${bebidasAnotadas ? ` y ${bebidasAnotadas} más` : ' para la mesa'} ✓` : `${bebidasAnotadas} anotada${bebidasAnotadas === 1 ? '' : 's'} ✓`}</small>
+            <strong>🥤 {bebidasNecesarias ? '¿Qué bebidas pidieron?' : '¿Quieren más bebidas?'}</strong>
+            {bebidasNecesarias > 0
+              ? <small className={faltanBebidas ? 'aviso-texto' : 'positivo'}>{faltanBebidas ? `${bebidasAnotadas} de ${bebidasNecesarias} · faltan ${faltanBebidas}` : conJarra ? `jarra${bebidasAnotadas ? ` y ${bebidasAnotadas} más` : ' para la mesa'} ✓` : `${bebidasAnotadas} anotada${bebidasAnotadas === 1 ? '' : 's'} ✓`}</small>
+              : bebidasAnotadas > 0 && <small className="positivo">+{bebidasAnotadas}</small>}
           </div>
-          <small className="tenue">{bebidasNecesarias === 1 ? 'Un plato' : `${bebidasNecesarias} platos`} sin bebida{enviadosSinBebida.length ? ' (cuenta lo ya enviado)' : ''}. Se reparten solas en los platos.</small>
+          <small className="tenue">{bebidasNecesarias > 0
+            ? `${bebidasNecesarias === 1 ? 'Un plato' : `${bebidasNecesarias} platos`} sin bebida${enviadosSinBebida.length ? ' (cuenta lo ya enviado)' : ''}. Se reparten solas en los platos.`
+            : enCocinaBebida ? 'Se suman a este mismo pedido y la cocina las ve.' : 'Se suman a este mismo pedido. Los platos ya salieron, así que la cocina no las ve: sírvelas tú.'}</small>
           {opcionesBebida.map(b => (
             <div key={b} className="bebida-fila">
               <span className="crece">{b}</span>
@@ -727,9 +739,9 @@ export default function Cuenta() {
               </div>
             </div>
           ))}
-          {bebidasAnotadas > bebidasNecesarias && <small className="tenue">{bebidasAnotadas - bebidasNecesarias} de más: van repartidas como bebida extra.</small>}
+          {bebidasNecesarias > 0 && bebidasAnotadas > bebidasNecesarias && <small className="tenue">{bebidasAnotadas - bebidasNecesarias} de más: van repartidas como bebida extra.</small>}
           {!anotadosSinBebida.length && bebidasAnotadas + jarras.length > 0 && (
-            <button className="boton primario" onClick={soloBebidas}><Check size={18} /> Anotar bebidas en lo ya pedido</button>
+            <button className="boton primario" onClick={soloBebidas}><Check size={18} /> {bebidasNecesarias ? 'Anotar bebidas en lo ya pedido' : 'Agregar al pedido'}</button>
           )}
         </section>
       )}

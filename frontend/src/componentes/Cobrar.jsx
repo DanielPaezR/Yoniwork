@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
-import { X, Banknote, CreditCard, Smartphone, HeartHandshake } from 'lucide-react'
+import { X, Banknote, CreditCard, Smartphone, HeartHandshake, NotebookPen } from 'lucide-react'
 import { useDatos, escribir } from '../servicios/api'
+import ElegirCliente from './ElegirCliente'
 import BotonesFoto from './BotonesFoto'
 import { DetalleCuenta } from './DetalleCuenta'
 import { refCuenta } from '../servicios/caja'
@@ -11,6 +12,8 @@ const METODOS = [
   { id: 'transferencia', nombre: 'Transferencia', icono: Smartphone },
   { id: 'tarjeta', nombre: 'Tarjeta (Bold)', icono: CreditCard },
 ]
+// Fiado: queda en la cuenta del cliente (el servicio sí se paga hoy).
+const COBRO = [...METODOS, { id: 'fiado', nombre: 'Fiado', icono: NotebookPen }]
 
 // Cobro de una cuenta: un solo método con un toque, o dividido entre
 // varios. En efectivo calcula las vueltas; en transferencia se le puede tomar
@@ -21,7 +24,8 @@ export default function Cobrar({ negocioId, cuenta, titulo, total, anticipo = 0,
   const destino = (cuentas || []).find(c => c.negocio_id === negocioId && (c.tipo === 'nequi' || c.tipo === 'banco'))
 
   const [descuento, setDescuento] = useState(0)
-  const [montos, setMontos] = useState({ efectivo: 0, transferencia: 0, tarjeta: 0 })
+  const [montos, setMontos] = useState({ efectivo: 0, transferencia: 0, tarjeta: 0, fiado: 0 })
+  const [cliente, setCliente] = useState(null)
   const [fotos, setFotos] = useState([])
   const [recibido, setRecibido] = useState(0)
   const [propina, setPropina] = useState(0)
@@ -31,7 +35,7 @@ export default function Cobrar({ negocioId, cuenta, titulo, total, anticipo = 0,
 
   // El anticipo de la reserva ya se pagó: se descuenta.
   const aPagar = Math.max(0, total - descuento - anticipo)
-  const suma = montos.efectivo + montos.transferencia + montos.tarjeta
+  const suma = montos.efectivo + montos.transferencia + montos.tarjeta + montos.fiado
   const falta = aPagar - suma
   // Servicio: se le pregunta a la mesa al cobrar; si dice que sí, es el 5 %
   // de lo consumido (redondeado a $100) y va para el equipo como propina.
@@ -53,15 +57,16 @@ export default function Cobrar({ negocioId, cuenta, titulo, total, anticipo = 0,
   async function cobrar() {
     setError('')
     if (Math.abs(falta) > 0.5) return setError(falta > 0 ? `Faltan ${pesos(falta)}` : `Sobran ${pesos(-falta)}`)
-    const pagos = METODOS.filter(m => montos[m.id] > 0).map(m => ({
+    if (montos.fiado > 0 && !cliente) return setError('Elige a quién se le fía')
+    const pagos = COBRO.filter(m => montos[m.id] > 0).map(m => ({
       metodo: m.id, monto: montos[m.id],
     }))
     setEnviando(true)
     try {
       await escribir(`/caja/cuentas/${refCuenta(cuenta)}/pagar`, {
-        pagos, descuento, fecha: new Date().toISOString(),
+        pagos, descuento, ...(montos.fiado > 0 ? { cliente } : {}), fecha: new Date().toISOString(),
         propina: propina > 0 ? { monto: propina, metodo: metodoPropina } : null,
-      }, { descripcion: `Cobro ${titulo} ${pesos(aPagar)}${propina > 0 ? ` + servicio ${pesos(propina)}` : ''}` })
+      }, { descripcion: `Cobro ${titulo} ${pesos(aPagar)}${montos.fiado > 0 ? ` (fiado ${pesos(montos.fiado)} a ${cliente.nombre})` : ''}${propina > 0 ? ` + servicio ${pesos(propina)}` : ''}` })
       if (montos.transferencia > 0 || (propina > 0 && metodoPropina === 'transferencia')) {
         try {
           for (const imagen of fotos) await escribir(`/caja/cuentas/${refCuenta(cuenta)}/comprobante`, { imagen }, { descripcion: `Comprobante ${titulo}` })
@@ -114,7 +119,7 @@ export default function Cobrar({ negocioId, cuenta, titulo, total, anticipo = 0,
         </details>
 
         <h3>¿Cómo pagan?</h3>
-        {METODOS.map(m => (
+        {COBRO.map(m => (
           <div key={m.id} className={`linea-pago ${montos[m.id] > 0 ? 'activa' : ''}`}>
             <button className="metodo" onClick={() => todoEn(m.id)}>
               <m.icono size={18} /> {m.nombre}
@@ -124,6 +129,7 @@ export default function Cobrar({ negocioId, cuenta, titulo, total, anticipo = 0,
           </div>
         ))}
 
+        {montos.fiado > 0 && <ElegirCliente negocioId={negocioId} cliente={cliente} alElegir={setCliente} sugerido={{ nombre: cuenta.tipo === 'domicilio' ? cuenta.nombre : '', telefono: cuenta.telefono }} />}
         {montos.transferencia > 0 && comprobante}
 
         {montos.efectivo > 0 && (
@@ -166,8 +172,8 @@ export default function Cobrar({ negocioId, cuenta, titulo, total, anticipo = 0,
           <p className={falta > 0 ? 'aviso' : 'error'}>{falta > 0 ? `Faltan ${pesos(falta)}` : `Sobran ${pesos(-falta)}`}</p>
         )}
         {error && <p className="error">{error}</p>}
-        <button className="boton exito grande" onClick={cobrar} disabled={enviando || Math.abs(falta) > 0.5}>
-          {enviando ? 'Cobrando…' : `Cobrar ${pesos(aPagar)}${propina > 0 ? ` + servicio ${pesos(propina)}` : ''}`}
+        <button className="boton exito grande" onClick={cobrar} disabled={enviando || Math.abs(falta) > 0.5 || (montos.fiado > 0 && !cliente)}>
+          {enviando ? 'Cobrando…' : montos.fiado > 0 && !cliente ? 'Elige a quién se le fía' : montos.fiado > 0 && montos.fiado === aPagar ? `Fiar ${pesos(aPagar)} a ${cliente.nombre}${propina > 0 ? ` + servicio ${pesos(propina)}` : ''}` : `Cobrar ${pesos(aPagar)}${propina > 0 ? ` + servicio ${pesos(propina)}` : ''}`}
         </button>
       </div>
     </div>

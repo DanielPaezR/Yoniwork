@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Link } from 'react-router-dom'
-import { Plus, Receipt, Lock, ShoppingBag, Clock, Ticket, QrCode, Smartphone } from 'lucide-react'
+import { Plus, Receipt, Lock, ShoppingBag, Clock, Ticket, QrCode, Smartphone, NotebookPen } from 'lucide-react'
 import Cabecera from '../componentes/Cabecera'
 import { useDatos, escribir, uuid, pedir } from '../servicios/api'
 import { useCaja, refCuenta, totalDe, negocioCaja } from '../servicios/caja'
@@ -156,6 +156,7 @@ export default function Caja({ usuario }) {
             {negocio?.tipo === 'discoteca' && <button className="accion" onClick={() => abrirCuenta(null)}><ShoppingBag /> Venta en barra</button>}
             {negocio?.tipo !== 'discoteca' && <button className="accion" onClick={() => abrirCuenta(null, null, { llevar: true })}><ShoppingBag /> Para llevar</button>}
             {e.evento?.cobra_cover && !esMesero && <button className="accion cover" onClick={venderCover}><Ticket /> Cover</button>}
+            {!esMesero && <button className="accion" onClick={() => navegar('/clientes')}><NotebookPen /> Clientes y fiados</button>}
             {!esMesero && <button className="accion egreso" onClick={() => setHoja('gasto')}><Receipt /> Gasto de caja</button>}
           </div>
 

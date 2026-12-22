@@ -15,6 +15,7 @@ import Inventario from './pantallas/Inventario'
 import PedidoNuevo from './pantallas/PedidoNuevo'
 import Conteo from './pantallas/Conteo'
 import Personal from './pantallas/Personal'
+import Clientes from './pantallas/Clientes'
 import Barra from './pantallas/Barra'
 import Reservas from './pantallas/Reservas'
 import CodigosQR from './pantallas/CodigosQR'
@@ -47,7 +48,7 @@ function esenciales(usuario) {
   const n = usuario.negocio_id
   if (usuario.rol === 'mesero') return ['/negocios', ...rutasEsenciales(n), `/tareas?negocio_id=${n}&fecha=${hoy()}`]
   // Personal solo para la encargada de la discoteca (si no es, el servidor dice que no y no pasa nada).
-  return [...base, ...rutasEsenciales(n), `/proveedores?negocio_id=${n}`, `/insumos?negocio_id=${n}`, `/pedidos?negocio_id=${n}`,
+  return [...base, ...rutasEsenciales(n), `/clientes?negocio_id=${n}`, `/proveedores?negocio_id=${n}`, `/insumos?negocio_id=${n}`, `/pedidos?negocio_id=${n}`,
     `/empleados?negocio_id=${n}`, semana(n), `/nomina?negocio_id=${n}`, `/tareas?negocio_id=${n}&fecha=${hoy()}`, `/compras?negocio_id=${n}&fecha=${hoy()}`]
 }
 
@@ -131,6 +132,7 @@ export default function App() {
           <Route path="/inventario/conteo" element={<Conteo />} />
           <Route path="/reservas" element={<Reservas />} />
           <Route path="/barra" element={<Barra />} />
+          <Route path="/clientes" element={<Clientes />} />
           <Route path="/avisos" element={<Avisos />} />
           <Route path="/ayuda" element={<Ayuda />} />
           {esAdmin && <Route path="/menu/qr" element={<CodigosQR />} />}
