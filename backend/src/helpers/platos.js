@@ -273,6 +273,9 @@ async function armarLinea(db, negocioId, linea, { publico = false } = {}) {
     // El cliente elige una para cada uno: 2 bandejas con guandolo son 2 guandolos.
     const n = Math.min(40, Math.floor(Number(linea.cantidad) || 1));
     if (publico && n > 1 && completo.bebidas.includes(bebida)) bebida = `${n}× ${bebida}`;
+  } else if (!publico && linea.bebida) {
+    // Un plato que no trae bebida también puede llevar una: se cobra como extra.
+    bebida = etiquetaBebidas(linea.bebida, await bebidasDeHoy(db, negocioId)) || null;
   }
 
   const llevar = linea.llevar === true || linea.opciones?.llevar === true;

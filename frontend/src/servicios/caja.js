@@ -19,7 +19,7 @@ const coincide = (c, ref) => c.client_uuid === ref || String(c.id) === ref
 // extra" en las bebidas que pasan de las incluidas.
 function cuadrarExtras(cuenta, precio) {
   const con = cuenta.items.filter(i => i.menu_item_id && i.estado !== 'anulado' && (i.trae_bebida || i.opciones?.bebida))
-  const extra = precio > 0 ? Math.max(0, con.reduce((a, i) => a + contarBebidas(i.opciones?.bebida), 0) - bebidasIncluidas(con)) : 0
+  const extra = precio > 0 ? Math.max(0, con.reduce((a, i) => a + contarBebidas(i.opciones?.bebida), 0) - bebidasIncluidas(con.filter(i => i.trae_bebida))) : 0
   const linea = cuenta.items.find(esJugoExtra)
   if (linea && extra) linea.cantidad = extra
   else if (linea) cuenta.items = cuenta.items.filter(i => i !== linea)

@@ -1928,3 +1928,4 @@ body:has(.carta-tema-noche) { --c-fondo-body: #110f1a; }
 .campo-fila .campo { width: 130px; text-align: right; }
 .chips.centro { justify-content: center; }
 .jugo-extra .chips { margin-top: 6px; }
+.ya-van { display: block; padding: 4px 0; border: 0; background: none; color: var(--tenue); font-size: 13px; font-weight: 400; text-align: left; }

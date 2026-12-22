@@ -165,12 +165,16 @@ export default function Cuenta() {
   const traeBebida = id => (platoDe(id)?.bebidas?.length || 0) > 0
   const enviadosSinBebida = cuenta.items.filter(i => i.menu_item_id && i.estado !== 'anulado' && !i.opciones?.bebida && traeBebida(i.menu_item_id))
   const anotadosSinBebida = borrador.filter(l => !l.bebida && traeBebida(l.menu_item_id))
-  // Si todo tiene ya su bebida y piden más, van con un plato ya enviado (uno
-  // que siga en la cocina, para que allá las vean en el mismo pedido).
-  const conBebida = cuenta.items.filter(i => i.menu_item_id && i.estado !== 'anulado' && i.estado !== 'por_confirmar' && i.opciones?.bebida && traeBebida(i.menu_item_id))
-  const recibeMas = enviadosSinBebida.length + anotadosSinBebida.length ? null : conBebida.findLast(i => i.estado === 'pendiente') || conBebida.at(-1)
-  const enviadosObjetivo = recibeMas ? [recibeMas] : enviadosSinBebida
-  const objetivosBebida = [...enviadosObjetivo, ...anotadosSinBebida]
+  // Si todo tiene ya su bebida (o es de la carta y no trae) y piden más, van
+  // con un plato que siga en la cocina, para que allá las vean en el mismo pedido.
+  const bebidasHoy = caja.menu?.items.find(p => p.bebidas?.length)?.bebidas || []
+  const pedidos = cuenta.items.filter(i => i.menu_item_id && i.estado !== 'anulado' && i.estado !== 'por_confirmar')
+  const conBebida = pedidos.filter(i => i.opciones?.bebida)
+  const recibeMas = !bebidasHoy.length || enviadosSinBebida.length + anotadosSinBebida.length ? null
+    : conBebida.findLast(i => i.estado === 'pendiente') || pedidos.findLast(i => i.estado === 'pendiente' && i.destino === 'cocina') || borrador.at(-1) || conBebida.at(-1) || pedidos.at(-1)
+  const recibeAnotado = !!recibeMas && borrador.includes(recibeMas)
+  const enviadosObjetivo = recibeMas ? (recibeAnotado ? [] : [recibeMas]) : enviadosSinBebida
+  const objetivosBebida = [...enviadosObjetivo, ...(recibeAnotado ? [recibeMas] : anotadosSinBebida)]
   // La sopa y el seco del menú del día se piden sueltos, pero quien pide los
   // dos toma una sola bebida: cuentan los que más haya, menos las ya anotadas.
   const sueltos = [...cuenta.items.filter(i => i.estado !== 'anulado'), ...borrador].filter(x => traeBebida(x.menu_item_id) && parteSuelta(x))
@@ -178,8 +182,8 @@ export default function Cuenta() {
     objetivosBebida.filter(parteSuelta).reduce((a, x) => a + x.cantidad, 0))
   const necesarias = l => l.filter(x => !parteSuelta(x)).reduce((a, x) => a + x.cantidad, 0)
   const bebidasNecesarias = recibeMas ? 0 : necesarias(objetivosBebida) + cupoSueltos
-  const enCocinaBebida = enviadosObjetivo.some(i => i.estado === 'pendiente')
-  const opcionesBebida = [...new Set(objetivosBebida.flatMap(x => platoDe(x.menu_item_id).bebidas))]
+  const enCocinaBebida = enviadosObjetivo.some(i => i.estado === 'pendiente' && i.destino === 'cocina')
+  const opcionesBebida = objetivosBebida.length ? bebidasHoy : []
   const bebidasAnotadas = opcionesBebida.reduce((a, b) => a + (bebidasPedidas[b] || 0), 0)
   // Con una jarra (anotada o ya pedida) la mesa se sirve de ahí: no falta nada.
   const jarras = opcionesBebida.map(jarraDe).filter(j => bebidasPedidas[j])
@@ -188,8 +192,9 @@ export default function Cuenta() {
   // Las que pasan de las incluidas se cobran (la línea "Jugo extra" la pone el servidor).
   const precioExtra = caja.estado?.precio_bebida_extra || 0
   const jugoExtra = cuenta.items.find(esJugoExtra)
+  const traen = l => l.filter(x => x.trae_bebida || traeBebida(x.menu_item_id))
   const conBebidaTodos = [...cuenta.items.filter(i => i.menu_item_id && i.estado !== 'anulado' && (i.trae_bebida || i.opciones?.bebida)), ...borrador.filter(l => l.bebida || traeBebida(l.menu_item_id))]
-  const extraNuevas = Math.max(0, conBebidaTodos.reduce((a, x) => a + contarBebidas(x.opciones?.bebida || x.bebida), 0) + bebidasAnotadas - bebidasIncluidas(conBebidaTodos) - (jugoExtra?.cantidad || 0))
+  const extraNuevas = Math.max(0, conBebidaTodos.reduce((a, x) => a + contarBebidas(x.opciones?.bebida || x.bebida), 0) + bebidasAnotadas - bebidasIncluidas(traen(conBebidaTodos)) - (jugoExtra?.cantidad || 0))
   const sumarBebida = (b, d) => setBebidasPedidas(m => {
     const n = Math.min(40, Math.max(0, (m[b] || 0) + d))
     const { [b]: _, ...resto } = m
@@ -203,7 +208,7 @@ export default function Cuenta() {
   }
   // "2× Jugo del día + Guandolo" → ['Jugo del día', 'Jugo del día', 'Guandolo']
   const sueltasDe = i => (i.opciones?.bebida || '').split(' + ').filter(Boolean).flatMap(p => { const m = p.match(/^(\d+)×\s*(.+)$/); return m ? Array(Number(m[1])).fill(m[2]) : [p] })
-  const yaPedidas = [...new Set(conBebida.flatMap(sueltasDe))].filter(b => !esJarra(b))
+  const yaVan = b => conBebida.flatMap(sueltasDe).filter(x => x === b).length
   // Quita una bebida ya anotada, primero del plato que tenga de más.
   async function quitarBebida(b) {
     const con = conBebida.filter(i => sueltasDe(i).includes(b))
@@ -734,7 +739,6 @@ export default function Cuenta() {
               <div className="crece">
                 <strong><b>{jugoExtra.cantidad}× </b>Jugo extra</strong>
                 <small className="tenue">A {pesos(jugoExtra.precio)} cada uno. Los platos traen el suyo.</small>
-                <div className="chips">{yaPedidas.map(b => <button key={b} className="chip mini" onClick={() => quitarBebida(b)}>Quitar 1 {b.toLowerCase()}</button>)}</div>
               </div>
               <strong className="item-total">{pesos(jugoExtra.precio * jugoExtra.cantidad)}</strong>
             </div>
@@ -749,12 +753,15 @@ export default function Cuenta() {
               ? <small className={faltanBebidas ? 'aviso-texto' : 'positivo'}>{faltanBebidas ? `${bebidasAnotadas} de ${bebidasNecesarias} · faltan ${faltanBebidas}` : conJarra ? `jarra${bebidasAnotadas ? ` y ${bebidasAnotadas} más` : ' para la mesa'} ✓` : `${bebidasAnotadas} anotada${bebidasAnotadas === 1 ? '' : 's'} ✓`}</small>
               : bebidasAnotadas > 0 && <small className="positivo">+{bebidasAnotadas}</small>}
           </div>
-          <small className="tenue">{bebidasNecesarias > 0
+          <small className="tenue">{bebidasNecesarias > 0 && conJarra ? 'Se sirven de la jarra. Si quieren otra bebida, súmala.' : bebidasNecesarias > 0
             ? `${bebidasNecesarias === 1 ? 'Un plato' : `${bebidasNecesarias} platos`} sin bebida${enviadosSinBebida.length ? ' (cuenta lo ya enviado)' : ''}. Se reparten solas en los platos.`
-            : enCocinaBebida ? 'Se suman a este mismo pedido y la cocina las ve.' : 'Se suman a este mismo pedido. Los platos ya salieron, así que la cocina no las ve: sírvelas tú.'}</small>
+            
+            : recibeAnotado ? 'Se van con este pedido cuando lo envíes.'
+            : enCocinaBebida ? 'Se suman a este mismo pedido y la cocina las ve.' : 'Se suman a este mismo pedido. La cocina ya no las ve: sírvelas tú.'}</small>
           {opcionesBebida.map(b => (
             <div key={b} className="bebida-fila">
-              <span className="crece">{b}</span>
+              <span className="crece">{b}
+                {[b, jarraDe(b)].filter(yaVan).map(x => <button key={x} className="ya-van" onClick={() => quitarBebida(x)}>{x === b ? `ya van ${yaVan(x)}` : `ya va ${yaVan(x) > 1 ? `${yaVan(x)} jarras` : 'la jarra'}`} · <u>quitar{yaVan(x) > 1 ? ' 1' : ''}</u></button>)}</span>
               <label className={`jarra ${bebidasPedidas[jarraDe(b)] ? 'activo' : ''}`}>
                 <input type="checkbox" checked={!!bebidasPedidas[jarraDe(b)]} onChange={e => sumarBebida(jarraDe(b), e.target.checked ? 1 : -1)} aria-label={jarraDe(b)} /> Jarra
               </label>
@@ -766,7 +773,7 @@ export default function Cuenta() {
             </div>
           ))}
           {extraNuevas > 0 && precioExtra > 0 && <p className="aviso">{extraNuevas === 1 ? '1 jugo extra' : `${extraNuevas} jugos extra`}: se {extraNuevas === 1 ? 'suma' : 'suman'} {pesos(extraNuevas * precioExtra)} a la cuenta.</p>}
-          {!anotadosSinBebida.length && bebidasAnotadas + jarras.length > 0 && (
+          {!anotadosSinBebida.length && !recibeAnotado && bebidasAnotadas + jarras.length > 0 && (
             <button className="boton primario" onClick={soloBebidas}><Check size={18} /> {bebidasNecesarias ? 'Anotar bebidas en lo ya pedido' : 'Agregar al pedido'}</button>
           )}
         </section>
@@ -789,7 +796,7 @@ export default function Cuenta() {
         <div className="barra-cobro envio">
           <button className="boton secundario" onClick={() => confirm('¿Borrar lo anotado sin enviar?') && limpiarBorrador()} aria-label="Borrar lo anotado"><X size={18} /></button>
           <button className={`boton crece enviar-cocina ${cuantosSinDefinir ? 'falta-definir' : 'primario'}`} disabled={enviando} onClick={enviar}>
-            {cuantosSinDefinir ? `Falta definir ${cuantosSinDefinir} plato${cuantosSinDefinir === 1 ? '' : 's'}` : <><Send size={18} /> {borrador.some(l => l.destino === 'cocina') ? 'Enviar a cocina' : 'Enviar a barra'} ({suma(borrador)}) · {pesosCorto(totalBorrador)}</>}
+            {cuantosSinDefinir ? `Falta definir ${cuantosSinDefinir} plato${cuantosSinDefinir === 1 ? '' : 's'}` : <><Send size={18} /> {borrador.some(l => l.destino === 'cocina') ? 'Enviar a cocina' : 'Enviar a barra'} ({suma(borrador)}) · {pesosCorto(totalBorrador + extraNuevas * precioExtra)}</>}
           </button>
         </div>
       ) : (
