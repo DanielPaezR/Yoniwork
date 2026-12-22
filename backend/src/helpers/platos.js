@@ -88,24 +88,23 @@ function precioPartes(partes, sopa, seco) {
   return sopa.precio || extra ? (sopa.precio || partes.menu) + extra : null;
 }
 
-// Lo que pidieron del menú del día: { sopa, seco } con el nombre, '' = sin ella.
+// Lo que pidieron del menú del día: { sopa, seco } con el nombre; vacío = no la
+// piden. Van sueltas: basta con una.
 // Devuelve lo elegido (para la cuenta y la cocina) y el precio, si cambia.
 function elegirPartes(partes, dia, publico) {
-  const escoger = (lista, v, que) => {
-    if (!lista.length && !v) return null;
-    if (typeof v !== 'string') throw new ErrorLinea(`Elige ${que} del menú del día`);
-    const n = v.trim().slice(0, 80);
-    if (!n) return '';
+  const escoger = (lista, v) => {
+    const n = (typeof v === 'string' ? v : '').trim().slice(0, 80);
+    if (!n) return null;
     const x = lista.find(o => o.nombre.toLowerCase() === n.toLowerCase());
     if (!x && publico) throw new ErrorLinea(`${n} ya no está en el menú de hoy`);
     return x || { nombre: n }; // uno que ya quitaron de hoy, al cambiar algo ya pedido
   };
-  const sopa = escoger(partes.sopas, dia.sopa, 'la sopa'), seco = escoger(partes.secos, dia.seco, 'el seco');
+  const sopa = escoger(partes.sopas, dia.sopa), seco = escoger(partes.secos, dia.seco);
   if (!sopa && !seco) throw new ErrorLinea('Elige la sopa o el seco del menú del día');
   return {
     elegidas: [
-      ...(sopa === null ? [] : [{ grupo: 'Sopa del día', nombre: sopa ? sopa.nombre : 'Sin sopa', precio: 0 }]),
-      ...(seco === null ? [] : [{ grupo: 'Seco del día', nombre: seco ? nombreSeco(seco.nombre) : 'Sin seco', precio: 0 }]),
+      ...(sopa ? [{ grupo: 'Sopa del día', nombre: sopa.nombre, precio: 0 }] : []),
+      ...(seco ? [{ grupo: 'Seco del día', nombre: nombreSeco(seco.nombre), precio: 0 }] : []),
     ],
     precio: precioPartes(partes, sopa, seco?.nombre),
   };

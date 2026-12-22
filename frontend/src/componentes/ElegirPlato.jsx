@@ -3,7 +3,7 @@
 // (en el menú QR).
 import { useMemo, useState } from 'react'
 import { Minus, Plus, X } from 'lucide-react'
-import { armar, ingredientesDe, presentacionDe, gruposDe, porTipoDia, precioSolo, precioSeco } from '../servicios/platos'
+import { armar, ingredientesDe, presentacionDe, gruposDe, porTipoDia, precioPartes } from '../servicios/platos'
 import { pesos } from '../utils/formato'
 
 const NOTAS_RAPIDAS = ['Sin sal', 'Poco picante', 'Bien asado', 'Término medio', 'Aparte la salsa']
@@ -149,23 +149,21 @@ export default function ElegirPlato({ plato: platoCarta, inicial = {}, generales
           </div>
         )}
 
-        {/* Menú del día: la sopa y el seco se escogen aparte. */}
+        {/* Menú del día: sopa, seco o los dos; tocar otra vez lo quita. */}
+        {partes && partes.sopas.length > 0 && partes.secos.length > 0 && <p className="tenue pequeño">Sopa, seco o los dos. Vuelve a tocar para quitar.</p>}
         {partes && [['sopa', 'sopas', '🍲'], ['seco', 'secos', '🍽️']].map(([k, lista, icono]) => {
           if (!partes[lista].length) return null
           const suyos = k === 'seco' ? partes.sopas.find(x => x.nombre === dia.sopa)?.secos || [] : []
           const orden = [...partes[lista]].sort((a, b) => suyos.includes(b.nombre) - suyos.includes(a.nombre))
           return (
             <div key={k}>
-              <h3>{icono} {publico ? `¿Qué ${k}?` : k === 'sopa' ? 'Sopa' : 'Seco'} <small className="ep-requerido">{dia[k] === null ? 'Elige una opción' : '✓'}</small></h3>
+              <h3>{icono} {publico ? `¿Qué ${k}?` : k === 'sopa' ? 'Sopa' : 'Seco'} <small className="ep-requerido">{dia[k] ? '✓' : ''}</small></h3>
               <div className="ep-ingredientes">
                 {orden.map(x => (
-                  <button key={x.nombre} className={`ep-ing elegir ${dia[k] === x.nombre ? 'activo' : ''}`} onClick={() => setDia(d => ({ ...d, [k]: x.nombre }))}>
-                    {x.nombre}{(k === 'seco' ? precioSeco(partes, x.nombre) : x.solo || x.precio) > 0 && <small> · {pesos(k === 'seco' ? precioSeco(partes, x.nombre) : x.solo || x.precio)}</small>}{x.incluye && <small> · {x.incluye}</small>}
+                  <button key={x.nombre} className={`ep-ing elegir ${dia[k] === x.nombre ? 'activo' : ''}`} onClick={() => setDia(d => ({ ...d, [k]: d[k] === x.nombre ? '' : x.nombre }))}>
+                    {x.nombre}<small> · {pesos((k === 'sopa' ? precioPartes(partes, x.nombre, null) : precioPartes(partes, null, x.nombre)) || plato.precio)}</small>{x.incluye && <small> · {x.incluye}</small>}
                   </button>
                 ))}
-                <button className={`ep-ing elegir ${dia[k] === '' ? 'activo' : ''}`} onClick={() => setDia(d => ({ ...d, [k]: '' }))}>
-                  {k === 'sopa' ? 'Sin sopa' : 'Sin seco'}{precioSolo(partes, k, dia) && <small> · {pesos(precioSolo(partes, k, dia))}</small>}
-                </button>
               </div>
             </div>
           )

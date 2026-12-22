@@ -4,7 +4,7 @@ import { useNavigate, useParams, useSearchParams, Link } from 'react-router-dom'
 import { Minus, Plus, Search, Clock, Trash2, Wallet, CalendarHeart, QrCode, ChefHat, Send, Check, Maximize2, X, Pencil, ShoppingCart, UtensilsCrossed, ChevronDown, Combine, Bike, Bell, Receipt } from 'lucide-react'
 import { escribir, uuid, pedir, sesion } from '../servicios/api'
 import { useCaja, refCuenta, refItem, totalDe } from '../servicios/caja'
-import { tieneOpciones, textoOpciones, claveLinea, generalesDe, sinPrecio, eleccionDe, armar, gruposDe, tituloPlato, jarraDe, esJarra, precioSolo, precioSeco } from '../servicios/platos'
+import { tieneOpciones, textoOpciones, claveLinea, generalesDe, sinPrecio, eleccionDe, armar, gruposDe, tituloPlato, jarraDe, esJarra, precioPartes, parteSuelta, contarBebidas } from '../servicios/platos'
 import { pesos, pesosCorto } from '../utils/formato'
 import Cobrar from '../componentes/Cobrar'
 import ElegirPlato from '../componentes/ElegirPlato'
@@ -37,7 +37,6 @@ export default function Cuenta() {
   // Dos secciones, como el carrito del ERP: "Platos" (escoger) y "Pedido"
   // (todo el recuento, los detalles que falten y enviar).
   const [vista, setVista] = useState(null)
-  const [par, setPar] = useState({ sopa: null, seco: null }) // menú del día a medio escoger
   const [verCarta, setVerCarta] = useState(false)
   const [verLlevar, setVerLlevar] = useState(false)
   const [verDetalle, setVerDetalle] = useState(false)
@@ -165,7 +164,14 @@ export default function Cuenta() {
   const enviadosSinBebida = cuenta.items.filter(i => i.menu_item_id && i.estado !== 'anulado' && !i.opciones?.bebida && traeBebida(i.menu_item_id))
   const anotadosSinBebida = borrador.filter(l => !l.bebida && traeBebida(l.menu_item_id))
   const objetivosBebida = [...enviadosSinBebida, ...anotadosSinBebida]
-  const bebidasNecesarias = objetivosBebida.reduce((a, x) => a + x.cantidad, 0)
+  // La sopa y el seco del menú del día se piden sueltos, pero quien pide los
+  // dos toma una sola bebida: cuentan los que más haya, menos las ya anotadas.
+  const sueltos = [...cuenta.items.filter(i => i.estado !== 'anulado'), ...borrador].filter(x => traeBebida(x.menu_item_id) && parteSuelta(x))
+  const deParte = k => sueltos.filter(x => parteSuelta(x) === k).reduce((a, x) => a + x.cantidad, 0)
+  const cupoSueltos = Math.min(Math.max(0, Math.max(deParte('sopa'), deParte('seco')) - sueltos.reduce((a, x) => a + contarBebidas(x.opciones?.bebida || x.bebida), 0)),
+    objetivosBebida.filter(parteSuelta).reduce((a, x) => a + x.cantidad, 0))
+  const necesarias = l => l.filter(x => !parteSuelta(x)).reduce((a, x) => a + x.cantidad, 0)
+  const bebidasNecesarias = necesarias(objetivosBebida) + cupoSueltos
   const opcionesBebida = [...new Set(objetivosBebida.flatMap(x => platoDe(x.menu_item_id).bebidas))]
   const bebidasAnotadas = opcionesBebida.reduce((a, b) => a + (bebidasPedidas[b] || 0), 0)
   // Con una jarra (anotada o ya pedida) la mesa se sirve de ahí: no falta nada.
@@ -186,7 +192,11 @@ export default function Cuenta() {
   function repartirBebidas() {
     const bolsa = opcionesBebida.flatMap(b => Array(bebidasPedidas[b] || 0).fill(b))
     const asignadas = objetivosBebida.map(() => [])
-    objetivosBebida.forEach((x, k) => { while (asignadas[k].length < x.cantidad && bolsa.length) asignadas[k].push(bolsa.shift()) })
+    let cupo = cupoSueltos
+    objetivosBebida.forEach((x, k) => {
+      const suelto = !!parteSuelta(x), caben = suelto ? Math.min(x.cantidad, cupo) : x.cantidad
+      while (asignadas[k].length < caben && bolsa.length) { asignadas[k].push(bolsa.shift()); if (suelto) cupo-- }
+    })
     for (let k = 0; bolsa.length && objetivosBebida.length; k++) asignadas[k % objetivosBebida.length].push(bolsa.shift())
     // Las jarras van con un plato que haya quedado sin bebida (o con el primero).
     for (const j of jarras) {
@@ -299,24 +309,6 @@ export default function Cuenta() {
     const t = tituloPlato(l), carne = [l.opciones?.presentacion, ...(l.opciones?.elegidas || []).map(x => x.nombre)].filter(x => typeof x === 'string')
     setDeshacer({ quitada: l, k: claveLinea(l), nombre: l.dia ? t.nombre : [l.nombre, ...carne].join(' · ') })
   }
-  // El + de una sopa o un seco ya anotado. Si hay media pareja escogida la
-  // completa; si no, el seco repite su último menú y la sopa pide su seco.
-  function otroPar(p, tipo, nombre) {
-    const otro = tipo === 'sopa' ? 'seco' : 'sopa'
-    if (par[otro] === null && par[tipo] === nombre) return
-    const l = tipo === 'seco' && par[otro] === null && ultima(x => x.menu_item_id === p.id && x.dia?.seco === nombre)
-    if (l) anotarRapido(p, { dia: l.dia })
-    else tocarPar(p, tipo, nombre)
-  }
-  // Sopa y seco: se toca uno de cada fila, en cualquier orden, y se anota solo.
-  function tocarPar(p, tipo, nombre) {
-    const { sopas, secos } = p.partes_dia
-    const v = { ...par, [tipo]: par[tipo] === nombre ? null : nombre }
-    if ((sopas.length && v.sopa === null) || (secos.length && v.seco === null)) return setPar(v)
-    setPar({ sopa: null, seco: null })
-    if (!v.sopa && !v.seco) return
-    anotarRapido(p, { dia: v })
-  }
   // Escoge lo que le falta a una línea anotada, de a un plato por toque: con
   // 3 bandejas, tres toques (res, res, cerdo) las dejan definidas.
   function definir(l, cambio) {
@@ -336,11 +328,9 @@ export default function Cuenta() {
     if (!p || !faltaDe(l).length) return []
     if ((p.presentaciones?.length || 0) > 1 && !l.presentacion_id) return [{ titulo: '¿Cuál?', opciones: p.presentaciones.filter(x => x.precio > 0).map(x => ({ nombre: x.nombre, cambio: { presentacion_id: x.id } })) }]
     const lista = []
-    if (p.partes_dia) {
-      const dia = l.dia || { sopa: null, seco: null }
-      for (const [k, partes, sin] of [['sopa', p.partes_dia.sopas, 'Sin sopa'], ['seco', p.partes_dia.secos, 'Sin seco']])
-        if (partes.length && dia[k] === null) lista.push({ titulo: `¿Qué ${k}?`, opciones: [...partes, { nombre: '', texto: sin }].map(x => ({ nombre: x.texto || x.nombre, cambio: { dia: { ...dia, [k]: x.nombre } } })) })
-    }
+    if (p.partes_dia && !l.dia?.sopa && !l.dia?.seco) lista.push({ titulo: '¿Qué pidieron?', opciones: [
+      ...p.partes_dia.sopas.map(x => ({ nombre: x.nombre, cambio: { dia: { sopa: x.nombre, seco: '' } } })),
+      ...p.partes_dia.secos.map(x => ({ nombre: x.nombre, cambio: { dia: { sopa: '', seco: x.nombre } } }))] })
     for (const g of gruposDe(p, l.presentacion_id, l.sin || [])) {
       if (g.opciones.some(o => (l.elegidas || []).includes(o.id))) continue
       lista.push({ titulo: g.grupo, opciones: g.opciones.map(o => ({ nombre: o.nombre, precio: o.precio, cambio: { elegidas: [...(l.elegidas || []), o.id] } })) })
@@ -633,25 +623,20 @@ export default function Cuenta() {
                   const cuantos = f => borrador.filter(l => l.menu_item_id === p.id && f(l)).reduce((a, l) => a + l.cantidad, 0)
                   if (p.partes_dia) return (
                     <div key={p.id} className="hoy-plato">
-                      <small className="hoy-nombre">{p.nombre} <span className="hoy-acompana">{pesosCorto(p.precio)} · toca {p.partes_dia.sopas.length && p.partes_dia.secos.length ? 'una sopa y un seco' : 'el que pidan'}</span></small>
-                      {[['sopa', 'sopas', '🍲 Sopa', 'Sin sopa', 'seco'], ['seco', 'secos', '🍽️ Seco', 'Sin seco', 'sopa']].map(([k, lista, nombre, sin, otro]) => p.partes_dia[lista].length > 0 && (
+                      <small className="hoy-nombre">{p.nombre} <span className="hoy-acompana">toca lo que pidan</span></small>
+                      {[['sopa', 'sopas', '🍲 Sopas'], ['seco', 'secos', '🍽️ Secos']].map(([k, lista, nombre]) => p.partes_dia[lista].length > 0 && (
                         <div key={k} className="hoy-grupo">
-                          <small className="hoy-tipo">{nombre}{par[k] === null && par[otro] !== null && <b className="hoy-sigue"> ← escoge {k === 'sopa' ? 'la sopa' : 'el seco'}</b>}</small>
+                          <small className="hoy-tipo">{nombre}</small>
                           <div className="hoy-botones">
                             {p.partes_dia[lista].map(x => {
-                              const precioBoton = y => (k === 'seco' ? precioSeco(p.partes_dia, y.nombre) : y.solo || y.precio)
+                              const precio = (k === 'sopa' ? precioPartes(p.partes_dia, x.nombre, null) : precioPartes(p.partes_dia, null, x.nombre)) || p.precio
                               const n = cuantos(l => l.dia?.[k] === x.nombre) + (x.item_id ? suma(borrador.filter(l => l.menu_item_id === x.item_id)) : 0)
                               return (
-                                <BotonPlato key={x.nombre} nombre={x.nombre} n={n} elegido={par[k] === x.nombre} detalle={[x.incluye, precioBoton(x) && pesosCorto(precioBoton(x))].filter(Boolean).join(' · ')}
-                                  alPoner={() => (n ? otroPar : tocarPar)(p, k, x.nombre)}
-                                  alQuitar={() => (par[k] === x.nombre ? setPar(v => ({ ...v, [k]: null })) : quitarUno(l => (l.menu_item_id === p.id && l.dia?.[k] === x.nombre) || (x.item_id && l.menu_item_id === x.item_id)))} />
+                                <BotonPlato key={x.nombre} nombre={x.nombre} n={n} detalle={[x.incluye, pesosCorto(precio)].filter(Boolean).join(' · ')}
+                                  alPoner={() => anotarRapido(p, { dia: { sopa: '', seco: '', [k]: x.nombre } })}
+                                  alQuitar={() => quitarUno(l => (l.menu_item_id === p.id && l.dia?.[k] === x.nombre) || (x.item_id && l.menu_item_id === x.item_id))} />
                               )
                             })}
-                            {p.partes_dia[lista === 'sopas' ? 'secos' : 'sopas'].length > 0 && (
-                              <button className={`hoy-btn luego ${par[k] === '' ? 'elegido' : par[k] === null && par[otro] ? 'sugerido' : ''}`} disabled={par[otro] === ''} aria-pressed={par[k] === ''} onClick={() => tocarPar(p, k, '')}>
-                                {par[k] === null && par[otro] ? (k === 'seco' ? 'Solo la sopa' : 'Solo el seco') : sin}{precioSolo(p.partes_dia, k, par) && <small>{pesosCorto(precioSolo(p.partes_dia, k, par))}</small>}
-                              </button>
-                            )}
                           </div>
                         </div>
                       ))}
@@ -717,7 +702,7 @@ export default function Cuenta() {
             <strong>🥤 ¿Qué bebidas pidieron?</strong>
             <small className={faltanBebidas ? 'aviso-texto' : 'positivo'}>{faltanBebidas ? `${bebidasAnotadas} de ${bebidasNecesarias} · faltan ${faltanBebidas}` : conJarra ? `jarra${bebidasAnotadas ? ` y ${bebidasAnotadas} más` : ' para la mesa'} ✓` : `${bebidasAnotadas} anotada${bebidasAnotadas === 1 ? '' : 's'} ✓`}</small>
           </div>
-          <small className="tenue">{bebidasNecesarias === 1 ? 'Un plato' : `${bebidasNecesarias} platos`} sin bebida{enviadosSinBebida.length ? ` (${enviadosSinBebida.reduce((a, i) => a + i.cantidad, 0)} ya enviado${enviadosSinBebida.reduce((a, i) => a + i.cantidad, 0) === 1 ? '' : 's'})` : ''}. Se reparten solas en los platos.</small>
+          <small className="tenue">{bebidasNecesarias === 1 ? 'Un plato' : `${bebidasNecesarias} platos`} sin bebida{enviadosSinBebida.length ? ' (cuenta lo ya enviado)' : ''}. Se reparten solas en los platos.</small>
           {opcionesBebida.map(b => (
             <div key={b} className="bebida-fila">
               <span className="crece">{b}</span>

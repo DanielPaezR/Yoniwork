@@ -1802,7 +1802,6 @@ body:has(.carta-tema-noche) { --c-fondo-body: #110f1a; }
 .hoy-btn.abierto { border-color: var(--primario-oscuro); box-shadow: inset 0 0 0 1px var(--primario-oscuro); }
 .hoy-secos { margin-top: 8px; padding: 10px; border-radius: 14px; background: var(--superficie-2); }
 .hoy-secos > small { display: block; margin-bottom: 8px; }
-.hoy-btn.luego { background: transparent; color: inherit; border-style: dashed; font-weight: 600; font-size: 14px; }
 
 /* Comprobantes de transferencia */
 .comprobante { background: var(--superficie-2); border-radius: 12px; padding: 10px 12px; margin: 10px 0; }
@@ -1828,7 +1827,6 @@ body:has(.carta-tema-noche) { --c-fondo-body: #110f1a; }
 .secciones-cuenta { position: sticky; top: 0; z-index: 12; box-shadow: 0 0 0 4px var(--fondo); }
 .secciones-cuenta .segmento { min-height: 46px; font-size: 16px; gap: 7px; }
 .con-envio { padding-bottom: 90px; }
-.hoy-sigue { color: var(--primario-texto); }
 .hoy-btn.elegido { background: var(--primario-oscuro); border-color: var(--primario-oscuro); color: #fff; border-style: solid; }
 .hoy-btn:disabled { opacity: .35; }
 .acciones-platos { display: flex; gap: 8px; margin: 4px 0 12px; }
@@ -1864,7 +1862,6 @@ body:has(.carta-tema-noche) { --c-fondo-body: #110f1a; }
 .detalle-fila[open] > summary svg { transform: rotate(180deg); }
 .detalle-fila .detalle-cuenta { padding: 0 0 14px 10px; }
 .detalle-cuenta { color: var(--texto); }
-.hoy-btn.luego.sugerido { background: var(--amarillo, #ffe9a8); color: #10202f; border-color: #e0b93f; }
 
 /* Ciclo: sopas y secos de cada día */
 .ciclo-grupo { display: flex; flex-direction: column; gap: 8px; padding-bottom: 6px; }

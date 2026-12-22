@@ -240,15 +240,19 @@ function EditarPlato({ plato, categorias, negocioId, alCerrar, alGuardar }) {
         {plato.es_menu_dia && (<>
           <label className="campo-etiquetado">
             <span>Precio de solo la sopa (sin seco)</span>
-            <input className="campo" inputMode="numeric" placeholder="Si lo dejas vacío, vale lo mismo que el menú" value={soloSopa ? '$ ' + conPuntos(soloSopa) : ''}
+            <input className="campo" inputMode="numeric" placeholder="Vacío cobra lo del menú completo" value={soloSopa ? '$ ' + conPuntos(soloSopa) : ''}
               onChange={e => setSoloSopa(aNumero(e.target.value))} />
           </label>
           <label className="campo-etiquetado">
             <span>Precio de solo el seco (sin sopa)</span>
-            <input className="campo" inputMode="numeric" placeholder="Si lo dejas vacío, vale lo mismo que el menú" value={soloSeco ? '$ ' + conPuntos(soloSeco) : ''}
+            <input className="campo" inputMode="numeric" placeholder="Vacío cobra lo del menú completo" value={soloSeco ? '$ ' + conPuntos(soloSeco) : ''}
               onChange={e => setSoloSeco(aNumero(e.target.value))} />
             <small className="tenue">Una sopa fija (frijoles) tiene su precio en su propio plato, y con seco se suman.</small>
           </label>
+          {(() => {
+            const menu = presentaciones[0]?.precio || precio, suma = (soloSopa || menu) + (soloSeco || menu)
+            return menu > 0 && suma !== menu && <p className="aviso pequeño">En la mesa la sopa y el seco se anotan sueltos: juntos suman $ {conPuntos(suma)}, y el menú vale $ {conPuntos(menu)}.</p>
+          })()}
           <div className="campo-etiquetado">
             <span>Secos que valen distinto (tilapia, trucha…)</span>
             {preciosSecos.map((x, k) => (

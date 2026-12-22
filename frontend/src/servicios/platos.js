@@ -24,22 +24,17 @@ export function precioPartes(partes, nombreSopa, seco) {
   const extra = propio ? propio - normal : 0
   return sopa.precio || extra ? (sopa.precio || partes.menu) + extra : null
 }
-// Lo que vale el botón "Sin seco" o "Sin sopa", según lo ya escogido.
-export const precioSolo = (partes, k, dia) => (k === 'sopa'
-  ? (dia.seco && precioSeco(partes, dia.seco)) || partes.solo_seco : precioPartes(partes, dia.sopa, null) || partes.solo_sopa) || null
-
-// Sopa y seco del menú del día: { sopa, seco } con el nombre; '' = sin ella y
-// null = falta escoger. Lo mismo que calcula el servidor (elegirPartes).
+// Sopa y seco del menú del día: { sopa, seco } con el nombre; vacío = no la
+// piden. Van sueltos: basta con uno. Lo mismo que calcula el servidor (elegirPartes).
 export function partesElegidas(partes, dia) {
-  const v = { sopa: partes.sopas.length ? dia?.sopa ?? null : dia?.sopa || null, seco: partes.secos.length ? dia?.seco ?? null : dia?.seco || null }
-  const faltan = [...(partes.sopas.length && v.sopa === null ? ['la sopa (o sin sopa)'] : []), ...(partes.secos.length && v.seco === null ? ['el seco (o sin seco)'] : [])]
-  if (!faltan.length && !v.sopa && !v.seco) faltan.push('la sopa o el seco')
+  const v = { sopa: dia?.sopa || '', seco: dia?.seco || '' }
+  const faltan = v.sopa || v.seco ? [] : ['la sopa o el seco']
   return {
     dia: v, faltan,
     precio: faltan.length ? null : precioPartes(partes, v.sopa, v.seco),
     elegidas: [
-      ...(v.sopa === null ? [] : [{ grupo: 'Sopa del día', nombre: v.sopa || 'Sin sopa', precio: 0 }]),
-      ...(v.seco === null ? [] : [{ grupo: 'Seco del día', nombre: v.seco ? nombreSeco(v.seco) : 'Sin seco', precio: 0 }]),
+      ...(v.sopa ? [{ grupo: 'Sopa del día', nombre: v.sopa, precio: 0 }] : []),
+      ...(v.seco ? [{ grupo: 'Seco del día', nombre: nombreSeco(v.seco), precio: 0 }] : []),
     ],
   }
 }
@@ -191,9 +186,9 @@ export function tituloPlato(i) {
   const el = i.opciones?.elegidas || []
   const sopa = el.find(e => e.grupo === 'Sopa del día')?.nombre, seco = el.find(e => e.grupo === 'Seco del día')?.nombre
   if (!sopa && !(seco && !el.some(e => e.grupo === 'Plato del día'))) return { nombre: i.nombre, opciones: i.opciones }
-  const corto = seco && seco !== 'Sin seco' ? seco.replace(/^seco con /i, '') : null
-  const nombre = sopa && sopa !== 'Sin sopa' ? (corto ? `${sopa} + ${corto}` : seco ? `Solo ${sopa.charAt(0).toLowerCase()}${sopa.slice(1)}` : sopa)
-    : sopa ? `Solo seco: ${corto}` : `Seco: ${corto}`
+  // Lo pedido antes puede traer "Sin sopa" o "Sin seco".
+  const s = sopa === 'Sin sopa' ? null : sopa, c = seco === 'Sin seco' ? null : seco
+  const nombre = s && c ? `${s} + ${c.replace(/^seco con /i, '')}` : s || c
   return { nombre, opciones: { ...i.opciones, elegidas: el.filter(e => !['Sopa del día', 'Seco del día'].includes(e.grupo)) } }
 }
 
@@ -213,6 +208,16 @@ export function textoOpciones(op) {
     op.llevar && '🥡 para llevar',
   ].filter(Boolean).join(' · ')
 }
+
+// 'sopa' o 'seco' si la línea es solo una de las dos (de las que se piden
+// sueltas); null si trae ambas o no es del menú del día.
+export function parteSuelta(i) {
+  const el = i.opciones?.elegidas || [], de = (g, sin) => el.some(e => e.grupo === g && e.nombre !== sin)
+  const sopa = de('Sopa del día', 'Sin sopa'), seco = de('Seco del día', 'Sin seco')
+  return sopa === seco || el.some(e => e.grupo === 'Plato del día') ? null : sopa ? 'sopa' : 'seco'
+}
+// Cuántas bebidas dice una etiqueta: "2× Jugo del día + Guandolo" → 3 (la jarra no cuenta).
+export const contarBebidas = t => (t ? t.split(' + ').reduce((a, x) => a + (esJarra(x) ? 0 : Number(x.match(/^(\d+)×/)?.[1] || 1)), 0) : 0)
 
 // Dos líneas iguales (mismo plato, misma forma, mismas notas y puesto) se suman.
 export const claveLinea = l => JSON.stringify([l.menu_item_id, l.dia ? [l.dia.sopa, l.dia.seco] : null, l.plato_dia || null, l.seco || null, l.presentacion_id || null, [...(l.elegidas || [])].sort(), [...(l.sin || [])].sort(), [...(l.extras || [])].sort(), [...(l.adiciones || [])].sort(), l.bebida || null, l.notas || '', l.puesto || null, !!(l.llevar || l.opciones?.llevar)])
