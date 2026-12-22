@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { Plus, X, QrCode, Camera, ImageOff, Trash2, ChefHat, Sparkles } from 'lucide-react'
 import { ingredientesDeTexto } from '../servicios/platos'
 import EnlaceCocina from '../componentes/EnlaceCocina'
+import CargarFotos from '../componentes/CargarFotos'
 import { achicarFoto } from '../servicios/fotos'
 import { useDatos, pedir } from '../servicios/api'
 import { pesos, aNumero, conPuntos } from '../utils/formato'
@@ -57,6 +58,7 @@ const avisar = e => alert(e.message === 'Sin conexión' ? 'Necesitas señal para
 function EditorMenu({ negocioId, soloAgotados }) {
   const { datos, recargar } = useDatos(`/menu?negocio_id=${negocioId}`)
   const [editando, setEditando] = useState(null) // plato o { nuevo: true, categoria_id }
+  const [cargando, setCargando] = useState(false) // varias fotos a la vez
 
   async function cambiarAgotado(i) {
     if (!confirm(i.disponible ? `¿Se acabó ${i.nombre}? Queda como agotado.` : `¿Volvió ${i.nombre}? Queda disponible.`)) return
@@ -90,8 +92,11 @@ function EditorMenu({ negocioId, soloAgotados }) {
     { cat: null, items: datos.items.filter(i => !datos.categorias.some(c => c.id === i.categoria_id)) },
   ].filter(g => g.cat || g.items.length)
 
+  const sinFoto = datos.items.filter(i => !i.foto_url).length
   return (
     <>
+      {!soloAgotados && datos.items.length > 0 && <button className="boton grande" onClick={() => setCargando(true)}><Camera size={16} /> Subir varias fotos{sinFoto > 0 ? ` · faltan ${sinFoto}` : ''}</button>}
+      {cargando && <CargarFotos categorias={datos.categorias} platos={datos.items} alCerrar={() => setCargando(false)} alGuardar={recargar} />}
       {grupos.map(g => (
         <section key={g.cat?.id || 'sin'} className="tarjeta">
           <div className="fila-titulo">
