@@ -14,6 +14,7 @@ const { clienteParaFiar } = require('../helpers/clientes');
 const { armarLinea, ErrorLinea, nuevaComanda, bebidasDeHoy, etiquetaBebidas } = require('../helpers/platos');
 const { cuadrarExtras, recortarBebidas, NOMBRE_EXTRA } = require('../helpers/bebidaExtra');
 const { cicloDe, textoDia, textoHoy } = require('./dia');
+const { lunesDe } = require('../helpers/fechas');
 
 const r = express.Router();
 r.use(autenticar);
@@ -191,6 +192,16 @@ function quienesEstan(cuentaId) {
   return [...m.entries()].map(([usuario_id, p]) => ({ usuario_id, nombre: p.nombre, anotando: p.anotando }));
 }
 
+// El día del negocio va de 6 a. m. a 6 a. m. (la discoteca cierra de madrugada).
+const diaNegocio = (f = Date.now()) => new Date(new Date(f).getTime() - 11 * 3600000).toISOString().slice(0, 10);
+// Cuánto entrega el encargado se muestra desde las 5 p. m. y hasta la madrugada.
+// Una caja que quedó abierta de un día anterior se puede cerrar a cualquier hora.
+const HORA_ENTREGA = 17;
+function yaSeEntrega(turno) {
+  const hora = new Date(Date.now() - 5 * 3600000).getUTCHours();
+  return hora >= HORA_ENTREGA || hora < 6 || diaNegocio(turno.abierto_en) < diaNegocio();
+}
+
 // ---------- estado de la caja ----------
 r.get('/estado', h(async (req, res) => {
   const negocioId = negocioPermitido(req);
@@ -228,7 +239,7 @@ r.get('/estado', h(async (req, res) => {
     : deMesero ? { platos_top, cuentas_abiertas: resumen.cuentas_abiertas }
       : {
         platos_top, cuentas_abiertas: resumen.cuentas_abiertas, cuentas_abiertas_total: resumen.cuentas_abiertas_total,
-        base: resumen.base, a_entregar: resumen.efectivo_esperado - resumen.base,
+        base: resumen.base, a_entregar: yaSeEntrega(turno) ? resumen.efectivo_esperado - resumen.base : null,
         gastos_total: resumen.gastos_total, gastos_cantidad: resumen.gastos_cantidad,
         propinas: { efectivo: resumen.propinas.efectivo },
       };
@@ -645,6 +656,27 @@ r.get('/ventas', requiereRol('admin'), h(async (req, res) => {
      WHERE c.negocio_id = $1 AND c.turno_caja_id = $2 AND c.estado = 'pagada'
      ORDER BY c.cerrada_en DESC`, [negocioId, Number(req.query.turno_id)]);
   res.json(rows);
+}));
+
+// Total que ha entrado por transferencia (cuentas, propinas y abonos): hoy,
+// la semana, el mes y día por día. Solo lo ve Yoni.
+r.get('/transferencias/total', requiereRol('admin'), h(async (req, res) => {
+  const negocioId = negocioPermitido(req);
+  const hoy = diaNegocio(), lunes = lunesDe(hoy), mes = hoy.slice(0, 8) + '01';
+  const { rows } = await pool.query(
+    `SELECT to_char((en AT TIME ZONE 'America/Bogota' - interval '6 hours')::date, 'YYYY-MM-DD') AS fecha,
+            SUM(monto + propina)::float AS total, SUM(propina)::float AS propinas, COUNT(*)::int AS cantidad
+     FROM (
+       SELECT c.cerrada_en AS en,
+              COALESCE((SELECT SUM(p.monto) FROM cuenta_pagos p WHERE p.cuenta_id = c.id AND p.metodo = 'transferencia'), 0) AS monto,
+              CASE WHEN c.propina_metodo = 'transferencia' THEN COALESCE(c.propina, 0) ELSE 0 END AS propina
+       FROM cuentas_mesa c WHERE c.negocio_id = $1 AND c.estado = 'pagada' AND c.cerrada_en >= ($2::date + interval '6 hours') AT TIME ZONE 'America/Bogota'
+       UNION ALL
+       SELECT a.creado_en, a.monto, 0 FROM cliente_movimientos a JOIN clientes cl ON cl.id = a.cliente_id
+       WHERE cl.negocio_id = $1 AND a.tipo = 'abono' AND a.metodo = 'transferencia' AND NOT a.anulado AND a.creado_en >= ($2::date + interval '6 hours') AT TIME ZONE 'America/Bogota') t
+     WHERE monto + propina > 0 GROUP BY 1 ORDER BY 1 DESC`, [negocioId, lunes < mes ? lunes : mes]);
+  const suma = (desde, campo = 'total') => rows.filter(d => d.fecha >= desde).reduce((a, d) => a + d[campo], 0);
+  res.json({ hoy: suma(hoy), cantidad_hoy: suma(hoy, 'cantidad'), semana: suma(lunes), mes: suma(mes), propinas_mes: suma(mes, 'propinas'), dias: rows });
 }));
 
 // Transferencias cobradas (las últimas, o las de un turno) con sus fotos.

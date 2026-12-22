@@ -1,15 +1,20 @@
 import { useState } from 'react'
 import { X } from 'lucide-react'
 import { useDatos, pedir, escribir } from '../servicios/api'
-import { pesos, fechaHora } from '../utils/formato'
+import { pesos, fechaHora, fechaLarga } from '../utils/formato'
 import BotonesFoto from './BotonesFoto'
 
+// El día del negocio va de 6 a. m. a 6 a. m.
+const diaDe = f => new Date(new Date(f).getTime() - 11 * 3600000).toISOString().slice(0, 10)
 const clave = t => (t.abono ? 'a' : 'c') + t.id
 
 // Transferencias cobradas con la foto de su comprobante, para revisarlas
 // contra Bancolombia o Nequi. Con turnoId, solo las de ese cierre.
 export default function Transferencias({ negocioId, turnoId = null }) {
   const { datos, error, recargar } = useDatos(`/caja/transferencias?negocio_id=${negocioId}${turnoId ? `&turno_id=${turnoId}` : ''}`)
+  // Con todas las fechas, cada día va con su total (el de un cierre ya lo muestra el cierre).
+  const { datos: total } = useDatos(turnoId ? null : `/caja/transferencias/total?negocio_id=${negocioId}`)
+  const totales = Object.fromEntries((total?.dias || []).map(d => [d.fecha, d.total]))
   const [foto, setFoto] = useState(null)
   const [agregando, setAgregando] = useState(null)
 
@@ -29,8 +34,11 @@ export default function Transferencias({ negocioId, turnoId = null }) {
   if (!datos.length) return <p className="tenue">Todavía no hay transferencias.</p>
   return (
     <>
-      {datos.map(t => (
+      {datos.map((t, i) => { const dia = diaDe(t.cerrada_en); return (
         <div key={clave(t)} className="transferencia">
+          {!turnoId && (i === 0 || diaDe(datos[i - 1].cerrada_en) !== dia) && (
+            <div className="dia-transferencias"><b>{dia === diaDe(Date.now()) ? 'Hoy' : fechaLarga(dia)}</b>{totales[dia] > 0 && <strong>{pesos(totales[dia])}</strong>}</div>
+          )}
           <div className="fila-negocio">
             <div className="crece"><strong>{t.domicilio ? '🛵 ' : ''}{t.donde}</strong><small className="tenue">{fechaHora(t.cerrada_en)}</small></div>
             <strong>{pesos(t.monto)}</strong>
@@ -42,7 +50,7 @@ export default function Transferencias({ negocioId, turnoId = null }) {
           </div>
           {agregando === clave(t) && <BotonesFoto alTener={f => subir(t, f)} />}
         </div>
-      ))}
+      ) })}
       {foto && (
         <div className="foto-grande" onClick={e => { e.stopPropagation(); setFoto(null) }}>
           {foto === 'cargando' ? <p>Cargando…</p> : <img src={foto} alt="Comprobante" />}

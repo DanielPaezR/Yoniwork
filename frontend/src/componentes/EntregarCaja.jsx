@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { X } from 'lucide-react'
 import { escribir } from '../servicios/api'
-import { totalDe } from '../servicios/caja'
+import { totalDe, yaSeEntrega } from '../servicios/caja'
 import { aNumero, conPuntos, pesos } from '../utils/formato'
 
 // Cierre del encargado: no ve cuánto se vendió ni por dónde entró; solo
@@ -34,6 +34,21 @@ export default function EntregarCaja({ negocioId, estado, alCerrar, alGuardar })
       setEnviando(false)
     }
   }
+
+  const falta = !yaSeEntrega(estado.turno) ? 'Desde las 5 de la tarde te aparece aquí cuánto le entregas a Yoni en efectivo.'
+    : r.a_entregar == null ? 'Necesitas señal para saber cuánto entregas. Conéctate un momento y vuelve a abrir esta ventana.' : null
+  if (falta) return (
+    <div className="hoja-fondo" onClick={alCerrar}>
+      <div className="hoja" onClick={e => e.stopPropagation()}>
+        <div className="hoja-titulo">
+          <h2>Cerrar caja</h2>
+          <button className="icono" onClick={alCerrar} aria-label="Cerrar"><X size={20} /></button>
+        </div>
+        <p className="aviso entrega-espera">{falta}</p>
+        <button className="boton grande" onClick={alCerrar}>Entendido</button>
+      </div>
+    </div>
+  )
 
   return (
     <div className="hoja-fondo" onClick={alCerrar}>

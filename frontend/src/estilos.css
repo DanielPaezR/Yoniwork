@@ -1944,3 +1944,15 @@ body:has(.carta-tema-noche) { --c-fondo-body: #110f1a; }
 
 /* Cierre del encargado: solo lo que entrega en efectivo */
 .entrega-caja { padding: 18px 12px; border-radius: 14px; background: var(--superficie-2); }
+
+/* Total de transferencias (solo Yoni) */
+.total-transferencias { display: block; width: 100%; text-align: left; border: 0; color: inherit; font: inherit; cursor: pointer; }
+.total-transferencias .fila-titulo { display: flex; align-items: center; justify-content: space-between; }
+.total-transferencias h3 { display: flex; align-items: center; gap: 6px; margin: 0; }
+.tt-cifras { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 8px; margin: 10px 0 4px; }
+.tt-cifras > span { display: flex; flex-direction: column; min-width: 0; }
+.tt-cifras small, .tt-cifras em { font-size: 12px; font-style: normal; color: var(--tenue); }
+.tt-cifras strong { font-size: 18px; letter-spacing: -0.02em; }
+.tt-cifras > span:first-child strong { font-size: 22px; }
+.dia-transferencias { display: flex; justify-content: space-between; gap: 8px; margin: 6px 0 10px; padding: 8px 12px; border-radius: 10px; background: var(--superficie-2); }
+.dia-transferencias b::first-letter { text-transform: uppercase; }

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Link } from 'react-router-dom'
-import { Plus, Receipt, Lock, ShoppingBag, Clock, Ticket, QrCode, Smartphone, NotebookPen } from 'lucide-react'
+import { Plus, Receipt, Lock, ShoppingBag, Clock, Ticket, QrCode, NotebookPen } from 'lucide-react'
 import Cabecera from '../componentes/Cabecera'
 import { useDatos, escribir, uuid, pedir } from '../servicios/api'
 import { useCaja, refCuenta, totalDe, negocioCaja } from '../servicios/caja'
@@ -11,6 +11,7 @@ import CerrarCaja from '../componentes/CerrarCaja'
 import EntregarCaja from '../componentes/EntregarCaja'
 import PorRecibir from '../componentes/PorRecibir'
 import Transferencias from '../componentes/Transferencias'
+import TotalTransferencias from '../componentes/TotalTransferencias'
 import { CuentasAbiertas, Vendido } from '../componentes/DetalleCuenta'
 import ActivarNotificaciones from '../componentes/ActivarNotificaciones'
 import SugerenciaInstalar from '../componentes/SugerenciaInstalar'
@@ -27,6 +28,8 @@ export default function Caja({ usuario }) {
   const id = negocioId || negocios?.[0]?.id || null
   const negocio = negocios?.find(n => n.id === id)
   const caja = useCaja(id)
+  const { datos: cuentasDinero } = useDatos(esAdmin ? '/cuentas' : null)
+  const cuentaDe = cuentasDinero?.find(c => c.negocio_id === id && (c.tipo === 'nequi' || c.tipo === 'banco'))
   const [hojaAbierta, setHoja] = useState(null)
   const [porLimpiar, setPorLimpiar] = useState(null)
   const navegar = useNavigate()
@@ -106,6 +109,7 @@ export default function Caja({ usuario }) {
             ))}
           </div>
           <PorRecibir />
+          {id && <TotalTransferencias key={id} negocioId={id} cuenta={cuentaDe?.nombre} alAbrir={() => setHoja('transferencias')} />}
         </>
       )}
 
@@ -191,7 +195,6 @@ export default function Caja({ usuario }) {
         </>
       )}
 
-      {id && esAdmin && <button className="boton grande" onClick={() => setHoja('transferencias')}><Smartphone size={16} /> Transferencias y comprobantes</button>}
       {hojaAbierta === 'transferencias' && <Hoja titulo="Transferencias" alCerrar={() => setHoja(null)}><Transferencias key={id} negocioId={id} /></Hoja>}
 
       {hojaAbierta === 'vendido' && e?.turno && <Hoja titulo="Vendido en este turno" alCerrar={() => setHoja(null)}><Vendido negocioId={id} turnoId={e.turno.id} /></Hoja>}

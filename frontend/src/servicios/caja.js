@@ -10,6 +10,14 @@ const vacioResumen = base => ({
   cuentas_pagadas: 0, ticket_promedio: 0, cuentas_abiertas: 0, cuentas_abiertas_total: 0, platos_top: [],
 })
 
+// Igual que en el servidor: el encargado ve cuánto entrega desde las 5 p. m.
+// hasta la madrugada, o a cualquier hora si la caja quedó abierta de ayer.
+const diaNegocio = f => new Date(new Date(f).getTime() - 11 * 3600000).toISOString().slice(0, 10)
+export function yaSeEntrega(turno) {
+  const hora = new Date(Date.now() - 5 * 3600000).getUTCHours()
+  return hora >= 17 || hora < 6 || diaNegocio(turno.abierto_en) < diaNegocio(Date.now())
+}
+
 export const refCuenta = c => c.client_uuid || String(c.id)
 export const refItem = i => i.client_uuid || String(i.id)
 export const totalDe = c => c.items.reduce((a, i) => a + i.precio * i.cantidad, 0)
@@ -53,7 +61,7 @@ export function aplicarPendientes(estado, pendientes, negocioId) {
       e.gastos.unshift({ id: null, client_uuid: b.client_uuid, monto: Number(b.monto), descripcion: b.descripcion,
         creado_en: new Date(p.creado).toISOString(), pendiente: true })
       e.resumen.gastos_total += Number(b.monto)
-      if ('a_entregar' in e.resumen) e.resumen.a_entregar -= Number(b.monto)
+      if (e.resumen.a_entregar != null) e.resumen.a_entregar -= Number(b.monto)
       e.resumen.gastos_cantidad++
     } else if (m) {
       const cuenta = e.cuentas.find(c => coincide(c, m[1]))
@@ -91,7 +99,7 @@ export function aplicarPendientes(estado, pendientes, negocioId) {
           for (const pago of b.pagos || []) e.resumen.por_metodo[pago.metodo] = (e.resumen.por_metodo[pago.metodo] || 0) + Number(pago.monto)
           e.resumen.ventas_total += totalDe(cuenta) - (Number(b.descuento) || 0)
           e.resumen.cuentas_pagadas++
-        } else for (const pago of b.pagos || []) if (pago.metodo === 'efectivo') e.resumen.a_entregar += Number(pago.monto)
+        } else for (const pago of b.pagos || []) if (pago.metodo === 'efectivo' && e.resumen.a_entregar != null) e.resumen.a_entregar += Number(pago.monto)
         if (b.propina?.metodo === 'efectivo' && e.resumen.propinas) e.resumen.propinas.efectivo += Number(b.propina.monto)
         if (b.propina && 'total' in (e.resumen.propinas || {})) { e.resumen.propinas.total += Number(b.propina.monto); e.resumen.propinas.cuentas++ }
       } else {
@@ -109,7 +117,7 @@ export function aplicarPendientes(estado, pendientes, negocioId) {
         if (b.jugos_sin_cobrar !== undefined) { c.jugos_sin_cobrar = b.jugos_sin_cobrar; cuadrarExtras(c, e.precio_bebida_extra) }
       }
     } else if (/^\/clientes\/\d+\/abonos$/.test(p.ruta) && esDeAqui(p) && !b.directo && e.resumen) {
-      if (!e.resumen.abonos) { if (b.metodo === 'efectivo' && 'a_entregar' in e.resumen) e.resumen.a_entregar += Number(b.monto) }
+      if (!e.resumen.abonos) { if (b.metodo === 'efectivo' && e.resumen.a_entregar != null) e.resumen.a_entregar += Number(b.monto) }
       else if (b.metodo in e.resumen.abonos) { e.resumen.abonos[b.metodo] += Number(b.monto); e.resumen.abonos.total += Number(b.monto) }
     } else if (p.ruta.startsWith('/caja/items/')) {
       const ref = p.ruta.slice('/caja/items/'.length)
