@@ -4,7 +4,7 @@ import { useNavigate, useParams, useSearchParams, Link } from 'react-router-dom'
 import { Minus, Plus, Search, Clock, Trash2, Wallet, CalendarHeart, QrCode, ChefHat, Send, Check, Maximize2, X, Pencil, ShoppingCart, UtensilsCrossed, ChevronDown, Combine, Bike, Bell, Receipt } from 'lucide-react'
 import { escribir, uuid, pedir, sesion } from '../servicios/api'
 import { useCaja, refCuenta, refItem, totalDe } from '../servicios/caja'
-import { tieneOpciones, textoOpciones, claveLinea, generalesDe, sinPrecio, eleccionDe, armar, gruposDe, tituloPlato, precioSolo } from '../servicios/platos'
+import { tieneOpciones, textoOpciones, claveLinea, generalesDe, sinPrecio, eleccionDe, armar, gruposDe, tituloPlato, precioSolo, precioSeco } from '../servicios/platos'
 import { pesos, pesosCorto } from '../utils/formato'
 import Cobrar from '../componentes/Cobrar'
 import ElegirPlato from '../componentes/ElegirPlato'
@@ -600,16 +600,17 @@ export default function Cuenta() {
                           <small className="hoy-tipo">{nombre}{par[k] === null && par[otro] !== null && <b className="hoy-sigue"> ← escoge {k === 'sopa' ? 'la sopa' : 'el seco'}</b>}</small>
                           <div className="hoy-botones">
                             {p.partes_dia[lista].map(x => {
+                              const precioBoton = y => (k === 'seco' ? precioSeco(p.partes_dia, y.nombre) : y.solo || y.precio)
                               const n = cuantos(l => l.dia?.[k] === x.nombre) + (x.item_id ? suma(borrador.filter(l => l.menu_item_id === x.item_id)) : 0)
                               return (
                                 <button key={x.nombre} className={`hoy-btn ${n ? 'con' : ''} ${par[k] === x.nombre ? 'elegido' : ''}`} aria-pressed={par[k] === x.nombre} onClick={() => tocarPar(p, k, x.nombre)}>
-                                  {x.nombre}{(x.precio || x.incluye) && <small>{x.precio ? pesosCorto(x.precio) : x.incluye}</small>}{n > 0 && <b className="insignia">{n}</b>}
+                                  {x.nombre}{(precioBoton(x) || x.incluye) && <small>{[x.incluye, precioBoton(x) && pesosCorto(precioBoton(x))].filter(Boolean).join(' · ')}</small>}{n > 0 && <b className="insignia">{n}</b>}
                                 </button>
                               )
                             })}
                             {p.partes_dia[lista === 'sopas' ? 'secos' : 'sopas'].length > 0 && (
                               <button className={`hoy-btn luego ${par[k] === '' ? 'elegido' : par[k] === null && par[otro] ? 'sugerido' : ''}`} disabled={par[otro] === ''} aria-pressed={par[k] === ''} onClick={() => tocarPar(p, k, '')}>
-                                {par[k] === null && par[otro] ? (k === 'seco' ? 'Solo la sopa' : 'Solo el seco') : sin}{precioSolo(p.partes_dia, k, par.sopa) && <small>{pesosCorto(precioSolo(p.partes_dia, k, par.sopa))}</small>}
+                                {par[k] === null && par[otro] ? (k === 'seco' ? 'Solo la sopa' : 'Solo el seco') : sin}{precioSolo(p.partes_dia, k, par) && <small>{pesosCorto(precioSolo(p.partes_dia, k, par))}</small>}
                               </button>
                             )}
                           </div>

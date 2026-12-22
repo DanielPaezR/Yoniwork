@@ -3,7 +3,7 @@
 // (en el menú QR).
 import { useMemo, useState } from 'react'
 import { Minus, Plus, X } from 'lucide-react'
-import { armar, ingredientesDe, presentacionDe, gruposDe, porTipoDia, precioSolo } from '../servicios/platos'
+import { armar, ingredientesDe, presentacionDe, gruposDe, porTipoDia, precioSolo, precioSeco } from '../servicios/platos'
 import { pesos } from '../utils/formato'
 
 const NOTAS_RAPIDAS = ['Sin sal', 'Poco picante', 'Bien asado', 'Término medio', 'Aparte la salsa']
@@ -160,11 +160,11 @@ export default function ElegirPlato({ plato: platoCarta, inicial = {}, generales
               <div className="ep-ingredientes">
                 {orden.map(x => (
                   <button key={x.nombre} className={`ep-ing elegir ${dia[k] === x.nombre ? 'activo' : ''}`} onClick={() => setDia(d => ({ ...d, [k]: x.nombre }))}>
-                    {x.nombre}{x.precio > 0 && x.precio !== plato.precio && <small> · {pesos(x.precio)}</small>}{x.incluye && <small> · {x.incluye}</small>}
+                    {x.nombre}{(k === 'seco' ? precioSeco(partes, x.nombre) : x.solo || x.precio) > 0 && <small> · {pesos(k === 'seco' ? precioSeco(partes, x.nombre) : x.solo || x.precio)}</small>}{x.incluye && <small> · {x.incluye}</small>}
                   </button>
                 ))}
                 <button className={`ep-ing elegir ${dia[k] === '' ? 'activo' : ''}`} onClick={() => setDia(d => ({ ...d, [k]: '' }))}>
-                  {k === 'sopa' ? 'Sin sopa' : 'Sin seco'}{precioSolo(partes, k, dia.sopa) && <small> · {pesos(precioSolo(partes, k, dia.sopa))}</small>}
+                  {k === 'sopa' ? 'Sin sopa' : 'Sin seco'}{precioSolo(partes, k, dia) && <small> · {pesos(precioSolo(partes, k, dia))}</small>}
                 </button>
               </div>
             </div>

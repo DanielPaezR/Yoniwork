@@ -139,6 +139,7 @@ function EditarPlato({ plato, categorias, negocioId, alCerrar, alGuardar }) {
   const [fijoDia, setFijoDia] = useState(!!plato.fijo_dia)
   const [soloSopa, setSoloSopa] = useState(plato.precio_solo_sopa || 0)
   const [soloSeco, setSoloSeco] = useState(plato.precio_solo_seco || 0)
+  const [preciosSecos, setPreciosSecos] = useState(plato.precios_secos || [])
   const [fijoTipo, setFijoTipo] = useState(plato.fijo_dia_tipo || null)
   const [conBebida, setConBebida] = useState(!!plato.incluye_bebida)
   // Presentaciones (Normal, Media…) e ingredientes: "en" = posiciones de las
@@ -170,7 +171,7 @@ function EditarPlato({ plato, categorias, negocioId, alCerrar, alGuardar }) {
   async function guardar() {
     if (!nombre.trim()) return alert('Escribe el nombre')
     const conPres = presentaciones.filter(p => p.nombre.trim())
-    const cuerpo = { nombre, precio: conPres[0]?.precio ?? precio, categoria_id: categoria, disponible, descripcion, costo_afuera: costoAfuera || null, incluye_bebida: conBebida, fijo_dia: fijoDia, ...(plato.es_menu_dia ? { precio_solo_sopa: soloSopa || null, precio_solo_seco: soloSeco || null } : fijoDia && fijoTipo === 'sopa' ? { precio_solo_sopa: soloSopa || null } : {}), ...(fijoDia && fijoTipo ? { fijo_dia_tipo: fijoTipo } : {}) }
+    const cuerpo = { nombre, precio: conPres[0]?.precio ?? precio, categoria_id: categoria, disponible, descripcion, costo_afuera: costoAfuera || null, incluye_bebida: conBebida, fijo_dia: fijoDia, ...(plato.es_menu_dia ? { precio_solo_sopa: soloSopa || null, precio_solo_seco: soloSeco || null, precios_secos: preciosSecos } : fijoDia && fijoTipo === 'sopa' ? { precio_solo_sopa: soloSopa || null } : {}), ...(fijoDia && fijoTipo ? { fijo_dia_tipo: fijoTipo } : {}) }
     setGuardando(true)
     try {
       const item = plato.nuevo
@@ -246,8 +247,20 @@ function EditarPlato({ plato, categorias, negocioId, alCerrar, alGuardar }) {
             <span>Precio de solo el seco (sin sopa)</span>
             <input className="campo" inputMode="numeric" placeholder="Si lo dejas vacío, vale lo mismo que el menú" value={soloSeco ? '$ ' + conPuntos(soloSeco) : ''}
               onChange={e => setSoloSeco(aNumero(e.target.value))} />
-            <small className="tenue">Una sopa fija (frijoles) tiene sus precios en su propio plato.</small>
-          </label></>
+            <small className="tenue">Una sopa fija (frijoles) tiene su precio en su propio plato, y con seco se suman.</small>
+          </label>
+          <div className="campo-etiquetado">
+            <span>Secos que valen distinto (tilapia, trucha…)</span>
+            {preciosSecos.map((x, k) => (
+              <div key={k} className="fila">
+                <input className="campo crece" placeholder="Ej. Tilapia" aria-label="Nombre del seco" value={x.nombre} onChange={e => setPreciosSecos(l => l.map((y, j) => (j === k ? { ...y, nombre: e.target.value } : y)))} />
+                <input className="campo crece" inputMode="numeric" placeholder="Precio solo" aria-label="Precio del seco" value={x.precio ? '$ ' + conPuntos(x.precio) : ''} onChange={e => setPreciosSecos(l => l.map((y, j) => (j === k ? { ...y, precio: aNumero(e.target.value) } : y)))} />
+                <button type="button" className="icono" aria-label="Quitar ese precio" onClick={() => setPreciosSecos(l => l.filter((_, j) => j !== k))}><X size={18} /></button>
+              </div>
+            ))}
+            <button type="button" className="boton chico" onClick={() => setPreciosSecos(l => [...l, { nombre: '', precio: 0 }])}>+ Agregar un seco</button>
+            <small className="tenue">Es el precio del seco solo. Aplica a todo seco que lleve esa palabra en el nombre; con sopa se suma la diferencia.</small>
+          </div></>
         )}
         <input className="campo" placeholder="Descripción (opcional, para el menú QR)" value={descripcion} onChange={e => setDescripcion(e.target.value)} />
         <label className="campo-etiquetado">
