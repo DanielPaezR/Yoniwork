@@ -5,7 +5,7 @@ import { Check, Pencil, Plus, Trash2, X } from 'lucide-react'
 import { useDatos, pedir } from '../servicios/api'
 import { porTipoDia } from '../servicios/platos'
 
-export default function PlatosDeHoy({ negocioId, alCambiar }) {
+export default function PlatosDeHoy({ negocioId, alCambiar, soloLista }) {
   const { datos: bajados } = useDatos(`/menu-platos?negocio_id=${negocioId}`)
   const [nuevos, setNuevos] = useState(null) // lo último que respondió el servidor
   const [form, setForm] = useState(null) // { id?, nombre, incluye, secos }
@@ -37,6 +37,23 @@ export default function PlatosDeHoy({ negocioId, alCambiar }) {
     if (!form.tipo) return alert('Elige si es sopa o seco')
     const cuerpo = { tipo: form.tipo, nombre: form.nombre, incluye: form.incluye, secos: secosDe(), hoy }
     if (await mandar(form.id ? 'PUT' : 'POST', form.id ? `/menu-platos/${form.id}` : '/menu-platos', cuerpo)) setForm(null)
+  }
+
+  // Solo la lista guardada, sin marcar los de hoy (pantalla Menú del día).
+  if (soloLista && !form) {
+    return porTipoDia(datos.platos).map(g => (
+      <div key={g.k}>
+        <small className="hoy-tipo">{g.titulo}</small>
+        <div className="platos-hoy-lista">
+          {g.lista.map(p => (
+            <button key={p.id} className="plato-hoy plato-guardado" onClick={() => abrir(p)}>
+              <span className="crece"><strong>{p.nombre}</strong>{p.secos.length > 0 && <small>Seco: {p.secos.join(' o ').toLowerCase()}</small>}</span>
+              <Pencil size={16} />
+            </button>
+          ))}
+        </div>
+      </div>
+    ))
   }
 
   if (form) {
