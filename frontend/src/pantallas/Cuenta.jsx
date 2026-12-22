@@ -11,6 +11,7 @@ import ElegirPlato from '../componentes/ElegirPlato'
 import { DatosDomicilio } from '../componentes/Domicilios'
 import { Hoja } from '../componentes/InventarioHojas'
 import { DetalleCuenta } from '../componentes/DetalleCuenta'
+import BotonPlato from '../componentes/BotonPlato'
 
 const minDesde = f => Math.max(0, Math.floor((Date.now() - new Date(f)) / 60000))
 
@@ -134,10 +135,8 @@ export default function Cuenta() {
   const botonesFijos = tipo => fijosDia.filter(p => !(conPartes && p.fijo_dia_tipo === 'sopa')).filter(p => !tipo || (p.fijo_dia_tipo === 'sopa' ? 'sopa' : 'seco') === tipo).map(p => {
     const n = borrador.filter(l => l.menu_item_id === p.id).reduce((a, l) => a + l.cantidad, 0)
     return (
-      <button key={`f${p.id}`} className={`hoy-btn ${n ? 'con' : ''}`} onClick={() => anotarRapido(p)}>
-        {p.nombre}{(p.presentaciones?.length || 0) <= 1 && <small>{pesosCorto(p.presentaciones?.[0]?.precio || p.precio)}</small>}
-        {n > 0 && <b className="insignia">{n}</b>}
-      </button>
+      <BotonPlato key={`f${p.id}`} nombre={p.nombre} n={n} detalle={(p.presentaciones?.length || 0) <= 1 && pesosCorto(p.presentaciones?.[0]?.precio || p.precio)}
+        alPoner={() => anotarRapido(p)} alQuitar={() => quitarUno(l => l.menu_item_id === p.id)} />
     )
   })
 
@@ -262,12 +261,44 @@ export default function Cuenta() {
   }
   function deshacerUltimo() {
     if (!deshacer) return
+    if (deshacer.quitada) {
+      const l = deshacer.quitada
+      setBorrador(bs => {
+        const igual = bs.find(b => b.clave === l.clave) || bs.find(b => claveLinea(b) === claveLinea(l))
+        return igual ? bs.map(b => (b === igual ? { ...b, cantidad: b.cantidad + 1 } : b)) : [...bs, { ...l, cantidad: 1 }]
+      })
+      return setDeshacer(null)
+    }
     setBorrador(bs => {
       const i = bs.findIndex(b => claveLinea(b) === deshacer.k)
       if (i < 0) return bs
       return bs.map((b, j) => (j === i ? { ...b, cantidad: b.cantidad - 1 } : b)).filter(b => b.cantidad > 0)
     })
     setDeshacer(null)
+  }
+  // La línea por enviar que cumple f: la que se acaba de tocar o, si no, la
+  // última. Para quitar se prefiere una sin arreglos (notas, adiciones…).
+  function ultima(f, sinArreglos) {
+    const l = borrador.filter(f), simple = x => !x.notas && !x.puesto && !x.sin?.length && !x.extras?.length && !x.adiciones?.length
+    const de = (sinArreglos && l.some(simple)) ? l.filter(simple) : l
+    return de.find(x => deshacer?.k && claveLinea(x) === deshacer.k) || de[de.length - 1]
+  }
+  // El − del botón: quita uno de los que aún no se han enviado.
+  function quitarUno(f) {
+    const l = ultima(f, true)
+    if (!l) return
+    cambiarLinea(l.clave, { cantidad: l.cantidad - 1 })
+    const t = tituloPlato(l), carne = [l.opciones?.presentacion, ...(l.opciones?.elegidas || []).map(x => x.nombre)].filter(x => typeof x === 'string')
+    setDeshacer({ quitada: l, k: claveLinea(l), nombre: l.dia ? t.nombre : [l.nombre, ...carne].join(' · ') })
+  }
+  // El + de una sopa o un seco ya anotado. Si hay media pareja escogida la
+  // completa; si no, el seco repite su último menú y la sopa pide su seco.
+  function otroPar(p, tipo, nombre) {
+    const otro = tipo === 'sopa' ? 'seco' : 'sopa'
+    if (par[otro] === null && par[tipo] === nombre) return
+    const l = tipo === 'seco' && par[otro] === null && ultima(x => x.menu_item_id === p.id && x.dia?.seco === nombre)
+    if (l) anotarRapido(p, { dia: l.dia })
+    else tocarPar(p, tipo, nombre)
   }
   // Sopa y seco: se toca uno de cada fila, en cualquier orden, y se anota solo.
   function tocarPar(p, tipo, nombre) {
@@ -603,9 +634,9 @@ export default function Cuenta() {
                               const precioBoton = y => (k === 'seco' ? precioSeco(p.partes_dia, y.nombre) : y.solo || y.precio)
                               const n = cuantos(l => l.dia?.[k] === x.nombre) + (x.item_id ? suma(borrador.filter(l => l.menu_item_id === x.item_id)) : 0)
                               return (
-                                <button key={x.nombre} className={`hoy-btn ${n ? 'con' : ''} ${par[k] === x.nombre ? 'elegido' : ''}`} aria-pressed={par[k] === x.nombre} onClick={() => tocarPar(p, k, x.nombre)}>
-                                  {x.nombre}{(precioBoton(x) || x.incluye) && <small>{[x.incluye, precioBoton(x) && pesosCorto(precioBoton(x))].filter(Boolean).join(' · ')}</small>}{n > 0 && <b className="insignia">{n}</b>}
-                                </button>
+                                <BotonPlato key={x.nombre} nombre={x.nombre} n={n} elegido={par[k] === x.nombre} detalle={[x.incluye, precioBoton(x) && pesosCorto(precioBoton(x))].filter(Boolean).join(' · ')}
+                                  alPoner={() => (n ? otroPar : tocarPar)(p, k, x.nombre)}
+                                  alQuitar={() => (par[k] === x.nombre ? setPar(v => ({ ...v, [k]: null })) : quitarUno(l => (l.menu_item_id === p.id && l.dia?.[k] === x.nombre) || (x.item_id && l.menu_item_id === x.item_id)))} />
                               )
                             })}
                             {p.partes_dia[lista === 'sopas' ? 'secos' : 'sopas'].length > 0 && (
@@ -627,10 +658,8 @@ export default function Cuenta() {
                         {botones.map(b => {
                           const n = cuantos(b.es)
                           return (
-                            <button key={b.k} className={`hoy-btn ${n ? 'con' : ''}`} onClick={() => anotarRapido(p, b.eleccion)}>
-                              {b.nombre}{b.detalle && <small>{b.detalle}</small>}{!opciones && <small>{pesosCorto(p.precio)}</small>}{b.extra > 0 && <small> +{pesosCorto(b.extra)}</small>}
-                              {n > 0 && <b className="insignia">{n}</b>}
-                            </button>
+                            <BotonPlato key={b.k} nombre={b.nombre} n={n} detalle={[b.detalle, !opciones && pesosCorto(p.precio), b.extra > 0 && `+${pesosCorto(b.extra)}`].filter(Boolean).join(' · ')}
+                              alPoner={() => anotarRapido(p, b.eleccion)} alQuitar={() => quitarUno(l => l.menu_item_id === p.id && b.es(l))} />
                           )
                         })}
                       </div>
@@ -700,7 +729,7 @@ export default function Cuenta() {
 
       {deshacer && !verPedido && !eligiendo && (
         <div className="toast-deshacer">
-          <span className="crece">+1 {deshacer.nombre}</span>
+          <span className="crece">{deshacer.quitada ? '−1' : '+1'} {deshacer.nombre}</span>
           <button onClick={deshacerUltimo}>Deshacer</button>
         </div>
       )}
