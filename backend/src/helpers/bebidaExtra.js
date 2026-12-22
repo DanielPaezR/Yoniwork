@@ -31,12 +31,16 @@ function bebidasIncluidas(items) {
 // Deja la línea "Jugo extra" en lo que toca. Dentro de una transacción.
 async function cuadrarExtras(db, cuentaId) {
   const { rows: [c] } = await db.query(
-    `SELECT c.estado, n.precio_bebida_extra::float AS precio FROM cuentas_mesa c JOIN negocios n ON n.id = c.negocio_id WHERE c.id = $1 FOR UPDATE OF c`, [cuentaId]);
+    `SELECT c.estado, c.jugos_sin_cobrar AS gratis, n.precio_bebida_extra::float AS precio FROM cuentas_mesa c JOIN negocios n ON n.id = c.negocio_id WHERE c.id = $1 FOR UPDATE OF c`, [cuentaId]);
   if (c?.estado !== 'abierta') return;
   const { rows: items } = await db.query(
     `SELECT i.cantidad, i.opciones, i.puesto, i.origen, m.incluye_bebida AS trae FROM cuenta_items i JOIN menu_items m ON m.id = i.menu_item_id
      WHERE i.cuenta_id = $1 AND i.estado NOT IN ('anulado', 'por_confirmar') AND (m.incluye_bebida OR i.opciones->>'bebida' IS NOT NULL)`, [cuentaId]);
-  const extra = c.precio > 0 ? Math.max(0, items.reduce((a, i) => a + contarBebidas(i.opciones?.bebida), 0) - bebidasIncluidas(items.filter(i => i.trae))) : 0;
+  const deMas = Math.max(0, items.reduce((a, i) => a + contarBebidas(i.opciones?.bebida), 0) - bebidasIncluidas(items.filter(i => i.trae)));
+  // Las que marcaron como parte del plato no se cobran (nunca más de las que hay de más).
+  const gratis = Math.min(c.gratis, deMas);
+  if (gratis !== c.gratis) await db.query('UPDATE cuentas_mesa SET jugos_sin_cobrar = $2 WHERE id = $1', [cuentaId, gratis]);
+  const extra = c.precio > 0 ? deMas - gratis : 0;
   const { rows: [linea] } = await db.query(
     `SELECT id, cantidad, estado FROM cuenta_items WHERE cuenta_id = $1 AND menu_item_id IS NULL AND nombre = $2 ORDER BY id LIMIT 1`, [cuentaId, NOMBRE]);
   if (!linea) {

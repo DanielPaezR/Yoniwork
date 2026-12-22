@@ -152,7 +152,7 @@ async function cuentasAbiertas(db, turnoId) {
     `SELECT c.id, c.client_uuid, c.mesa_id, c.nombre, c.abierta_en, c.descuento::float AS descuento,
             c.reserva_id, c.anticipo::float AS anticipo, c.consumo_minimo::float AS consumo_minimo,
             c.mesas_unidas, c.tipo, c.telefono, c.direccion, c.pago_previsto, c.enviado_en, c.origen,
-            c.barrio, c.referencia, c.paga_con::float AS paga_con, c.para_cuando, c.notas_domicilio, c.entrega, c.para_llevar,
+            c.barrio, c.referencia, c.paga_con::float AS paga_con, c.para_cuando, c.notas_domicilio, c.entrega, c.para_llevar, c.jugos_sin_cobrar,
             (SELECT u.nombre FROM usuarios u WHERE u.id = c.usuario_id) AS abierta_por,
             (SELECT u.nombre FROM comandas k2 JOIN usuarios u ON u.id = k2.usuario_id WHERE k2.cuenta_id = c.id ORDER BY k2.id DESC LIMIT 1) AS ultimo_por,
             (SELECT COUNT(*) FROM cuenta_items x WHERE x.cuenta_id = c.id AND x.estado = 'por_confirmar')::int AS por_confirmar,
@@ -713,6 +713,14 @@ r.patch('/cuentas/:ref', h(async (req, res) => {
      req.body.direccion !== undefined, texto(req.body.direccion, 200) ?? null,
      req.body.pago_previsto !== undefined, texto(req.body.pago_previsto, 15) ?? null,
      typeof req.body.para_llevar === 'boolean' ? req.body.para_llevar : null]);
+  // Jugos de más que vienen con el plato (no se cobran).
+  const gratis = req.body.jugos_sin_cobrar;
+  if (Number.isInteger(gratis) && gratis >= 0 && gratis <= 100) {
+    await transaccion(async db => {
+      await db.query('UPDATE cuentas_mesa SET jugos_sin_cobrar = $2 WHERE id = $1', [cuenta.id, gratis]);
+      await cuadrarExtras(db, cuenta.id);
+    });
+  }
   // Cambió a "para llevar" (o al revés): la cocina lo ve en lo que tiene pendiente.
   if (typeof req.body.para_llevar === 'boolean' && req.body.para_llevar !== cuenta.para_llevar) {
     await pool.query(

@@ -1929,3 +1929,7 @@ body:has(.carta-tema-noche) { --c-fondo-body: #110f1a; }
 .chips.centro { justify-content: center; }
 .jugo-extra .chips { margin-top: 6px; }
 .ya-van { display: block; padding: 4px 0; border: 0; background: none; color: var(--tenue); font-size: 13px; font-weight: 400; text-align: left; }
+
+.les-corresponden { margin: 6px 0 8px; font-size: 14px; }
+.con-plato { display: flex; align-items: center; gap: 10px; padding: 10px 0; font-size: 15px; font-weight: 600; }
+.con-plato input { width: 22px; height: 22px; }
