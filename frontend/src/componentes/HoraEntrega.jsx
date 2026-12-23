@@ -1,4 +1,4 @@
-// Hora de entrega de un domicilio: lo antes posible o una hora de hoy, cada
+// Hora de entrega de un domicilio o de un pedido para llevar: lo antes posible o una hora de hoy, cada
 // 15 minutos. Se guarda como texto ("Para las 12:30 p. m."), igual para el
 // cliente que pide por el enlace y para el personal.
 import { Clock } from 'lucide-react'
@@ -16,15 +16,17 @@ export function horasEntrega(margen = 30, ahora = new Date()) {
   for (let m = Math.ceil(desde / 15) * 15; m <= CIERRE; m += 15) lista.push(texto(m))
   return lista
 }
+// La hora para mostrarla, o '' si es lo antes posible.
+export const horaDe = c => (c.para_cuando && c.para_cuando !== YA ? c.para_cuando : '')
 export const horaPasada = v => !!v && v !== YA && !horasEntrega(0).includes(v)
 
-export default function HoraEntrega({ valor, alCambiar }) {
+export default function HoraEntrega({ valor, alCambiar, titulo = 'Hora de entrega' }) {
   const v = valor || YA
   const horas = horasEntrega()
   return (
     <label className={`hora-entrega ${v === YA ? '' : 'elegida'}`}>
       <Clock size={18} />
-      <span>Hora de entrega</span>
+      <span>{titulo}</span>
       <select value={v} onChange={e => alCambiar(e.target.value)}>
         <option>{YA}</option>
         {v !== YA && !horas.includes(v) && <option>{v}</option>}

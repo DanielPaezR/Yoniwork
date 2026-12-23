@@ -326,7 +326,7 @@ r.post('/cuentas', h(async (req, res) => {
      domicilio ? 'domicilio' : mesa_id ? 'mesa' : 'barra', domicilio ? dom.telefono : null,
      domicilio ? dom.direccion : null, domicilio ? dom.pago_previsto : null,
      domicilio ? 'whatsapp' : null,
-     dom.barrio ?? null, dom.referencia ?? null, dom.paga_con ?? null, dom.para_cuando ?? null, dom.notas_domicilio ?? null, dom.entrega ?? null,
+     dom.barrio ?? null, dom.referencia ?? null, dom.paga_con ?? null, (domicilio ? dom.para_cuando : req.body.para_llevar === true ? texto(req.body.para_cuando, 30) : null) ?? null, dom.notas_domicilio ?? null, dom.entrega ?? null,
      !domicilio && req.body.para_llevar === true]
   );
   if (rows[0]) {
@@ -755,14 +755,17 @@ r.patch('/cuentas/:ref', h(async (req, res) => {
        telefono = CASE WHEN $5::boolean THEN $6 ELSE telefono END,
        direccion = CASE WHEN $7::boolean THEN $8 ELSE direccion END,
        pago_previsto = CASE WHEN $9::boolean THEN $10 ELSE pago_previsto END,
-       para_llevar = COALESCE($11, para_llevar)
+       para_llevar = COALESCE($11, para_llevar),
+       -- La hora es de los pedidos para llevar: si lo comen aquí, se quita.
+       para_cuando = CASE WHEN tipo <> 'domicilio' AND NOT COALESCE($11, para_llevar) THEN NULL WHEN $12::boolean THEN $13 ELSE para_cuando END
      WHERE id = $1`,
     [cuenta.id, req.body.mesa_id || null, req.body.nombre?.trim() || null,
      unidas ? unidas.filter(id => id !== principal) : null,
      req.body.telefono !== undefined, texto(req.body.telefono, 30) ?? null,
      req.body.direccion !== undefined, texto(req.body.direccion, 200) ?? null,
      req.body.pago_previsto !== undefined, texto(req.body.pago_previsto, 15) ?? null,
-     typeof req.body.para_llevar === 'boolean' ? req.body.para_llevar : null]);
+     typeof req.body.para_llevar === 'boolean' ? req.body.para_llevar : null,
+     req.body.para_cuando !== undefined, texto(req.body.para_cuando, 30) ?? null]);
   // Jugos de más que vienen con el plato (no se cobran).
   const gratis = req.body.jugos_sin_cobrar;
   if (Number.isInteger(gratis) && gratis >= 0 && gratis <= 100) {

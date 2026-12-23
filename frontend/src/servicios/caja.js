@@ -57,7 +57,7 @@ export function aplicarPendientes(estado, pendientes, negocioId) {
       if (!e.cuentas.some(c => c.client_uuid === b.client_uuid)) {
         e.cuentas.push({ id: null, client_uuid: b.client_uuid, mesa_id: b.tipo === 'domicilio' ? null : b.mesa_id || null, nombre: b.nombre || null,
           tipo: b.tipo || (b.mesa_id ? 'mesa' : 'barra'), telefono: b.telefono || null, direccion: b.direccion || null,
-          pago_previsto: b.pago_previsto || null, mesas_unidas: [],
+          pago_previsto: b.pago_previsto || null, mesas_unidas: [], para_llevar: !!b.para_llevar, para_cuando: b.para_cuando || null,
           abierta_en: new Date(p.creado).toISOString(), items: [], pendiente: true })
       }
     } else if (p.ruta === '/caja/gastos' && esDeAqui(p)) {
@@ -116,7 +116,8 @@ export function aplicarPendientes(estado, pendientes, negocioId) {
       if (c) {
         if (b.mesa_id) c.mesa_id = b.mesa_id
         if (b.mesas_unidas) c.mesas_unidas = b.mesas_unidas.filter(x => x !== c.mesa_id)
-        for (const k of ['nombre', 'telefono', 'direccion', 'pago_previsto']) if (b[k] !== undefined) c[k] = b[k]
+        for (const k of ['nombre', 'telefono', 'direccion', 'pago_previsto', 'para_llevar', 'para_cuando']) if (b[k] !== undefined) c[k] = b[k]
+        if (b.para_llevar === false) c.para_cuando = null
         if (b.jugos_sin_cobrar !== undefined) { c.jugos_sin_cobrar = b.jugos_sin_cobrar; cuadrarExtras(c, e.precio_bebida_extra) }
       }
     } else if (/^\/clientes\/\d+\/abonos$/.test(p.ruta) && esDeAqui(p) && !b.directo && e.resumen) {

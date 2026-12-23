@@ -17,6 +17,7 @@ import ActivarNotificaciones from '../componentes/ActivarNotificaciones'
 import SugerenciaInstalar from '../componentes/SugerenciaInstalar'
 import PlanoMesas from '../componentes/PlanoMesas'
 import Domicilios from '../componentes/Domicilios'
+import HoraEntrega, { YA, horaDe } from '../componentes/HoraEntrega'
 import { Hoja } from '../componentes/InventarioHojas'
 import { AvisoClave } from '../componentes/CambiarClave'
 
@@ -31,6 +32,7 @@ export default function Caja({ usuario }) {
   const { datos: cuentasDinero } = useDatos(esAdmin ? '/cuentas' : null)
   const cuentaDe = cuentasDinero?.find(c => c.negocio_id === id && (c.tipo === 'nequi' || c.tipo === 'banco'))
   const [hojaAbierta, setHoja] = useState(null)
+  const [nuevoLlevar, setNuevoLlevar] = useState(null) // { nombre, para_cuando } del pedido que se está creando
   const [porLimpiar, setPorLimpiar] = useState(null)
   const navegar = useNavigate()
 
@@ -48,13 +50,13 @@ export default function Caja({ usuario }) {
   const e = caja.estado
 
   const mesaDe = (cuentas, mesa) => cuentas.find(c => c.mesa_id === mesa.id || (c.mesas_unidas || []).includes(mesa.id))
-  async function abrirCuenta(mesa, estado, { llevar = false } = {}) {
+  async function abrirCuenta(mesa, estado, { llevar = null } = {}) {
     if (estado?.estado === 'limpiar') return setPorLimpiar(mesa)
     const existente = mesa ? mesaDe(e.cuentas, mesa) : null
     if (existente) return navegar(`/caja/cuenta/${refCuenta(existente)}?negocio=${id}`)
-    const cuerpo = { negocio_id: id, mesa_id: mesa?.id || null, client_uuid: uuid(), ...(llevar ? { para_llevar: true } : {}) }
+    const cuerpo = { negocio_id: id, mesa_id: mesa?.id || null, client_uuid: uuid(), ...(llevar ? { para_llevar: true, para_cuando: llevar.para_cuando } : {}) }
     if (!mesa) {
-      const nombre = prompt(llevar ? '¿A nombre de quién es el pedido para llevar?' : '¿A nombre de quién? (barra, para llevar…)', llevar ? '' : 'Barra')
+      const nombre = llevar ? llevar.nombre.trim() : prompt('¿A nombre de quién? (barra, para llevar…)', 'Barra')
       if (nombre === null) return
       cuerpo.nombre = nombre || (llevar ? 'Para llevar' : 'Barra')
     }
@@ -158,7 +160,7 @@ export default function Caja({ usuario }) {
               {e.cuentas.filter(c => !c.mesa_id && c.tipo !== 'domicilio').map(c => (
                 <button key={refCuenta(c)} className="movimiento" onClick={() => navegar(`/caja/cuenta/${refCuenta(c)}?negocio=${id}`)}>
                   <span className="icono-mov">{c.para_llevar ? '🥡' : <ShoppingBag size={16} />}</span>
-                  <div className="crece"><strong>{c.nombre || 'Sin nombre'}</strong><small>{c.para_llevar ? 'Para llevar · ' : ''}{c.items.length} platos · {fechaHora(c.abierta_en)}{c.atienden?.length ? ` · 👥 ${c.atienden.map(p => p.nombre.split(' ')[0]).join(', ')}` : ''}</small></div>
+                  <div className="crece"><strong>{c.nombre || 'Sin nombre'}</strong><small>{c.para_llevar ? `${horaDe(c) ? `🕐 ${horaDe(c)}` : 'Para llevar'} · ` : ''}{c.items.length} platos · {fechaHora(c.abierta_en)}{c.atienden?.length ? ` · 👥 ${c.atienden.map(p => p.nombre.split(' ')[0]).join(', ')}` : ''}</small></div>
                   <span>{pesos(totalDe(c))}</span>
                 </button>
               ))}
@@ -167,7 +169,7 @@ export default function Caja({ usuario }) {
 
           <div className="acciones-rapidas">
             {negocio?.tipo === 'discoteca' && <button className="accion" onClick={() => abrirCuenta(null)}><ShoppingBag /> Venta en barra</button>}
-            {negocio?.tipo !== 'discoteca' && <button className="accion" onClick={() => abrirCuenta(null, null, { llevar: true })}><ShoppingBag /> Para llevar</button>}
+            {negocio?.tipo !== 'discoteca' && <button className="accion" onClick={() => setNuevoLlevar({ nombre: '', para_cuando: YA })}><ShoppingBag /> Para llevar</button>}
             {e.evento?.cobra_cover && !esMesero && <button className="accion cover" onClick={venderCover}><Ticket /> Cover</button>}
             {!esMesero && <button className="accion" onClick={() => navegar('/clientes')}><NotebookPen /> Clientes y fiados</button>}
             {!esMesero && <button className="accion egreso" onClick={() => setHoja('gasto')}><Receipt /> Gasto de caja</button>}
@@ -207,6 +209,15 @@ export default function Caja({ usuario }) {
       {hojaAbierta === 'vendido' && e?.turno && <Hoja titulo="Vendido en este turno" alCerrar={() => setHoja(null)}><Vendido negocioId={id} turnoId={e.turno.id} /></Hoja>}
       {hojaAbierta === 'abiertas' && e?.turno && <Hoja titulo="Abierto en mesas" alCerrar={() => setHoja(null)}><CuentasAbiertas cuentas={e.cuentas} mesas={caja.mesas?.mesas || []} /></Hoja>}
 
+      {nuevoLlevar && (
+        <Hoja titulo="Pedido para llevar" alCerrar={() => setNuevoLlevar(null)}>
+          <form onSubmit={async ev => { ev.preventDefault(); if (nuevoLlevar.enviando) return; setNuevoLlevar({ ...nuevoLlevar, enviando: true }); await abrirCuenta(null, null, { llevar: nuevoLlevar }); setNuevoLlevar(null) }}>
+            <input className="campo" autoFocus placeholder="¿A nombre de quién?" maxLength={60} value={nuevoLlevar.nombre} onChange={ev => setNuevoLlevar({ ...nuevoLlevar, nombre: ev.target.value })} />
+            <HoraEntrega titulo="¿Para qué hora?" valor={nuevoLlevar.para_cuando} alCambiar={h => setNuevoLlevar({ ...nuevoLlevar, para_cuando: h })} />
+            <button className="boton primario grande" disabled={nuevoLlevar.enviando}>Tomar el pedido</button>
+          </form>
+        </Hoja>
+      )}
       {porLimpiar && (
         <Hoja titulo={`${porLimpiar.nombre}: por limpiar`} alCerrar={() => setPorLimpiar(null)}>
           <p className="tenue">Ya se cobró. Cuando la limpien y le pongan ají, sal, palillos y servilletas, márcala lista.</p>

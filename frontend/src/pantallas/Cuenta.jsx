@@ -9,6 +9,7 @@ import { pesos, pesosCorto } from '../utils/formato'
 import Cobrar from '../componentes/Cobrar'
 import ElegirPlato from '../componentes/ElegirPlato'
 import { DatosDomicilio } from '../componentes/Domicilios'
+import HoraEntrega from '../componentes/HoraEntrega'
 import { Hoja } from '../componentes/InventarioHojas'
 import { DetalleCuenta } from '../componentes/DetalleCuenta'
 import BotonPlato from '../componentes/BotonPlato'
@@ -487,6 +488,11 @@ export default function Cuenta() {
     caja.recargar()
   }
 
+  async function cambiarHora(h) {
+    try { await escribir(`/caja/cuentas/${refC}`, { para_cuando: h }, { metodo: 'PATCH', descripcion: `${titulo}: ${h.toLowerCase()}` }) } catch (e) { alert(e.message) }
+    caja.recargar()
+  }
+
   // Marcar un plato desde la mesa: 'entregado', o 'pendiente' para deshacer (no todo sale junto).
   async function marcarPlato(i, estado) {
     if (!i.id) return
@@ -659,6 +665,7 @@ export default function Cuenta() {
         <p className="tenue pequeño atiende">Abrió {cuenta.abierta_por?.split(' ')[0] || '—'}{cuenta.ultimo_por && cuenta.ultimo_por !== cuenta.abierta_por ? ` · último pedido: ${cuenta.ultimo_por.split(' ')[0]}` : ''}</p>
       )}
       {!esDomicilio && cuenta.para_llevar && <button className="aviso llevar-cuenta" onClick={todoParaLlevar}>🥡 <b>Todo es para llevar</b> · tocar si lo comen aquí</button>}
+      {!esDomicilio && cuenta.para_llevar && <HoraEntrega titulo="¿Para qué hora?" valor={cuenta.para_cuando} alCambiar={cambiarHora} />}
       {esDomicilio && verPedido && cuenta.items.some(i => i.menu_item_id) && !cuenta.enviado_en && (
         <button className="boton grande enviar-domicilio" onClick={async () => {
           try { await escribir(`/caja/cuentas/${refC}/enviado`, {}, { descripcion: `${titulo}: salió` }) } catch (e) { alert(e.message) }

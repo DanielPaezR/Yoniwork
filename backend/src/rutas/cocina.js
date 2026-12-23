@@ -59,7 +59,7 @@ r.get('/cocina/:token', async (req, res) => {
         clave, comanda_id: i.comanda_id, numero: i.numero, cuenta_id: i.cuenta_id,
         mesa: i.mesa, zona: i.zona, nombre: i.cuenta_nombre, domicilio: i.cuenta_tipo === 'domicilio', origen: i.origen,
         para_llevar: i.para_llevar || i.cuenta_tipo === 'domicilio', recogen: i.cuenta_tipo === 'domicilio' && i.entrega === 'recoger',
-        para_cuando: i.cuenta_tipo === 'domicilio' && i.para_cuando && i.para_cuando !== 'Lo antes posible' ? i.para_cuando : null,
+        para_cuando: i.para_cuando && i.para_cuando !== 'Lo antes posible' ? i.para_cuando : null,
         creado_en: i.comanda_en || i.creado_en, items: [],
       });
     }
