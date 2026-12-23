@@ -47,6 +47,7 @@ export default function CicloMenu() {
   const [abierto, setAbierto] = useState(null)
   const [guardando, setGuardando] = useState(false)
   const [cambiado, setCambiado] = useState(false)
+  const [verPasados, setVerPasados] = useState(false)
 
   // Cuando llegan los datos se arma el formulario (o uno nuevo con 1 día).
   useEffect(() => {
@@ -55,8 +56,8 @@ export default function CicloMenu() {
     setForm(c
       ? { inicio: c.inicio, salta_domingo: c.salta_domingo, dias: c.dias.map(d => ({ platos: separar(d.platos, datos.lista || []) })) }
       : { inicio: datos.hoy || hoy(), salta_domingo: false, dias: [diaVacio()] })
-    if (c?.dia_hoy && abierto === null) setAbierto(c.dia_hoy - 1)
-    else if (!c && abierto === null) setAbierto(0)
+    // Con días guardados entra con todos cerrados, para verlos de una.
+    if (!c && abierto === null) setAbierto(0)
   }, [datos])
 
   const cambiar = f => { setCambiado(true); setForm(x => f(x)) }
@@ -93,6 +94,8 @@ export default function CicloMenu() {
     }
   }
   const hoyIso = datos?.hoy || hoy()
+  let siguiente = fechas.at(-1) && new Date(new Date(fechas.at(-1) + 'T12:00:00Z').getTime() + 86400000).toISOString().slice(0, 10)
+  if (siguiente && form.salta_domingo && esDomingo(siguiente)) siguiente = new Date(new Date(siguiente + 'T12:00:00Z').getTime() + 86400000).toISOString().slice(0, 10)
   const fin = fechas[fechas.length - 1]
   const faltan = fechas.filter(f => f > hoyIso).length
 
@@ -127,7 +130,7 @@ export default function CicloMenu() {
 
   return (
     <>
-      <Cabecera titulo="Menú del día" ayuda="ciclo" alVolver={() => navegar(-1)} />
+      <Cabecera titulo="Menú del día" ayuda="ciclo" alVolver={() => { if (!cambiado || confirm('Tienes cambios sin guardar en el menú. ¿Salir sin guardarlos?')) navegar(-1) }} />
       {!usuario?.negocio_id && restaurantes.length > 1 && (
         <div className="chips">
           {restaurantes.map(n => (
@@ -153,20 +156,16 @@ export default function CicloMenu() {
             {datos?.ciclo && fin && <button className="boton chico" onClick={repetir}><Repeat size={14} /> Repetir el ciclo</button>}
           </section>
 
-          <section className="tarjeta">
-            <label className="campo-etiquetado">
-              <span>Empieza el</span>
-              <input type="date" className="campo" value={form.inicio} onChange={e => cambiar(x => ({ ...x, inicio: e.target.value }))} />
-            </label>
-            <label className="interruptor-fila">
-              <input type="checkbox" checked={form.salta_domingo} onChange={e => cambiar(x => ({ ...x, salta_domingo: e.target.checked }))} />
-              <span>Los domingos no cuentan (no hay menú del día)</span>
-            </label>
-          </section>
 
           <datalist id="sopas-guardadas">{lista.filter(x => x.tipo === 'sopa').map(x => <option key={x.id} value={x.nombre} />)}</datalist>
           <datalist id="secos-guardados">{lista.filter(x => x.tipo === 'seco').map(x => <option key={x.id} value={x.nombre} />)}</datalist>
+          {fechas.some(f => f < hoyIso) && fin >= hoyIso && (
+            <button className="boton chico" aria-expanded={verPasados} onClick={() => setVerPasados(v => !v)}>
+              {verPasados ? <ChevronUp size={14} /> : <ChevronDown size={14} />} Días que ya pasaron ({fechas.filter(f => f < hoyIso).length})
+            </button>
+          )}
           {form.dias.map((d, i) => {
+            if (fechas[i] < hoyIso && fin >= hoyIso && !verPasados) return null
             const esHoy = fechas[i] === hoyIso
             const abiertoAqui = abierto === i
             const resumen = GRUPOS.map(g => [g, d.platos.filter(p => p.tipo === g.tipo && p.nombre.trim()).map(p => p.nombre)]).filter(([, l]) => l.length)
@@ -229,8 +228,19 @@ export default function CicloMenu() {
             )
           })}
           <button className="boton grande" onClick={() => { cambiar(x => ({ ...x, dias: [...x.dias, diaVacio()] })); setAbierto(form.dias.length) }}>
-            <Plus size={16} /> Agregar día {form.dias.length + 1}
+            <Plus size={16} /> Agregar {fin && fin >= hoyIso ? `el ${fechaLarga(siguiente)}` : 'otro día'}
           </button>
+          <details className="tarjeta ciclo-lista">
+            <summary>Fecha en que empieza y domingos</summary>
+            <label className="campo-etiquetado">
+              <span>Empieza el</span>
+              <input type="date" className="campo" value={form.inicio} onChange={e => cambiar(x => ({ ...x, inicio: e.target.value }))} />
+            </label>
+            <label className="interruptor-fila">
+              <input type="checkbox" checked={form.salta_domingo} onChange={e => cambiar(x => ({ ...x, salta_domingo: e.target.checked }))} />
+              <span>Los domingos no cuentan (no hay menú del día)</span>
+            </label>
+          </details>
           {!cambiado && lista.length > 0 && (
             <details className="tarjeta ciclo-lista">
               <summary>Cambiar o quitar platos guardados</summary>
