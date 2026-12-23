@@ -85,7 +85,6 @@ function CamposDomicilio({ f, cambiar, porTelefono, negocioId }) {
           <button key={k} className={`segmento ${(f.entrega || 'domicilio') === k ? 'activo' : ''}`} onClick={() => cambiar('entrega', k)}>{t}</button>
         ))}
       </div>
-      <input className="campo" inputMode="tel" placeholder="Celular (WhatsApp)" value={f.telefono || ''} onChange={e => (porTelefono || (v => cambiar('telefono', v)))(e.target.value)} />
       <input className="campo" placeholder="Nombre" value={f.nombre || ''} onChange={e => cambiar('nombre', e.target.value)} />
       {!recoger && (
         <>
@@ -106,6 +105,7 @@ function CamposDomicilio({ f, cambiar, porTelefono, negocioId }) {
         <input className="campo" inputMode="numeric" placeholder="¿Con cuánto paga? (para las vueltas)" value={f.paga_con ? Number(f.paga_con).toLocaleString('es-CO') : ''}
           onChange={e => cambiar('paga_con', e.target.value.replace(/\D/g, ''))} />
       )}
+      <input className="campo" inputMode="tel" placeholder="Celular (opcional)" value={f.telefono || ''} onChange={e => (porTelefono || (v => cambiar('telefono', v)))(e.target.value)} />
       <input className="campo" placeholder="Notas (timbre dañado, llamar al llegar…)" value={f.notas_domicilio || ''} maxLength={200} onChange={e => cambiar('notas_domicilio', e.target.value)} />
     </>
   )
@@ -126,7 +126,7 @@ function NuevoDomicilio({ negocioId, alCerrar, alCrear }) {
     if (c) setF(x => ({ ...x, telefono: t, nombre: x.nombre || c.nombre, direccion: x.direccion || c.direccion, barrio: x.barrio || c.barrio || '', referencia: x.referencia || c.referencia || '' }))
   }
   async function crear() {
-    if (!f.nombre.trim() && !f.telefono.trim()) return alert('Escribe el nombre o el celular')
+    if (!f.nombre.trim() && !f.telefono.trim()) return alert('Escribe el nombre')
     const tel = f.telefono.replace(/\D/g, '')
     if (tel && tel.length < 10 && !confirm('El celular tiene menos de 10 números. ¿Seguir así?')) return
     if (f.entrega !== 'recoger' && (!f.direccion.trim() || !f.barrio.trim()) && !confirm(`Falta ${!f.direccion.trim() ? 'la dirección' : 'el barrio'}. ¿Anotarlo así y completarlo después?`)) return
