@@ -140,7 +140,7 @@ r.put('/menu/items/:id/foto', delMenu('menu_items'), async (req, res) => {
   const { rows } = await pool.query(
     `WITH f AS (
        INSERT INTO menu_fotos (item_id, imagen, tipo) SELECT id, $2, $3 FROM menu_items WHERE id = $1
-       ON CONFLICT (item_id) DO UPDATE SET imagen = EXCLUDED.imagen, tipo = EXCLUDED.tipo, actualizado_en = now()
+       ON CONFLICT (item_id) DO UPDATE SET imagen = EXCLUDED.imagen, tipo = EXCLUDED.tipo, credito = NULL, actualizado_en = now()
        RETURNING item_id, actualizado_en)
      UPDATE menu_items i SET foto_url = '/api/publico/fotos/' || f.item_id || '?v=' || floor(extract(epoch FROM f.actualizado_en))::bigint
      FROM f WHERE i.id = f.item_id

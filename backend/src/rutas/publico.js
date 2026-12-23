@@ -96,7 +96,8 @@ r.get('/carta/:token', async (req, res) => {
   const [cats, items, dia, evento] = await Promise.all([
     pool.query('SELECT id, nombre, destino, adiciones FROM menu_categorias WHERE negocio_id = $1 AND activo ORDER BY orden, nombre', [n.id]),
     pool.query(
-      `SELECT id, categoria_id, nombre, descripcion, precio::float AS precio, foto_url, disponible
+      `SELECT id, categoria_id, nombre, descripcion, precio::float AS precio, foto_url, disponible,
+              (SELECT f.credito FROM menu_fotos f WHERE f.item_id = menu_items.id) AS foto_credito
        FROM menu_items WHERE negocio_id = $1 AND activo AND visible_publico ORDER BY orden, nombre`, [n.id]),
     menuDeHoy(n.id),
     pool.query(EVENTO_HOY, [n.id]),
@@ -120,7 +121,8 @@ r.get('/mesa/:token', async (req, res) => {
   const [cats, items, evento, turno] = await Promise.all([
     pool.query('SELECT id, nombre, destino, adiciones FROM menu_categorias WHERE negocio_id = $1 AND activo ORDER BY orden, nombre', [mesa.negocio_id]),
     pool.query(
-      `SELECT id, categoria_id, nombre, descripcion, precio::float AS precio, foto_url, disponible
+      `SELECT id, categoria_id, nombre, descripcion, precio::float AS precio, foto_url, disponible,
+              (SELECT f.credito FROM menu_fotos f WHERE f.item_id = menu_items.id) AS foto_credito
        FROM menu_items WHERE negocio_id = $1 AND activo AND visible_publico ORDER BY orden, nombre`, [mesa.negocio_id]),
     pool.query(EVENTO_HOY, [mesa.negocio_id]),
     turnoAbierto(pool, mesa.negocio_id),
@@ -227,7 +229,8 @@ r.get('/domicilio/:token', async (req, res) => {
   const [cats, items, dia, turno] = await Promise.all([
     pool.query('SELECT id, nombre, destino, adiciones FROM menu_categorias WHERE negocio_id = $1 AND activo ORDER BY orden, nombre', [n.id]),
     pool.query(
-      `SELECT id, categoria_id, nombre, descripcion, precio::float AS precio, foto_url, disponible
+      `SELECT id, categoria_id, nombre, descripcion, precio::float AS precio, foto_url, disponible,
+              (SELECT f.credito FROM menu_fotos f WHERE f.item_id = menu_items.id) AS foto_credito
        FROM menu_items WHERE negocio_id = $1 AND activo AND visible_publico ORDER BY orden, nombre`, [n.id]),
     menuDeHoy(n.id),
     turnoAbierto(pool, n.id),
