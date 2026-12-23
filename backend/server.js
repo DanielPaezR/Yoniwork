@@ -63,7 +63,7 @@ async function iniciar() {
   await aplicarMigraciones(pool);
   await crearAdminSiFalta(pool);
   const port = process.env.PORT || 5000;
-  app.listen(port, () => console.log(`🚀 YoniWork escuchando en el puerto ${port}`));
+  app.listen(port, () => console.log(`🚀 BossUp escuchando en el puerto ${port}`));
   iniciarProgramador();
 }
 

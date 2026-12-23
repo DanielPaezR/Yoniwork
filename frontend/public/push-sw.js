@@ -4,7 +4,7 @@
 self.addEventListener('push', evento => {
   let d = {}
   try { d = evento.data ? evento.data.json() : {} } catch { d = { titulo: evento.data && evento.data.text() } }
-  const titulo = d.titulo || 'YoniWork'
+  const titulo = d.titulo || 'BossUp'
   evento.waitUntil(self.registration.showNotification(titulo, {
     body: d.cuerpo || '',
     icon: '/icon-192.png',

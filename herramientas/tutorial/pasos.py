@@ -278,7 +278,7 @@ PASOS = [
   'Así queda con su ícono en el celular, abre más rápido, funciona sin señal y llegan las notificaciones. En Android el botón dice "Instalar" y lo hace solo; en iPhone son 4 toques:',
   [(0, 'Compartir', 'El cuadrito con la flecha hacia arriba, en la barra de Safari. En los iPhone más nuevos está dentro de los tres puntos ⋯.'),
    (1, 'Agregar a inicio', 'Bajas un poco en la lista y lo tocas.'),
-   (2, 'Agregar', 'Arriba a la derecha. Ya queda el ícono de YoniWork en la pantalla.'),
+   (2, 'Agregar', 'Arriba a la derecha. Ya queda el ícono de BossUp en la pantalla.'),
    (3, 'Entrar otra vez', 'Ábrela desde el ícono y entra con tu usuario. El iPhone la trata como una app aparte, por eso pide la clave una vez más.')]),
 
  ('menu-foto', 'config', 'Yoni', 'Fotos de los platos',
@@ -348,7 +348,7 @@ QUIZ = [
 ]
 
 CHECKLIST = [
-  'Instalar YoniWork en el celular (al entrar, la app te muestra cómo)',
+  'Instalar BossUp en el celular (al entrar, la app te muestra cómo)',
   'Activar las notificaciones (Más → Avisos y notificaciones)',
   'Revisar el menú de cada negocio con sus precios',
   'Ponerles foto a los platos y tragos estrella',
@@ -412,14 +412,14 @@ QUIEN = {
 
 META = {
  'yoni': {'nombre': 'Yoni', 'etiqueta': 'El dueño', 'emoji': '👑', 'tiempo': '8 minutos',
-   'saludo': 'Hola, Yoni 👋<br>Este es <span>tu YoniWork</span>',
+   'saludo': 'Hola, Yoni 👋<br>Este es <span>tu BossUp</span>',
    'bajada': 'Una app en tu celular para manejar El Mirador y La Estación (y pronto la pizzería) sin cuadernos, sin chats perdidos y sin sorpresas en la caja. Con «Siguiente» te voy mostrando cada parte de la pantalla, una por una.',
    'promesas': [('💵', 'La caja cuadra sola', 'Ves cuánto vendió cada negocio y si faltó un peso, sin preguntar.'),
                 ('📱', 'Menú QR en cada mesa', 'Con fotos. El cliente pide desde su celular y le llega a la barra.'),
                 ('🔔', 'Te avisa lo importante', 'Cierres de caja, pagos que vencen y un resumen cada mañana.'),
                 ('📶', 'Funciona sin señal', 'Si se cae el internet, se sigue trabajando y luego se envía solo.')]},
  'enc': {'nombre': 'Encargado(a)', 'etiqueta': 'Sebastián · Laura', 'emoji': '🧑‍🍳', 'tiempo': '5 minutos',
-   'saludo': 'Hola 👋<br>Así es <span>tu día con YoniWork</span>',
+   'saludo': 'Hola 👋<br>Así es <span>tu día con BossUp</span>',
    'bajada': 'Desde tu celular abres la caja, llevas la cuenta de cada mesa, recibes los pedidos del QR y cierras sin hacer cuentas a mano. Con «Siguiente» te voy mostrando cada parte de la pantalla, una por una.',
    'promesas': [('🧾', 'Cuentas por mesa', 'Agregas, divides y cobras en segundos.'),
                 ('📲', 'Pedidos del QR', 'Te suena el celular cuando una mesa pide o llama.'),
@@ -494,7 +494,7 @@ QUIZ_ROL = {
 CHECKLIST_ROL = {
  'yoni': CHECKLIST,
  'enc': [
-  'Instalar YoniWork en el celular (toca "Cómo" en la sugerencia al entrar)',
+  'Instalar BossUp en el celular (toca "Cómo" en la sugerencia al entrar)',
   'Entrar con el usuario que te dio Yoni',
   'Activar las notificaciones (Más → Avisos y notificaciones)',
   'Abrir la caja con la base del día',

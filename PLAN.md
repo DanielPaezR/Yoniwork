@@ -1,4 +1,4 @@
-# YoniWork: plan del proyecto
+# BossUp: plan del proyecto
 
 PWA para el celular con la que Yoni administra sus negocios (restaurante, discoteca y, pronto, la pizzería) desde un solo lugar: caja, mesas, menú, proveedores, inventario, empleados y finanzas.
 

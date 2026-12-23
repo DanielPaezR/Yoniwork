@@ -1,4 +1,4 @@
-# Tutorial de YoniWork
+# Tutorial de BossUp
 
 El tutorial que se ve en la app (Más → "Cómo se usa" y los botones "?") sale
 de aquí. Hay dos: el de Yoni y el de los encargados. El de los encargados no

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Tour por YoniWork</title>
+<title>Tour por BossUp</title>
 <meta name="theme-color" content="#8fcdf3">
 <style>
 :root {
@@ -162,7 +162,7 @@ h1, h2, h3, p { margin: 0; }
 <section class="vista" id="v-mapa">
   <header class="cabeza"><div class="ancho">
     <button class="icono" data-ir="portada" aria-label="Volver a la portada">←</button>
-    <h2>El mapa de YoniWork</h2>
+    <h2>El mapa de BossUp</h2>
     <button class="chip-rol" data-ir="portada" aria-label="Cambiar de rol"></button>
     <button class="icono" data-ir="tour" aria-label="Ir al recorrido">▶</button>
   </div></header>
@@ -331,8 +331,8 @@ function dibujarMapa() {
   }
   partes.push(...cuerpo);
   partes.push(`<g filter="url(#sombra)"><rect x="${raiz.x - 92}" y="${raiz.y - 28}" width="184" height="56" rx="28" fill="#ffe8a3" stroke="#f0cd63"/></g>
-    <text x="${raiz.x}" y="${raiz.y + 7}" font-size="20" font-weight="800" text-anchor="middle" fill="#17324a">YoniWork</text>`);
-  $('mapa').innerHTML = `<svg viewBox="0 0 ${W} ${y}" role="img" aria-label="Mapa de funciones de YoniWork por negocio">${partes.join('')}</svg>`;
+    <text x="${raiz.x}" y="${raiz.y + 7}" font-size="20" font-weight="800" text-anchor="middle" fill="#17324a">BossUp</text>`);
+  $('mapa').innerHTML = `<svg viewBox="0 0 ${W} ${y}" role="img" aria-label="Mapa de funciones de BossUp por negocio">${partes.join('')}</svg>`;
   $('mapa').querySelectorAll('.hoja-nodo').forEach(g => {
     const ir = () => mostrar('tour', Number(g.dataset.paso));
     g.addEventListener('click', ir);

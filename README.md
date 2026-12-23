@@ -1,4 +1,4 @@
-# YoniWork
+# BossUp
 
 PWA para el celular con la que Yoni administra el restaurante, la discoteca y, pronto, la pizzería: finanzas (Efectivo, Nequi, Bancolombia), caja diaria, mesas y menú, proveedores e inventario, personal y reservas.
 
