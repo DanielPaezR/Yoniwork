@@ -29,15 +29,28 @@ const esPescado = i => PESCADO.test([i.nombre, i.opciones?.presentacion, ...(i.o
 // El plato con su carne en un solo renglón: "Bandeja con chorizo", "Sopa de
 // guineo + pollo sudado". → { nombre, otras } (otras = lo demás que eligieron).
 const minuscula = t => t.charAt(0).toLowerCase() + t.slice(1)
-// "Porción de carne" + cerdo → "Porción de cerdo" (null si el nombre no dice carne).
-const conSuCarne = (nombre, carne) => (/\bcarne\b/i.test(nombre) ? nombre.replace(/\bcarne\b/i, minuscula(carne).replace(/^(con|de) /i, '').replace(/^carne de (la |el )?/, '')) : null)
-// La adición con su carne: "Porción de carne (Cerdo)" → "Porción de cerdo".
-const nombreExtra = n => { const m = n.match(/^(.*\bcarne\b.*) \((.+)\)$/i); return m ? conSuCarne(m[1], m[2]) : n }
+// La porción de carne dice cuál es: "Carne de res", "Carne molida", "Pechuga".
+const PORCION_CARNE = /^(porci[oó]n(es)?|adici[oó]n(es)?)?( de)? ?(carnes?|prote[ií]nas?)( adicional(es)?)?$/i
+const CARNE = /\b(carne|res|cerdo|pollo|pechuga|molida|desmechada|trucha|tilapia|mojarra|pescado|costillas?|lomo|sobrebarriga|churrasco|h[ií]gado|lengua)\b|chicharr|chorizo|morcilla/i
+const conNombrePropio = /^(carne|pechuga|chicharr|chorizo|costilla|trucha|tilapia|mojarra|pescado|churrasco|lomo|sobrebarriga|morcilla|h[ií]gado|lengua)/i
+const nombreCarne = c => {
+  const n = c.trim().replace(/^(con|de) /i, '')
+  if (conNombrePropio.test(n)) return mayuscula(n)
+  return `Carne ${/^(molida|asada|desmechada|guisada|sudada|frita)/i.test(n) ? '' : 'de '}${minuscula(n)}`
+}
+// La adición con su carne: "Porción de carne (Cerdo)" → "Carne de cerdo".
+const nombreExtra = n => { const m = n.match(/^(.*) \((.+)\)$/); return m && PORCION_CARNE.test(m[1].trim()) ? nombreCarne(m[2]) : n }
 const mayuscula = t => t.charAt(0).toUpperCase() + t.slice(1)
 
 function platoCocina(i) {
   const t = tituloPlato(i)
   let el = t.opciones?.elegidas || []
+  if (PORCION_CARNE.test(t.nombre.trim())) {
+    // Sea cual sea el nombre del grupo, o si las carnes son presentaciones.
+    const pres = t.opciones?.presentacion, cual = el.find(e => CARNE.test(e.nombre)) || (!CARNE.test(pres || '') && el[0]) || null
+    if (cual) return { nombre: [nombreCarne(cual.nombre), pres && minuscula(pres)].filter(Boolean).join(' '), otras: el.filter(e => e !== cual) }
+    if (pres) return { nombre: nombreCarne(pres), otras: el }
+  }
   // La cocina no necesita saber que es del menú del día, sino qué va en el
   // plato: "Seco con carne molida". (Lo pedido antes trae "Plato del día".)
   const delDia = el.find(e => e.grupo === 'Plato del día')
@@ -48,10 +61,10 @@ function platoCocina(i) {
   }
   // "Bandejas" y "Secos" de la carta: la cantidad ya va en el número de al lado.
   const deCarne = /^(bandeja|seco)s?$/i.test(t.nombre)
-  const esCarne = e => /carne|prote|pesc|pollo/i.test(e.grupo || '')
-  // La primera carne va en lugar de la palabra "carne" del nombre.
+  const esCarne = e => /carne|prote|pesc|pollo/i.test(e.grupo || '') || CARNE.test(e.nombre)
+  // Si el nombre ya dice "carne" ("Empanada de carne"), ahí va cuál es.
   const enNombre = t.nombre === i.nombre && /\bcarne\b/i.test(t.nombre) && el.find(esCarne)
-  if (enNombre) t.nombre = conSuCarne(t.nombre, enNombre.nombre)
+  if (enNombre) t.nombre = t.nombre.replace(/\bcarne\b/i, minuscula(nombreCarne(enNombre.nombre)))
   const conCon = x => (/^(con|sin|de|al|en) /i.test(x) ? minuscula(x) : `con ${minuscula(x)}`)
   const pres = t.opciones?.presentacion
   const partes = [pres && (deCarne ? conCon(pres) : minuscula(pres)),
