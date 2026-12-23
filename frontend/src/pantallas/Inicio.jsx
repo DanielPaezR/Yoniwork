@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowDownLeft, ArrowUpRight, Store, Truck, Users, CalendarHeart, CalendarDays, Bell, PenLine, Mic } from 'lucide-react'
+import { ArrowDownLeft, ArrowUpRight, NotebookPen, Truck, Users, CalendarHeart, Bell, PenLine, Mic } from 'lucide-react'
 import Cabecera from '../componentes/Cabecera'
 import NuevoMovimiento from '../componentes/NuevoMovimiento'
 import CierresCaja from '../componentes/CierresCaja'
@@ -25,7 +25,6 @@ export default function Inicio({ usuario }) {
   const esAdmin = usuario.rol === 'admin'
   const h = hoy()
   const mes = useDatos(esAdmin ? `/finanzas/resumen?desde=${h.slice(0, 8)}01&hasta=${h}` : null)
-  const dia = useDatos(esAdmin ? `/finanzas/resumen?desde=${h}&hasta=${h}` : null)
   const inicio = useDatos('/inicio')
   const avisos = useDatos('/avisos')
   const [nuevo, setNuevo] = useState(null)
@@ -49,12 +48,12 @@ export default function Inicio({ usuario }) {
       if (ruta.startsWith('/agenda')) window.dispatchEvent(new Event('agenda-cambio'))
     }
   }
-  const recargar = () => { mes.recargar(); dia.recargar(); inicio.recargar() }
-  const atencion = avisos.datos || []
+  const recargar = () => { mes.recargar(); inicio.recargar() }
+  // Lo del personal y los proveedores ya sale en su propia tarjeta.
+  const atencion = (avisos.datos || []).filter(a => !/^(nomina|proveedores)-/.test(a.id))
   const nAvisos = (avisos.datos || []).length
 
   const m = mes.datos
-  const d = dia.datos
 
   return (
     <>
@@ -70,15 +69,20 @@ export default function Inicio({ usuario }) {
 
       {esAdmin && (
         <>
-          <section className="tarjeta destacada">
-            <small>Plata disponible</small>
+          <Link to="/finanzas" className="tarjeta destacada">
+            <small>Plata disponible ›</small>
             <strong className="cifra-grande">{m ? pesos(m.total_disponible) : '—'}</strong>
             <div className="mini-saldos">
               {m?.saldos.map(s => (
                 <span key={s.id} style={{ '--color': s.color }}>{s.nombre} <b>{pesosCorto(s.saldo)}</b></span>
               ))}
             </div>
-          </section>
+          </Link>
+
+          <div className="acciones-rapidas">
+            <button className="accion egreso" onClick={() => setNuevo('egreso')}><ArrowUpRight /> Gasto</button>
+            <button className="accion ingreso" onClick={() => setNuevo('ingreso')}><ArrowDownLeft /> Ingreso</button>
+          </div>
 
           <button className="anotar-barra" onClick={() => setAnotar(true)}>
             <PenLine size={20} />
@@ -100,41 +104,16 @@ export default function Inicio({ usuario }) {
             </section>
           )}
 
-          <div className="acciones-rapidas">
-            <button className="accion ingreso" onClick={() => setNuevo('ingreso')}><ArrowDownLeft /> Ingreso</button>
-            <button className="accion egreso" onClick={() => setNuevo('egreso')}><ArrowUpRight /> Gasto</button>
-          </div>
-
           {inicio.datos?.negocios.map(n => <ResumenNegocio key={n.id} n={n} hoy={inicio.datos.hoy} lunes={inicio.datos.lunes} />)}
-
-          <section className="tarjeta periodo">
-            <div><small>Hoy entró</small><strong className="positivo">{d ? pesosCorto(d.periodo.ingresos) : '—'}</strong></div>
-            <div><small>Hoy salió</small><strong className="negativo">{d ? pesosCorto(d.periodo.egresos) : '—'}</strong></div>
-            <div><small>Neto del mes</small><strong>{m ? pesosCorto(m.periodo.neto) : '—'}</strong></div>
-          </section>
-
-          {m?.por_negocio.length > 0 && (
-            <section className="tarjeta">
-              <h3>Este mes por negocio</h3>
-              {m.por_negocio.map(n => (
-                <div key={n.negocio_id ?? 'g'} className="fila-negocio">
-                  <span className="punto" style={{ background: n.color }} />
-                  <span className="crece">{n.nombre}</span>
-                  <strong className={n.ingresos - n.egresos < 0 ? 'negativo' : 'positivo'}>{pesosCorto(n.ingresos - n.egresos)}</strong>
-                </div>
-              ))}
-            </section>
-          )}
         </>
       )}
 
       {esAdmin && <AvisosNomina />}
-      {esAdmin && <AvisosProveedores soloDeudas />}
+      {esAdmin && <AvisosProveedores soloDeudas alPagar={recargar} />}
 
       <section className="atajos">
-        <Link to="/caja"><Store /> Caja del día</Link>
         <Link to="/proveedores"><Truck /> Proveedores</Link>
-        {esAdmin && <Link to="/agenda"><CalendarDays /> Agenda</Link>}
+        <Link to="/clientes"><NotebookPen /> Clientes y fiados</Link>
         {esAdmin && <Link to="/personal"><Users /> Personal</Link>}
         <Link to="/reservas"><CalendarHeart /> Reservas</Link>
       </section>

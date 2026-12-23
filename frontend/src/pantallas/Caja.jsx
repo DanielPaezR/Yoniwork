@@ -7,6 +7,7 @@ import { useDatos, escribir, uuid, pedir } from '../servicios/api'
 import { useCaja, refCuenta, totalDe, negocioCaja, esDeAntes } from '../servicios/caja'
 import { pesos, pesosCorto, aNumero, conPuntos, hace, fechaHora, diaDe } from '../utils/formato'
 import GastoCaja from '../componentes/GastoCaja'
+import NuevoMovimiento from '../componentes/NuevoMovimiento'
 import CerrarCaja from '../componentes/CerrarCaja'
 import EntregarCaja from '../componentes/EntregarCaja'
 import CierresCaja from '../componentes/CierresCaja'
@@ -214,7 +215,7 @@ export default function Caja({ usuario }) {
             </section>
           )}
 
-          {!esMesero && <button className="boton grande" onClick={() => setHoja('cerrar')}><Lock size={16} /> {esAdmin ? 'Cerrar caja y entregar cuentas' : 'Cerrar caja'}</button>}
+          {!esMesero && <button className="boton grande" onClick={() => setHoja('cerrar')}><Lock size={16} /> Cerrar caja</button>}
           <p className="tenue centrado">Abierta {fechaHora(e.turno.abierto_en)}</p>
         </>
       )}
@@ -243,7 +244,8 @@ export default function Caja({ usuario }) {
           <button className="boton grande" onClick={() => { const m = porLimpiar; setPorLimpiar(null); abrirCuenta(m) }}>Llegaron clientes: tomar pedido</button>
         </Hoja>
       )}
-      {hojaAbierta === 'gasto' && <GastoCaja negocioId={id} alCerrar={() => setHoja(null)} alGuardar={caja.recargar} esDisco={negocio?.tipo === 'discoteca'} />}
+      {hojaAbierta === 'gasto' && esAdmin && <NuevoMovimiento cajaInicial={id} alCerrar={() => setHoja(null)} alGuardar={caja.recargar} />}
+      {hojaAbierta === 'gasto' && !esAdmin && <GastoCaja negocioId={id} alCerrar={() => setHoja(null)} alGuardar={caja.recargar} esDisco={negocio?.tipo === 'discoteca'} />}
       {hojaAbierta === 'cerrar' && e?.turno && !esAdmin && <EntregarCaja negocioId={id} estado={e} alCerrar={() => setHoja(null)} alGuardar={caja.recargar} />}
       {hojaAbierta === 'cerrar' && e?.turno && esAdmin && (
         <CerrarCaja negocioId={id} estado={e} alCerrar={() => setHoja(null)} alGuardar={caja.recargar} esDisco={negocio?.tipo === 'discoteca'} />

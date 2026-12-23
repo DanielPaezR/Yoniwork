@@ -164,9 +164,11 @@ r.get('/movimientos', async (req, res) => {
   const { rows } = await pool.query(
     `SELECT m.id, m.tipo, m.monto::float AS monto, m.fecha, m.descripcion, m.anulado,
             m.cuenta_id, m.cuenta_destino_id, m.negocio_id, m.categoria_id, m.client_uuid,
-            m.turno_caja_id, m.pedido_proveedor_id, m.pago_empleado_id,
+            m.turno_caja_id, m.pedido_proveedor_id, m.pago_empleado_id, t.abierto_en AS turno_abierto_en,
+            EXISTS (SELECT 1 FROM cliente_movimientos cm WHERE cm.movimiento_id = m.id) AS de_cliente,
             u.nombre AS usuario
      FROM movimientos m LEFT JOIN usuarios u ON u.id = m.usuario_id
+     LEFT JOIN turnos_caja t ON t.id = m.turno_caja_id
      WHERE ${DIA_LOCAL} BETWEEN $1 AND $2 ${filtros}
      ORDER BY m.fecha DESC, m.id DESC LIMIT ${limite}`,
     params
@@ -174,18 +176,27 @@ r.get('/movimientos', async (req, res) => {
   res.json(rows);
 });
 
-r.post('/movimientos', async (req, res) => {
-  const b = req.body || {};
+// Revisa lo que llega y lo deja listo para guardar; error = qué falta.
+function leerMovimiento(b) {
   const monto = Number(b.monto);
-  if (!['ingreso', 'egreso', 'traslado'].includes(b.tipo)) return res.status(400).json({ error: 'Tipo inválido' });
-  if (!(monto > 0)) return res.status(400).json({ error: 'El monto debe ser mayor a cero' });
-  if (!b.cuenta_id) return res.status(400).json({ error: 'Elige la cuenta' });
+  const error = texto => ({ error: texto });
+  if (!['ingreso', 'egreso', 'traslado'].includes(b.tipo)) return error('Tipo inválido');
+  if (!(monto > 0)) return error('El monto debe ser mayor a cero');
+  if (!b.cuenta_id) return error('Elige la cuenta');
   if (b.tipo === 'traslado' && (!b.cuenta_destino_id || Number(b.cuenta_destino_id) === Number(b.cuenta_id))) {
-    return res.status(400).json({ error: 'Elige una cuenta de destino distinta' });
+    return error('Elige una cuenta de destino distinta');
   }
   const fecha = b.fecha ? new Date(b.fecha) : new Date();
-  if (isNaN(fecha)) return res.status(400).json({ error: 'Fecha inválida' });
+  if (isNaN(fecha)) return error('Fecha inválida');
+  const traslado = b.tipo === 'traslado';
+  return { valores: [b.tipo, monto, fecha, b.cuenta_id, traslado ? b.cuenta_destino_id : null, traslado ? null : b.negocio_id || null,
+    traslado ? null : b.categoria_id || null, String(b.descripcion || '').trim().slice(0, 200) || null] };
+}
 
+r.post('/movimientos', async (req, res) => {
+  const b = req.body || {};
+  const { error, valores } = leerMovimiento(b);
+  if (error) return res.status(400).json({ error });
   // client_uuid: si el celular reenvía el mismo movimiento (cola sin
   // conexión), se devuelve el que ya existe en vez de duplicarlo.
   const { rows } = await pool.query(
@@ -193,9 +204,7 @@ r.post('/movimientos', async (req, res) => {
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
      ON CONFLICT (client_uuid) DO NOTHING
      RETURNING id, tipo, monto::float AS monto, fecha, descripcion, anulado, cuenta_id, cuenta_destino_id, negocio_id, categoria_id, client_uuid`,
-    [b.tipo, monto, fecha, b.cuenta_id, b.tipo === 'traslado' ? b.cuenta_destino_id : null,
-     b.negocio_id || null, b.tipo === 'traslado' ? null : b.categoria_id || null,
-     (b.descripcion || '').slice(0, 200) || null, req.usuario.id, b.client_uuid || null]
+    [...valores, req.usuario.id, b.client_uuid || null]
   );
   if (rows[0]) return res.status(201).json(rows[0]);
   const existente = await pool.query(
@@ -203,6 +212,19 @@ r.post('/movimientos', async (req, res) => {
     [b.client_uuid]
   );
   res.status(200).json(existente.rows[0]);
+});
+
+// Corregir uno anotado a mano. Los que vienen de un cierre, un pedido, la
+// nómina o un cliente se corrigen allá, para que las cuentas coincidan.
+r.patch('/movimientos/:id', async (req, res) => {
+  const { error, valores } = leerMovimiento(req.body || {});
+  if (error) return res.status(400).json({ error });
+  const { rows } = await pool.query(
+    `UPDATE movimientos m SET tipo = $2, monto = $3, fecha = $4, cuenta_id = $5, cuenta_destino_id = $6, negocio_id = $7, categoria_id = $8, descripcion = $9
+     WHERE id = $1 AND NOT anulado AND turno_caja_id IS NULL AND pedido_proveedor_id IS NULL AND pago_empleado_id IS NULL
+       AND NOT EXISTS (SELECT 1 FROM cliente_movimientos cm WHERE cm.movimiento_id = m.id) RETURNING id`, [Number(req.params.id) || 0, ...valores]);
+  if (!rows[0]) return res.status(409).json({ error: 'Este movimiento no se puede corregir aquí' });
+  res.json({ ok: true });
 });
 
 // No se borra: se anula, para que quede rastro.

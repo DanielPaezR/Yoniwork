@@ -13,7 +13,7 @@ export default function CierresCaja({ negocioId = null }) {
   const [abierto, setAbierto] = useState(null)
   const [todos, setTodos] = useState(false)
   if (!datos?.length) return null
-  const lista = negocioId && !todos ? datos.slice(0, 2) : datos
+  const lista = negocioId && !todos ? datos.slice(0, 1) : datos
 
   return (
     <>
@@ -32,14 +32,14 @@ export default function CierresCaja({ negocioId = null }) {
             </button>
           )
         })}
-        {negocioId && !todos && datos.length > 2 && <button className="chip" onClick={() => setTodos(true)}>Ver cierres anteriores</button>}
+        {negocioId && !todos && datos.length > 1 && <button className="chip" onClick={() => setTodos(true)}>Ver cierres anteriores</button>}
       </section>
       {abierto && <DetalleTurno id={abierto} alCerrar={() => setAbierto(null)} />}
     </>
   )
 }
 
-function DetalleTurno({ id, alCerrar }) {
+export function DetalleTurno({ id, alCerrar }) {
   const { datos } = useDatos(`/caja/turnos/${id}`)
   const { datos: cuentas } = useDatos('/cuentas')
   const nombreCuenta = cid => cuentas?.find(c => c.id === cid)?.nombre || 'Transferencia'

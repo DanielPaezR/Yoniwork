@@ -4,7 +4,7 @@ import { escribir } from '../servicios/api'
 import { totalDe } from '../servicios/caja'
 import { aNumero, conPuntos, pesos } from '../utils/formato'
 
-// Cierre: el encargado cuenta el efectivo, ve si cuadra y entrega cuentas.
+// Cierre de Yoni: cuenta el efectivo y ve si cuadra.
 export default function CerrarCaja({ negocioId, estado, alCerrar, alGuardar }) {
   const r = estado.resumen
   const [contado, setContado] = useState(null)
@@ -63,7 +63,7 @@ export default function CerrarCaja({ negocioId, estado, alCerrar, alGuardar }) {
             <strong>💛 Propinas del turno: {pesos(r.propinas.total)}</strong>
             <small>{r.propinas.cuentas} cuenta{r.propinas.cuentas === 1 ? '' : 's'}
               {r.propinas.efectivo > 0 && <> · <b>{pesos(r.propinas.efectivo)} en efectivo</b>: van aparte para repartir, no las cuentes en la caja</>}
-              {r.propinas.total - r.propinas.efectivo > 0 && <> · {pesos(r.propinas.total - r.propinas.efectivo)} por tarjeta o transferencia: Yoni las paga al equipo</>}
+              {r.propinas.total - r.propinas.efectivo > 0 && <> · {pesos(r.propinas.total - r.propinas.efectivo)} por tarjeta o transferencia: se las pagas al equipo</>}
             </small>
           </div>
         )}
@@ -76,17 +76,19 @@ export default function CerrarCaja({ negocioId, estado, alCerrar, alGuardar }) {
             onChange={e => setContado(e.target.value === '' ? null : aNumero(e.target.value))} />
         </div>
 
+        {contado !== r.efectivo_esperado && <button className="chip" onClick={() => setContado(Math.max(0, r.efectivo_esperado))}>Está completo: {pesos(r.efectivo_esperado)}</button>}
+
         {diferencia !== null && (
           <div className={`resultado-cuadre ${Math.abs(diferencia) <= 0.5 ? 'cuadra' : diferencia > 0 ? 'sobra' : 'falta'}`}>
             {Math.abs(diferencia) <= 0.5 ? '✓ La caja cuadra' : diferencia > 0 ? `Sobran ${pesos(diferencia)}` : `Faltan ${pesos(-diferencia)}`}
-            <small>Se queda la base de {pesos(Math.min(r.base, contado))} · se entregan <b>{pesos(entrega)}</b></small>
+            <small>Se queda la base de {pesos(Math.min(r.base, contado))} · te quedan <b>{pesos(entrega)}</b></small>
           </div>
         )}
 
-        <textarea className="campo" rows={2} placeholder="Notas para Yoni (opcional)" value={notas} onChange={e => setNotas(e.target.value)} />
+        <textarea className="campo" rows={2} placeholder="Nota (opcional)" value={notas} onChange={e => setNotas(e.target.value)} />
         {error && <p className="error">{error}</p>}
         <button className="boton primario grande" onClick={cerrar} disabled={enviando || conPlatos.length > 0}>
-          {enviando ? 'Cerrando…' : 'Cerrar y entregar cuentas'}
+          {enviando ? 'Cerrando…' : 'Cerrar caja'}
         </button>
       </div>
     </div>

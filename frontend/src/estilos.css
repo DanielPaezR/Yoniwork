@@ -97,6 +97,8 @@ a { color: inherit; text-decoration: none; }
   background: var(--superficie); border: 1px solid var(--borde);
   border-top: 3px solid var(--color, var(--borde));
 }
+button.saldo { text-align: left; color: inherit; }
+.saldo.activo { box-shadow: 0 0 0 2px var(--primario-oscuro) inset; }
 .saldo small { color: var(--tenue); font-size: 12px; display: block; }
 .saldo strong { font-size: 17px; }
 .saldo.total { background: var(--primario); color: var(--primario-texto); border-color: transparent; min-width: 150px; }
@@ -174,7 +176,7 @@ a { color: inherit; text-decoration: none; }
 }
 .fab.secundario { width: 46px; height: 46px; border-radius: 14px; background: var(--amarillo); color: var(--amarillo-texto); box-shadow: 0 6px 16px rgba(154, 107, 0, .2); }
 
-.acciones-rapidas { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.acciones-rapidas { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
 .accion {
   display: flex; align-items: center; justify-content: center; gap: 8px; padding: 14px; border-radius: 14px;
   border: 1px solid var(--borde); background: var(--superficie); font-weight: 600;
@@ -1981,3 +1983,20 @@ body:has(.carta-tema-noche) { --c-fondo-body: #110f1a; }
 .seccion-plato > div { padding: 0 14px 14px; display: flex; flex-direction: column; gap: 6px; }
 .seccion-plato > div .opcion-fila, .seccion-plato > div .campo { margin: 0; }
 .hoja .foto-vacia { aspect-ratio: auto; height: 92px; }
+
+/* Finanzas y anotar plata (Yoni) */
+.icono-mov.cierre { background: var(--amarillo-suave); color: var(--amarillo-texto); }
+.movimiento small .girado { transform: rotate(180deg); }
+.cierre-abierto { margin: 0 0 10px 14px; padding-left: 12px; border-left: 3px solid var(--borde); }
+.fin-anotar {
+  position: sticky; bottom: calc(var(--nav) + 8px + env(safe-area-inset-bottom)); z-index: 15; margin-top: 12px;
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 8px; border-radius: 16px;
+  background: var(--superficie); border: 1px solid var(--borde); box-shadow: 0 8px 20px rgba(23, 50, 74, .16);
+}
+.fin-anotar .boton { display: flex; align-items: center; justify-content: center; gap: 4px; min-height: 46px; padding: 8px 4px; }
+.tarjeta.destacada { display: block; }
+button.fila-negocio { width: 100%; border-left: 0; border-right: 0; border-top: 0; background: none; text-align: left; font: inherit; color: inherit; min-height: 40px; }
+.mov-deudas { display: block; margin: 8px 0; padding: 10px 12px; border-radius: 12px; background: var(--amarillo-suave); color: var(--amarillo-texto); }
+.mov-dia { align-items: center; margin-top: 14px; }
+.mov-dia .campo { width: auto; flex: 1; margin: 0; padding: 7px 10px; min-width: 130px; }
+.nuevo-mov .mov-pie { position: sticky; bottom: 0; padding: 8px 0 4px; background: var(--superficie); }
