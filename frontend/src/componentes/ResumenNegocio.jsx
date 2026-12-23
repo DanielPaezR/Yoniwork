@@ -25,8 +25,8 @@ export function Variacion({ actual, anterior, sufijo }) {
 
 const ESTADO_CAJA = {
   abierta: ['Caja abierta', 'azul'],
-  cerrada: ['Cerró caja · por recibir', 'amarilla'],
-  recibida: ['Cerró caja', 'verde'],
+  cerrada: ['Cerró caja', 'verde'],
+  recibida: ['Cerró caja', 'verde'], // datos guardados de antes
   sin_abrir: ['Sin abrir hoy', ''],
 }
 
@@ -123,7 +123,6 @@ export default function ResumenNegocio({ n, hoy, lunes }) {
           Último cierre ({diaCorto(cierre.dia)}): {dif === 0 ? <span className="positivo">cuadró</span>
             : dif < 0 ? <span className="negativo">faltaron {pesos(-dif)}</span>
             : <span className="aviso-texto">sobraron {pesos(dif)}</span>}
-          {cierre.estado === 'cerrado' && <span className="tenue"> · falta recibirla</span>}
         </p>
       )}
 

@@ -43,7 +43,7 @@ function esenciales(usuario) {
   const semana = n => `/turnos?negocio_id=${n}&desde=${l}&hasta=${sumarDias(l, 6)}`
   if (usuario.rol === 'admin') {
     const [d, h] = rangoDe('semana', hoy())
-    return [...base, '/caja/turnos?estado=cerrado', '/pedidos/por-pagar', '/nomina', '/inicio', '/avisos', `/agenda?desde=${d}&hasta=${h}`, '/listas']
+    return [...base, '/caja/turnos?cerrados=1&recientes=1', '/pedidos/por-pagar', '/nomina', '/inicio', '/avisos', `/agenda?desde=${d}&hasta=${h}`, '/listas']
   }
   const n = usuario.negocio_id
   if (usuario.rol === 'mesero') return ['/negocios', ...rutasEsenciales(n), `/tareas?negocio_id=${n}&fecha=${hoy()}`]

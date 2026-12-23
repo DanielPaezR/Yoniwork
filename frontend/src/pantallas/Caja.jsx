@@ -4,12 +4,12 @@ import { Link } from 'react-router-dom'
 import { Plus, Receipt, Lock, ShoppingBag, Clock, Ticket, QrCode, NotebookPen } from 'lucide-react'
 import Cabecera from '../componentes/Cabecera'
 import { useDatos, escribir, uuid, pedir } from '../servicios/api'
-import { useCaja, refCuenta, totalDe, negocioCaja } from '../servicios/caja'
-import { pesos, pesosCorto, aNumero, conPuntos, hace, fechaHora } from '../utils/formato'
+import { useCaja, refCuenta, totalDe, negocioCaja, esDeAntes } from '../servicios/caja'
+import { pesos, pesosCorto, aNumero, conPuntos, hace, fechaHora, diaDe } from '../utils/formato'
 import GastoCaja from '../componentes/GastoCaja'
 import CerrarCaja from '../componentes/CerrarCaja'
 import EntregarCaja from '../componentes/EntregarCaja'
-import PorRecibir from '../componentes/PorRecibir'
+import CierresCaja from '../componentes/CierresCaja'
 import Transferencias from '../componentes/Transferencias'
 import TotalTransferencias from '../componentes/TotalTransferencias'
 import { CuentasAbiertas, Vendido } from '../componentes/DetalleCuenta'
@@ -110,7 +110,7 @@ export default function Caja({ usuario }) {
                 onClick={() => elegirNegocio(n.id)}>{n.nombre}</button>
             ))}
           </div>
-          <PorRecibir />
+          {id && <CierresCaja key={`c${id}`} negocioId={id} />}
           {id && <TotalTransferencias key={id} negocioId={id} cuenta={cuentaDe?.nombre} alAbrir={() => setHoja('transferencias')} />}
         </>
       )}
@@ -123,10 +123,25 @@ export default function Caja({ usuario }) {
       {caja.error && !e && <p className="error">{caja.error}</p>}
 
       {e && !e.turno && esMesero && <section className="tarjeta abrir-caja"><h2>La caja está cerrada</h2><p className="tenue">Cuando el encargado la abra, aquí aparecen las mesas para tomar pedidos.</p></section>}
-      {e && !e.turno && !esMesero && <AbrirCaja negocioId={id} baseSugerida={e.base_sugerida} cerradoLocal={e.cerrado_local} alAbrir={caja.recargar} />}
+      {e && !e.turno && !esMesero && <AbrirCaja negocioId={id} baseSugerida={e.base_sugerida} quedo={e.quedo} cerradoLocal={e.cerrado_local} alAbrir={caja.recargar} />}
+
+      {e?.turno && esDeAntes(e.turno) && (
+        <section className="tarjeta caja-de-antes">
+          <h3>Esta caja es del {diaDe(e.turno.abierto_en)}</h3>
+          {esMesero ? <p>Dile al encargado que la cierre y abra la de hoy antes de tomar pedidos.</p> : (
+            <>
+              <p>No se cerró. Ciérrala para poder abrir la de hoy.</p>
+              <button className="boton primario grande" onClick={() => setHoja('cerrar')}><Lock size={16} /> Cerrar esa caja</button>
+            </>
+          )}
+        </section>
+      )}
 
       {e?.turno && (
         <>
+          {esAdmin && e.turno.quedo != null && Math.abs(e.turno.quedo - e.turno.base_inicial) > 0.5 && (
+            <p className="aviso">Abrieron con {pesos(e.turno.base_inicial)}, pero en el último cierre quedaron {pesos(e.turno.quedo)}.</p>
+          )}
           {/* Cuánto se ha vendido y por dónde entró solo lo ve Yoni; el encargado, el efectivo que debería tener. */}
           {!esAdmin && !esMesero && e.resumen.en_caja != null && (
             <section className="tarjeta en-caja">
@@ -237,7 +252,7 @@ export default function Caja({ usuario }) {
   )
 }
 
-function AbrirCaja({ negocioId, baseSugerida, cerradoLocal, alAbrir }) {
+function AbrirCaja({ negocioId, baseSugerida, quedo, cerradoLocal, alAbrir }) {
   const [base, setBase] = useState(baseSugerida || 0)
   const [enviando, setEnviando] = useState(false)
   async function abrir() {
@@ -257,13 +272,16 @@ function AbrirCaja({ negocioId, baseSugerida, cerradoLocal, alAbrir }) {
     <section className="tarjeta abrir-caja">
       {cerradoLocal && <p className="aviso">Cierre guardado; se envía al volver la señal.</p>}
       <h2>Abrir caja</h2>
-      <p className="tenue">¿Con cuánta base para vueltas arrancas hoy?</p>
+      <p className="tenue">¿Cuánto efectivo encontraste en la caja?</p>
       <div className="monto-grande">
         <span>$</span>
         <input inputMode="numeric" value={conPuntos(base)} placeholder="0"
           style={{ width: `${Math.max(1, conPuntos(base).length) + 0.5}ch` }}
           onChange={ev => setBase(aNumero(ev.target.value))} />
       </div>
+      {quedo != null && <p className={base === quedo ? 'tenue' : 'aviso'}>
+        {base === quedo ? `En el último cierre quedaron ${pesos(quedo)}.` : `En el último cierre quedaron ${pesos(quedo)}: hay ${pesos(Math.abs(base - quedo))} ${base < quedo ? 'menos' : 'más'}. Ábrela igual; Yoni lo ve.`}
+      </p>}
       <button className="boton primario grande" onClick={abrir} disabled={enviando}><Plus size={16} /> Abrir caja</button>
     </section>
   )

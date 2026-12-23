@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { X } from 'lucide-react'
 import { escribir } from '../servicios/api'
-import { totalDe, yaSeEntrega } from '../servicios/caja'
-import { aNumero, conPuntos, pesos } from '../utils/formato'
+import { totalDe, yaSeEntrega, esDeAntes } from '../servicios/caja'
+import { aNumero, conPuntos, pesos, diaDe } from '../utils/formato'
 
 // Cierre del encargado: no ve cuánto se vendió ni por dónde entró; solo
 // cuánto efectivo le entrega a Yoni. Si entrega otro valor, Yoni ve la diferencia.
@@ -16,12 +16,14 @@ export default function EntregarCaja({ negocioId, estado, alCerrar, alGuardar })
   const [enviando, setEnviando] = useState(false)
   const sinCobrar = estado.cuentas.filter(c => totalDe(c) > 0).length
   const entrega = otro ? valor : debe
+  // Si quedó abierta de otro día, la plata ya se la debieron entregar.
+  const deAntes = esDeAntes(estado.turno)
 
   async function cerrar() {
     setError('')
     if (entrega === null) return setError('Escribe cuánto entregas')
     if (entrega !== debe && !notas.trim()) return setError('Cuéntale a Yoni en la nota por qué entregas otro valor')
-    if (!confirm(`¿Cerrar la caja y entregar ${pesos(entrega)} en efectivo?`)) return
+    if (!confirm(deAntes ? `¿Cerrar la caja del ${diaDe(estado.turno.abierto_en)} con ${pesos(entrega)} para Yoni?` : `¿Cerrar la caja y entregar ${pesos(entrega)} en efectivo?`)) return
     setEnviando(true)
     try {
       await escribir('/caja/cerrar', { negocio_id: negocioId, turno_id: estado.turno.id, efectivo_entregado: entrega, notas },
@@ -60,10 +62,10 @@ export default function EntregarCaja({ negocioId, estado, alCerrar, alGuardar })
         {sinCobrar > 0 && <p className="error">Hay {sinCobrar} cuenta(s) sin cobrar. Cóbralas o anúlalas antes de cerrar.</p>}
 
         <div className="total-cobro entrega-caja">
-          <small>Entrégale a Yoni en efectivo</small>
+          <small>{deAntes ? `Lo del ${diaDe(estado.turno.abierto_en)} para Yoni, en efectivo` : 'Entrégale a Yoni en efectivo'}</small>
           <strong>{pesos(debe)}</strong>
           <small className="tenue">{r.a_entregar >= 0
-            ? <>Deja en la caja la base de <b>{pesos(r.base)}</b></>
+            ? <>{deAntes ? 'En la caja debe estar' : 'Deja en la caja'} la base de <b>{pesos(r.base)}</b></>
             : <>Los gastos se pagaron con parte de la base: en la caja quedan <b>{pesos(r.base + r.a_entregar)}</b></>}</small>
         </div>
         {r.propinas?.efectivo > 0 && (

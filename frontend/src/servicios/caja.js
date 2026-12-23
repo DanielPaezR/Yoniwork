@@ -13,9 +13,11 @@ const vacioResumen = base => ({
 // Igual que en el servidor: el encargado ve cuánto entrega desde las 5 p. m.
 // hasta la madrugada, o a cualquier hora si la caja quedó abierta de ayer.
 const diaNegocio = f => new Date(new Date(f).getTime() - 11 * 3600000).toISOString().slice(0, 10)
+// La caja de un día anterior hay que cerrarla antes de abrir la de hoy.
+export const esDeAntes = turno => diaNegocio(turno.abierto_en) < diaNegocio(Date.now())
 export function yaSeEntrega(turno) {
   const hora = new Date(Date.now() - 5 * 3600000).getUTCHours()
-  return hora >= 17 || hora < 6 || diaNegocio(turno.abierto_en) < diaNegocio(Date.now())
+  return hora >= 17 || hora < 6 || esDeAntes(turno)
 }
 
 // Efectivo que entra o sale sin señal, en el resumen que recibe el encargado.
@@ -136,7 +138,9 @@ export function aplicarPendientes(estado, pendientes, negocioId) {
         }
       }
     } else if (p.ruta === '/caja/cerrar' && esDeAqui(p)) {
-      e = { turno: null, base_sugerida: e.turno.base_inicial, cerrado_local: true }
+      const base = e.turno.base_inicial
+      const quedo = b.efectivo_contado != null ? Math.min(base, Number(b.efectivo_contado)) : Math.max(0, base + Math.min(0, e.resumen.a_entregar || 0))
+      e = { turno: null, base_sugerida: quedo, quedo, cerrado_local: true }
     }
   }
   if (e.resumen?.por_metodo) { // la plata del turno solo la recibe Yoni

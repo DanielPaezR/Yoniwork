@@ -35,6 +35,10 @@ export function fechaHora(valor) {
   return d.toLocaleDateString('es-CO', { timeZone: ZONA, day: 'numeric', month: 'short' }) + `, ${hora}`
 }
 
+// "martes 22" en la hora de Colombia; la madrugada cuenta para el día anterior.
+export const diaDe = valor => new Date(new Date(valor).getTime() - 6 * 3600000)
+  .toLocaleDateString('es-CO', { timeZone: 'America/Bogota', weekday: 'long', day: 'numeric' }).replace(',', '')
+
 export function hace(ms) {
   const min = Math.round((Date.now() - ms) / 60000)
   if (min < 1) return 'hace un momento'

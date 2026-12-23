@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { ArrowDownLeft, ArrowUpRight, Store, Truck, Users, CalendarHeart, CalendarDays, Bell, PenLine, Mic } from 'lucide-react'
 import Cabecera from '../componentes/Cabecera'
 import NuevoMovimiento from '../componentes/NuevoMovimiento'
-import PorRecibir from '../componentes/PorRecibir'
+import CierresCaja from '../componentes/CierresCaja'
 import AvisosProveedores from '../componentes/AvisosProveedores'
 import AvisosNomina from '../componentes/AvisosNomina'
 import ResumenNegocio from '../componentes/ResumenNegocio'
@@ -50,8 +50,7 @@ export default function Inicio({ usuario }) {
     }
   }
   const recargar = () => { mes.recargar(); dia.recargar(); inicio.recargar() }
-  // Las cajas por recibir ya salen en su propia tarjeta (PorRecibir).
-  const atencion = (avisos.datos || []).filter(a => !a.id.startsWith('caja-recibir-'))
+  const atencion = avisos.datos || []
   const nAvisos = (avisos.datos || []).length
 
   const m = mes.datos
@@ -89,7 +88,7 @@ export default function Inicio({ usuario }) {
 
           <AgendaHoy />
 
-          <PorRecibir compacto />
+          <CierresCaja />
 
           {atencion.length > 0 && (
             <section className="tarjeta lista-avisos">

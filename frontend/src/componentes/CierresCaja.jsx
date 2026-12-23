@@ -1,58 +1,48 @@
 import { useState } from 'react'
 import { X, HandCoins } from 'lucide-react'
-import { useDatos, pedir } from '../servicios/api'
-import { pesos, fechaHora } from '../utils/formato'
+import { useDatos } from '../servicios/api'
+import { pesos, fechaHora, diaDe } from '../utils/formato'
 import { Vendido } from './DetalleCuenta'
 import Transferencias from './Transferencias'
 
-// Cierres que Sebastián o Laura ya hicieron y Yoni no ha confirmado. Al
-// confirmar, se crean solos los movimientos de Finanzas.
-export default function PorRecibir({ compacto = false }) {
-  const { datos, recargar } = useDatos('/caja/turnos?estado=cerrado')
+// Lo que le debieron entregar a Yoni en cada cierre. Es solo para mirar: al
+// cerrar la caja todo queda registrado en Finanzas. En Inicio salen los
+// cierres de ayer y hoy; en Caja, los últimos de ese negocio.
+export default function CierresCaja({ negocioId = null }) {
+  const { datos } = useDatos(negocioId ? `/caja/turnos?cerrados=1&negocio_id=${negocioId}` : '/caja/turnos?cerrados=1&recientes=1')
   const [abierto, setAbierto] = useState(null)
+  const [todos, setTodos] = useState(false)
   if (!datos?.length) return null
+  const lista = negocioId && !todos ? datos.slice(0, 2) : datos
 
   return (
     <>
-      <section className="tarjeta por-recibir">
-        <h3><HandCoins size={16} /> Cuentas por recibir</h3>
-        {datos.map(t => {
+      <section className="tarjeta cierres-caja">
+        <h3><HandCoins size={16} /> Te debieron entregar</h3>
+        {lista.map(t => {
           const dif = t.efectivo_contado - t.efectivo_esperado
           return (
             <button key={t.id} className="movimiento" onClick={() => setAbierto(t.id)}>
               <span className="punto" style={{ background: t.color }} />
               <div className="crece">
-                <strong>{t.negocio} · {t.cerrado_por || ''}</strong>
-                <small>{fechaHora(t.cerrado_en)}{Math.abs(dif) > 0.5 ? (dif > 0 ? ` · sobran ${pesos(dif)}` : ` · faltan ${pesos(-dif)}`) : ' · cuadra'}</small>
+                <strong className="cierre-dia">{negocioId ? diaDe(t.abierto_en) : `${t.negocio} · ${diaDe(t.abierto_en)}`}</strong>
+                <small>{t.cerrado_por ? `Cerró ${t.cerrado_por}` : 'Cerrada'}{Math.abs(dif) > 0.5 ? <b className="negativo">{dif > 0 ? ` · sobran ${pesos(dif)}` : ` · faltan ${pesos(-dif)}`}</b> : ' · cuadra'}</small>
               </div>
               <strong>{pesos(t.efectivo_entregado)}</strong>
             </button>
           )
         })}
-        {compacto && <small className="tenue">Toca uno para ver el detalle y confirmar.</small>}
+        {negocioId && !todos && datos.length > 2 && <button className="chip" onClick={() => setTodos(true)}>Ver cierres anteriores</button>}
       </section>
-      {abierto && <DetalleTurno id={abierto} alCerrar={() => setAbierto(null)} alRecibir={() => { setAbierto(null); window.dispatchEvent(new Event('cola-enviada')); recargar() }} />}
+      {abierto && <DetalleTurno id={abierto} alCerrar={() => setAbierto(null)} />}
     </>
   )
 }
 
-function DetalleTurno({ id, alCerrar, alRecibir }) {
+function DetalleTurno({ id, alCerrar }) {
   const { datos } = useDatos(`/caja/turnos/${id}`)
   const { datos: cuentas } = useDatos('/cuentas')
-  const [enviando, setEnviando] = useState(false)
   const nombreCuenta = cid => cuentas?.find(c => c.id === cid)?.nombre || 'Transferencia'
-
-  async function recibir() {
-    setEnviando(true)
-    try {
-      await pedir('POST', `/caja/turnos/${id}/recibir`, {})
-      alRecibir()
-    } catch (e) {
-      alert(e.message === 'Sin conexión' ? 'Necesitas señal para confirmar.' : e.message)
-    } finally {
-      setEnviando(false)
-    }
-  }
 
   const t = datos?.turno
   const r = datos?.resumen
@@ -86,7 +76,7 @@ function DetalleTurno({ id, alCerrar, alRecibir }) {
             )}
             <h3>Entra a tus cuentas</h3>
             <div className="cuadre">
-              <div><span>Efectivo (te entregan)</span><strong>{pesos(t.efectivo_entregado)}</strong></div>
+              <div><span>Efectivo (te debieron entregar)</span><strong>{pesos(t.efectivo_entregado)}</strong></div>
               {r.transferencias_por_cuenta.map(x => (
                 <div key={x.cuenta_dinero_id}><span>{nombreCuenta(x.cuenta_dinero_id)}</span><span>{pesos(x.total)}</span></div>
               ))}
@@ -114,10 +104,6 @@ function DetalleTurno({ id, alCerrar, alRecibir }) {
               </details>
             )}
             {t.notas_cierre && <p className="nota">“{t.notas_cierre}”</p>}
-            <button className="boton exito grande" onClick={recibir} disabled={enviando}>
-              {enviando ? 'Guardando…' : `Recibí ${pesos(t.efectivo_entregado)}`}
-            </button>
-            <p className="tenue centrado">Al confirmar se registran las ventas, los gastos y el descuadre en Finanzas.</p>
           </>
         )}
       </div>

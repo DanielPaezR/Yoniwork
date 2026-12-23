@@ -1,5 +1,5 @@
 // Avisos programados: revisa cada 5 minutos si toca mandar alguno.
-// - 8 a. m.: resumen del día para Yoni (pagos, proveedores, cajas por recibir…).
+// - 8 a. m.: resumen del día para Yoni (pagos, proveedores…).
 // - 4 p. m.: reservas del día para el encargado del negocio.
 // - Caja abierta hace más de 16 horas: a Yoni y al encargado.
 // - Agenda: recordatorio de cada compromiso el tiempo antes que se eligió.
@@ -86,7 +86,7 @@ async function revisar() {
     if (!(await unaVez(`caja-olvidada-${t.id}`))) continue;
     await enviar({ admins: true, negocio: t.negocio_id }, {
       titulo: `${t.nombre}: la caja sigue abierta`,
-      cuerpo: 'Se abrió hace más de 16 horas. Ciérrala y entrega cuentas.', url: '/caja', etiqueta: `caja-${t.negocio_id}`,
+      cuerpo: 'Se abrió hace más de 16 horas. Ciérrala para poder abrir la de hoy.', url: '/caja', etiqueta: `caja-${t.negocio_id}`,
     });
   }
 }

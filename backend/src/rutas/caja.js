@@ -1,5 +1,5 @@
 // Caja del día: apertura con base, cuentas por mesa, gastos de caja,
-// cierre con conteo y recepción del dinero por parte de Yoni.
+// y cierre, que se registra solo en Finanzas.
 //
 // Todas las escrituras aceptan client_uuid para poder hacerse sin señal: la
 // cuenta y sus platos se pueden referenciar por id o por client_uuid (el
@@ -202,18 +202,23 @@ function yaSeEntrega(turno) {
   return hora >= HORA_ENTREGA || hora < 6 || diaNegocio(turno.abierto_en) < diaNegocio();
 }
 
+// Lo que debió quedar en la caja en el cierre anterior a un turno (o en el último).
+async function loQueQuedo(db, negocioId, turnoId = null) {
+  const { rows } = await db.query(
+    `SELECT COALESCE(base_que_queda, base_inicial)::float AS quedo FROM turnos_caja
+     WHERE negocio_id = $1 AND estado <> 'abierto' AND id IS DISTINCT FROM $2 ORDER BY cerrado_en DESC NULLS LAST LIMIT 1`, [negocioId, turnoId]);
+  return rows[0]?.quedo ?? null;
+}
+
 // ---------- estado de la caja ----------
 r.get('/estado', h(async (req, res) => {
   const negocioId = negocioPermitido(req);
   const turno = await turnoAbierto(pool, negocioId);
   if (!turno) {
     // Sugerir como base la que quedó en el último cierre.
-    const { rows } = await pool.query(
-      `SELECT t.base_inicial::float AS base, n.base_caja_sugerida::float AS sugerida
-       FROM negocios n LEFT JOIN LATERAL (
-         SELECT base_inicial FROM turnos_caja WHERE negocio_id = n.id ORDER BY abierto_en DESC LIMIT 1
-       ) t ON true WHERE n.id = $1`, [negocioId]);
-    return res.json({ turno: null, base_sugerida: rows[0]?.base ?? rows[0]?.sugerida ?? 0 });
+    const { rows: [n] } = await pool.query('SELECT base_caja_sugerida::float AS sugerida FROM negocios WHERE id = $1', [negocioId]);
+    const quedo = await loQueQuedo(pool, negocioId);
+    return res.json({ turno: null, base_sugerida: quedo ?? n?.sugerida ?? 0, quedo });
   }
   const [resumen, cuentas, gastos] = await Promise.all([
     resumenTurno(pool, turno),
@@ -245,7 +250,10 @@ r.get('/estado', h(async (req, res) => {
         propinas: { efectivo: resumen.propinas.efectivo },
       };
   res.json({
-    turno: { id: turno.id, abierto_en: turno.abierto_en, base_inicial: Number(turno.base_inicial) },
+    turno: {
+      id: turno.id, abierto_en: turno.abierto_en, base_inicial: Number(turno.base_inicial),
+      ...(req.usuario.rol === 'admin' ? { quedo: await loQueQuedo(pool, negocioId, turno.id) } : {}),
+    },
     resumen: visible,
     precio_bebida_extra: n.precio,
     cuentas, gastos: deMesero ? [] : gastos.rows, evento: evento || null, llamados,
@@ -268,8 +276,20 @@ r.post('/abrir', h(async (req, res) => {
       [negocioId, base, req.usuario.id, uuid, req.body.fecha || null]
     );
     res.status(201).json(rows[0]);
+    // Yoni se entera si en la mañana no encontraron lo que quedó.
+    const quedo = await loQueQuedo(pool, negocioId, rows[0].id);
+    const dif = quedo === null ? 0 : Math.round(base - quedo);
+    if (dif && req.usuario.rol !== 'admin') {
+      const { rows: [neg] } = await pool.query('SELECT nombre FROM negocios WHERE id = $1', [negocioId]);
+      const plata = n => '$' + Math.round(n).toLocaleString('es-CO');
+      avisar({ admins: true }, {
+        titulo: `${neg.nombre}: abrieron con ${plata(Math.abs(dif))} ${dif < 0 ? 'menos' : 'más'}`,
+        cuerpo: `En el último cierre quedaron ${plata(quedo)} y ${req.usuario.nombre} encontró ${plata(base)}`,
+        url: '/caja', etiqueta: `apertura-${rows[0].id}`,
+      });
+    }
   } catch (e) {
-    if (e.code === '23505') throw new ErrorNegocio('La caja de este negocio ya está abierta', 409);
+    if (e.code === '23505') throw new ErrorNegocio('La caja ya está abierta. Si es la de ayer, ciérrala primero.', 409);
     throw e;
   }
 }));
@@ -909,6 +929,72 @@ r.post('/domicilios/enlace', h(async (req, res) => {
 }));
 
 // ---------- cierre ----------
+// Al cerrar la caja todo entra solo a Finanzas (ventas, abonos, gastos,
+// propinas y descuadre): Yoni solo mira cuánto le debieron entregar, no tiene
+// que confirmarlo. Sin cuenta de Efectivo el turno queda 'cerrado' y se
+// registra cuando la haya (al arrancar el servidor).
+async function registrarCierre(db, turno, resumen) {
+  const { rows: cuentas } = await db.query('SELECT id, tipo FROM cuentas_dinero WHERE activo ORDER BY orden, id');
+  const { rows: cats } = await db.query('SELECT id, nombre, tipo FROM categorias_movimiento');
+  const cat = (nombre, tipo) => cats.find(c => c.nombre === nombre && c.tipo === tipo)?.id || null;
+  const efectivoId = cuentas.find(c => c.tipo === 'efectivo')?.id;
+  const datafonoId = cuentas.find(c => c.tipo === 'datafono')?.id;
+  if (!efectivoId) return null;
+
+  const fecha = turno.cerrado_en;
+  const dia = new Date(turno.abierto_en).toLocaleDateString('es-CO', { timeZone: 'America/Bogota', day: 'numeric', month: 'short' });
+  const movs = [];
+  const agregar = (tipo, monto, cuentaId, categoria, descripcion, pedidoId = null, pagoId = null) => {
+    if (monto > 0.5 && cuentaId) movs.push({ tipo, monto, cuentaId, categoria, descripcion, pedidoId, pagoId });
+  };
+  const ventas = cat('Ventas del día', 'ingreso');
+  agregar('ingreso', resumen.por_metodo.efectivo, efectivoId, ventas, `Ventas en efectivo ${dia}`);
+  agregar('ingreso', resumen.por_metodo.tarjeta, datafonoId || efectivoId, ventas, `Ventas con tarjeta ${dia}`);
+  for (const t of resumen.transferencias_por_cuenta) {
+    agregar('ingreso', t.total, t.cuenta_dinero_id, ventas, `Transferencias ${dia}`);
+  }
+  // Lo fiado no entra: entra lo que abonaron en este turno.
+  const abonos = cat('Abonos de clientes', 'ingreso');
+  for (const a of resumen.abonos.lista) {
+    agregar('ingreso', a.monto, a.metodo === 'transferencia' ? a.cuenta_dinero_id : a.metodo === 'tarjeta' ? datafonoId || efectivoId : efectivoId, abonos, `Abono de ${a.cliente} ${dia}`);
+  }
+  const { rows: gastos } = await db.query(
+    `SELECT monto::float AS monto, descripcion, categoria_id, pedido_proveedor_id, pago_empleado_id FROM gastos_caja WHERE turno_caja_id = $1 AND NOT anulado`, [turno.id]);
+  for (const g of gastos) {
+    agregar('egreso', g.monto, efectivoId, g.categoria_id || cat('Gastos de caja', 'egreso'), `Caja ${dia}: ${g.descripcion}`, g.pedido_proveedor_id, g.pago_empleado_id);
+  }
+  // Propinas que llegaron por tarjeta o transferencia: entran a la cuenta,
+  // pero son del equipo (las de efectivo se reparten en el local).
+  const propinas = cat('Propinas del equipo', 'ingreso');
+  agregar('ingreso', resumen.propinas.tarjeta, datafonoId || efectivoId, propinas, `Propinas con tarjeta ${dia} (del equipo)`);
+  for (const t of resumen.propinas.transferencias) agregar('ingreso', t.total, t.cuenta_dinero_id, propinas, `Propinas por transferencia ${dia} (del equipo)`);
+  const diferencia = Number(turno.efectivo_contado) - Number(turno.efectivo_esperado);
+  if (diferencia > 0.5) agregar('ingreso', diferencia, efectivoId, cat('Sobrante de caja', 'ingreso'), `Sobrante caja ${dia}`);
+  if (diferencia < -0.5) agregar('egreso', -diferencia, efectivoId, cat('Faltante de caja', 'egreso'), `Faltante caja ${dia}`);
+
+  for (const m of movs) {
+    await db.query(
+      `INSERT INTO movimientos (tipo, monto, fecha, cuenta_id, negocio_id, categoria_id, descripcion, turno_caja_id, usuario_id, pedido_proveedor_id, pago_empleado_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+      [m.tipo, m.monto, fecha, m.cuentaId, turno.negocio_id, m.categoria, m.descripcion.slice(0, 200), turno.id, turno.cerrado_por, m.pedidoId, m.pagoId]
+    );
+  }
+  await db.query(`UPDATE turnos_caja SET estado = 'recibido', recibido_en = now() WHERE id = $1`, [turno.id]);
+  return movs.length;
+}
+
+// Cierres de antes, cuando Yoni tenía que confirmarlos: se registran una vez.
+async function registrarCierresPendientes() {
+  const { rows } = await pool.query(`SELECT id FROM turnos_caja WHERE estado = 'cerrado' ORDER BY id`);
+  for (const { id } of rows) {
+    await transaccion(async db => {
+      const { rows: [turno] } = await db.query(`SELECT * FROM turnos_caja WHERE id = $1 AND estado = 'cerrado' FOR UPDATE`, [id]);
+      if (turno) await registrarCierre(db, turno, await resumenTurno(db, turno));
+    });
+  }
+  return rows.length;
+}
+
 r.post('/cerrar', h(async (req, res) => {
   const negocioId = negocioPermitido(req);
   // Yoni cuenta la caja; el encargado solo dice cuánto entrega (la base se queda).
@@ -918,11 +1004,13 @@ r.post('/cerrar', h(async (req, res) => {
   await transaccion(async db => {
     const { rows: [turno] } = await db.query(
       `SELECT * FROM turnos_caja WHERE negocio_id = $1 AND estado = 'abierto' FOR UPDATE`, [negocioId]);
-    if (!turno) {
-      // Reenvío desde la cola: si ese turno ya quedó cerrado, ok.
-      if (/^\d+$/.test(String(req.body.turno_id || ''))) {
+    const pedido = /^\d+$/.test(String(req.body.turno_id || '')) ? Number(req.body.turno_id) : null;
+    if (!turno || (pedido && pedido !== turno.id)) {
+      // Reenvío desde la cola: si ese turno ya quedó cerrado, ok (y no se toca
+      // la caja de hoy con un cierre de ayer que llegó tarde).
+      if (pedido) {
         const { rows } = await db.query(
-          `SELECT id FROM turnos_caja WHERE id = $1 AND negocio_id = $2 AND estado <> 'abierto'`, [req.body.turno_id, negocioId]);
+          `SELECT id FROM turnos_caja WHERE id = $1 AND negocio_id = $2 AND estado <> 'abierto'`, [pedido, negocioId]);
         if (rows[0]) return res.json({ ok: true, id: rows[0].id });
       }
       throw new ErrorNegocio('La caja no está abierta');
@@ -945,19 +1033,20 @@ r.post('/cerrar', h(async (req, res) => {
     const contado = !porEntrega ? cifra : cifra === 0 ? Math.max(0, Math.min(base, resumen.efectivo_esperado)) : base + cifra;
     // La base se queda en el negocio; lo demás se le entrega a Yoni.
     const entregado = Math.max(0, contado - base);
-    await db.query(
+    const { rows: [cerrado] } = await db.query(
       `UPDATE turnos_caja SET estado = 'cerrado', cerrado_en = now(), cerrado_por = $2,
          efectivo_contado = $3, efectivo_esperado = $4, base_que_queda = $5, efectivo_entregado = $6, notas_cierre = $7
-       WHERE id = $1`,
+       WHERE id = $1 RETURNING *`,
       [turno.id, req.usuario.id, contado, resumen.efectivo_esperado, Math.min(base, contado), entregado,
        req.body.notas?.trim()?.slice(0, 500) || null]
     );
+    await registrarCierre(db, cerrado, resumen);
     const diferencia = Math.round(contado - resumen.efectivo_esperado);
     const { rows: [neg] } = await db.query('SELECT nombre FROM negocios WHERE id = $1', [negocioId]);
     const plata = n => '$' + Math.round(n).toLocaleString('es-CO');
     avisar({ admins: true }, {
       titulo: `${neg.nombre} cerró caja`,
-      cuerpo: `Vendió ${plata(resumen.ventas_total)}${resumen.por_metodo.fiado > 0 ? ` (fiado ${plata(resumen.por_metodo.fiado)})` : ''} · te entrega ${plata(entregado)} en efectivo` +
+      cuerpo: `Vendió ${plata(resumen.ventas_total)}${resumen.por_metodo.fiado > 0 ? ` (fiado ${plata(resumen.por_metodo.fiado)})` : ''} · te deben entregar ${plata(entregado)} en efectivo` +
         (diferencia < 0 ? ` · faltaron ${plata(-diferencia)}` : diferencia > 0 ? ` · sobraron ${plata(diferencia)}` : ' · cuadró'),
       url: '/caja', etiqueta: `cierre-${turno.id}`,
     });
@@ -965,7 +1054,7 @@ r.post('/cerrar', h(async (req, res) => {
   });
 }));
 
-// ---------- recepción (Yoni) ----------
+// ---------- cierres anteriores (Yoni) ----------
 r.get('/turnos', requiereRol('admin'), h(async (req, res) => {
   const params = [];
   let filtro = '';
@@ -973,6 +1062,8 @@ r.get('/turnos', requiereRol('admin'), h(async (req, res) => {
     params.push(req.query.estado);
     filtro = `AND t.estado = $${params.length}`;
   }
+  if (req.query.cerrados) filtro += ` AND t.estado <> 'abierto'`;
+  if (req.query.recientes) filtro += ` AND t.cerrado_en > now() - interval '36 hours'`;
   if (/^\d+$/.test(req.query.negocio_id || '')) {
     params.push(Number(req.query.negocio_id));
     filtro += ` AND t.negocio_id = $${params.length}`;
@@ -984,7 +1075,7 @@ r.get('/turnos', requiereRol('admin'), h(async (req, res) => {
             t.notas_cierre, ua.nombre AS abierto_por, uc.nombre AS cerrado_por
      FROM turnos_caja t JOIN negocios n ON n.id = t.negocio_id
      LEFT JOIN usuarios ua ON ua.id = t.abierto_por LEFT JOIN usuarios uc ON uc.id = t.cerrado_por
-     WHERE true ${filtro} ORDER BY t.abierto_en DESC LIMIT 60`, params);
+     WHERE true ${filtro} ORDER BY COALESCE(t.cerrado_en, t.abierto_en) DESC LIMIT 60`, params);
   res.json(rows);
 }));
 
@@ -1008,65 +1099,18 @@ r.get('/turnos/:id', requiereRol('admin'), h(async (req, res) => {
   });
 }));
 
-// Yoni confirma que recibió la plata: se crean los movimientos de Finanzas.
+// Los celulares con la versión anterior todavía tienen el botón "Recibí".
 r.post('/turnos/:id/recibir', requiereRol('admin'), h(async (req, res) => {
   await transaccion(async db => {
     const { rows: [turno] } = await db.query('SELECT * FROM turnos_caja WHERE id = $1 FOR UPDATE', [req.params.id]);
     if (!turno) throw new ErrorNegocio('No existe', 404);
     if (turno.estado === 'recibido') return res.json({ ok: true, ya_recibido: true });
     if (turno.estado !== 'cerrado') throw new ErrorNegocio('Primero hay que cerrar la caja');
-
-    const resumen = await resumenTurno(db, turno);
-    const { rows: cuentas } = await db.query('SELECT id, tipo FROM cuentas_dinero WHERE activo ORDER BY orden, id');
-    const { rows: cats } = await db.query('SELECT id, nombre, tipo FROM categorias_movimiento');
-    const cat = (nombre, tipo) => cats.find(c => c.nombre === nombre && c.tipo === tipo)?.id || null;
-    const efectivoId = cuentas.find(c => c.tipo === 'efectivo')?.id;
-    const datafonoId = cuentas.find(c => c.tipo === 'datafono')?.id;
-    if (!efectivoId) throw new ErrorNegocio('Falta la cuenta de Efectivo');
-
-    const fecha = turno.cerrado_en;
-    const dia = new Date(turno.abierto_en).toLocaleDateString('es-CO', { timeZone: 'America/Bogota', day: 'numeric', month: 'short' });
-    const movs = [];
-    const agregar = (tipo, monto, cuentaId, categoria, descripcion, pedidoId = null, pagoId = null) => {
-      if (monto > 0.5 && cuentaId) movs.push({ tipo, monto, cuentaId, categoria, descripcion, pedidoId, pagoId });
-    };
-    const ventas = cat('Ventas del día', 'ingreso');
-    agregar('ingreso', resumen.por_metodo.efectivo, efectivoId, ventas, `Ventas en efectivo ${dia}`);
-    agregar('ingreso', resumen.por_metodo.tarjeta, datafonoId || efectivoId, ventas, `Ventas con tarjeta ${dia}`);
-    for (const t of resumen.transferencias_por_cuenta) {
-      agregar('ingreso', t.total, t.cuenta_dinero_id, ventas, `Transferencias ${dia}`);
-    }
-    // Lo fiado no entra: entra lo que abonaron en este turno.
-    const abonos = cat('Abonos de clientes', 'ingreso');
-    for (const a of resumen.abonos.lista) {
-      agregar('ingreso', a.monto, a.metodo === 'transferencia' ? a.cuenta_dinero_id : a.metodo === 'tarjeta' ? datafonoId || efectivoId : efectivoId, abonos, `Abono de ${a.cliente} ${dia}`);
-    }
-    const { rows: gastos } = await db.query(
-      `SELECT monto::float AS monto, descripcion, categoria_id, pedido_proveedor_id, pago_empleado_id FROM gastos_caja WHERE turno_caja_id = $1 AND NOT anulado`, [turno.id]);
-    for (const g of gastos) {
-      agregar('egreso', g.monto, efectivoId, g.categoria_id || cat('Gastos de caja', 'egreso'), `Caja ${dia}: ${g.descripcion}`, g.pedido_proveedor_id, g.pago_empleado_id);
-    }
-    // Propinas que llegaron por tarjeta o transferencia: entran a la cuenta,
-    // pero son del equipo (las de efectivo se reparten en el local).
-    const propinas = cat('Propinas del equipo', 'ingreso');
-    agregar('ingreso', resumen.propinas.tarjeta, datafonoId || efectivoId, propinas, `Propinas con tarjeta ${dia} (del equipo)`);
-    for (const t of resumen.propinas.transferencias) agregar('ingreso', t.total, t.cuenta_dinero_id, propinas, `Propinas por transferencia ${dia} (del equipo)`);
-    const diferencia = Number(turno.efectivo_contado) - Number(turno.efectivo_esperado);
-    if (diferencia > 0.5) agregar('ingreso', diferencia, efectivoId, cat('Sobrante de caja', 'ingreso'), `Sobrante caja ${dia}`);
-    if (diferencia < -0.5) agregar('egreso', -diferencia, efectivoId, cat('Faltante de caja', 'egreso'), `Faltante caja ${dia}`);
-
-    for (const m of movs) {
-      await db.query(
-        `INSERT INTO movimientos (tipo, monto, fecha, cuenta_id, negocio_id, categoria_id, descripcion, turno_caja_id, usuario_id, pedido_proveedor_id, pago_empleado_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
-        [m.tipo, m.monto, fecha, m.cuentaId, turno.negocio_id, m.categoria, m.descripcion.slice(0, 200), turno.id, req.usuario.id, m.pedidoId, m.pagoId]
-      );
-    }
-    await db.query(`UPDATE turnos_caja SET estado = 'recibido', recibido_por = $2, recibido_en = now() WHERE id = $1`,
-      [turno.id, req.usuario.id]);
-    res.json({ ok: true, movimientos: movs.length });
+    if (await registrarCierre(db, turno, await resumenTurno(db, turno)) === null) throw new ErrorNegocio('Falta la cuenta de Efectivo');
+    res.json({ ok: true });
   });
 }));
 
 module.exports = r;
 module.exports.resumenTurno = resumenTurno;
+module.exports.registrarCierresPendientes = registrarCierresPendientes;

@@ -366,8 +366,11 @@ a { color: inherit; text-decoration: none; }
 .resultado-cuadre.falta { background: color-mix(in srgb, var(--negativo) 15%, transparent); color: var(--negativo); }
 textarea.campo { resize: vertical; }
 .nota { font-style: italic; color: var(--tenue); background: var(--superficie-2); padding: 10px 12px; border-radius: 12px; }
-.por-recibir { border-color: var(--amarillo); background: var(--amarillo-suave); }
-.por-recibir h3 { color: var(--amarillo-texto); display: flex; align-items: center; gap: 6px; }
+.cierres-caja h3 { display: flex; align-items: center; gap: 6px; }
+.cierre-dia::first-letter { text-transform: uppercase; }
+.caja-de-antes { border-color: var(--amarillo); background: var(--amarillo-suave); }
+.caja-de-antes h3 { color: var(--amarillo-texto); }
+.caja-de-antes p { margin: 0 0 10px; }
 .anulado-suave { opacity: .5; }
 .interruptor { display: flex; align-items: center; gap: 10px; margin: 14px 0 4px; font-size: 14px; }
 .interruptor input { width: 20px; height: 20px; accent-color: var(--primario-oscuro); }

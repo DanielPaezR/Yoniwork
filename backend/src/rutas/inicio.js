@@ -83,7 +83,7 @@ r.get('/inicio', requiereRol('admin'), async (req, res) => {
       };
     } else if (t && t.dia === hoy) {
       const v = dias[dias.length - 1];
-      caja = { estado: t.estado === 'recibido' ? 'recibida' : 'cerrada', ventas: v.ventas, cuentas: v.cuentas };
+      caja = { estado: 'cerrada', ventas: v.ventas, cuentas: v.cuentas };
     }
     const cierre = cierres.rows.find(x => x.negocio_id === n.id) || null;
     const mios = platos.rows.filter(p => p.negocio_id === n.id && p.semana > 0)
@@ -119,11 +119,9 @@ async function avisosPara(usuario) {
 
   const [cajas, barra, reservas] = await Promise.all([
     pool.query(
-      `SELECT t.id, t.negocio_id, t.estado, t.abierto_en, t.efectivo_entregado::float AS entregado,
-              (t.efectivo_contado - t.efectivo_esperado)::float AS diferencia
-       FROM turnos_caja t WHERE t.negocio_id = ANY($1)
-         AND ((t.estado = 'abierto' AND t.abierto_en < now() - interval '${HORAS_OLVIDADA} hours') OR ($2 AND t.estado = 'cerrado'))
-       ORDER BY t.abierto_en`, [ids, esAdmin]),
+      `SELECT t.id, t.negocio_id, t.abierto_en FROM turnos_caja t
+       WHERE t.negocio_id = ANY($1) AND t.estado = 'abierto' AND t.abierto_en < now() - interval '${HORAS_OLVIDADA} hours'
+       ORDER BY t.abierto_en`, [ids]),
     pool.query(
       `SELECT n.id AS negocio_id,
               (SELECT COUNT(DISTINCT i.cuenta_id) FROM cuenta_items i JOIN cuentas_mesa c ON c.id = i.cuenta_id
@@ -138,14 +136,8 @@ async function avisosPara(usuario) {
 
   for (const t of cajas.rows) {
     const n = de(t.negocio_id);
-    if (t.estado === 'abierto') {
-      const fecha = new Date(t.abierto_en).toLocaleString('es-CO', { timeZone: 'America/Bogota', weekday: 'short', hour: 'numeric', minute: '2-digit' });
-      agregar('rojo', `caja-olvidada-${t.id}`, `${n.nombre}: la caja sigue abierta`, `Abierta desde el ${fecha} · hay que cerrarla y entregar cuentas`, '/caja', n);
-    } else {
-      const dif = Math.round(t.diferencia || 0);
-      agregar(dif < 0 ? 'rojo' : 'amarillo', `caja-recibir-${t.id}`, `${n.nombre} entregó la caja`,
-        `Recibe ${pesos(t.entregado || 0)} en efectivo${dif < 0 ? ` · faltaron ${pesos(-dif)}` : dif > 0 ? ` · sobraron ${pesos(dif)}` : ' · cuadró'}`, '/caja', n);
-    }
+    const fecha = new Date(t.abierto_en).toLocaleString('es-CO', { timeZone: 'America/Bogota', weekday: 'short', hour: 'numeric', minute: '2-digit' });
+    agregar('rojo', `caja-olvidada-${t.id}`, `${n.nombre}: la caja sigue abierta`, `Abierta desde el ${fecha} · ciérrala para poder abrir la de hoy`, '/caja', n);
   }
   for (const b of barra.rows) {
     const n = de(b.negocio_id);

@@ -65,6 +65,9 @@ async function iniciar() {
   const port = process.env.PORT || 5000;
   app.listen(port, () => console.log(`🚀 YoniWork escuchando en el puerto ${port}`));
   iniciarProgramador();
+  require('./src/rutas/caja').registrarCierresPendientes()
+    .then(n => n && console.log(`Cierres registrados en Finanzas: ${n}`))
+    .catch(e => console.error('Cierres pendientes:', e.message));
 }
 
 iniciar().catch(e => {
