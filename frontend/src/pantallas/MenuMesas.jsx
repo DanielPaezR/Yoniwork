@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import Cabecera from '../componentes/Cabecera'
 import { useNavigate } from 'react-router-dom'
-import { Plus, X, QrCode, Camera, ImageOff, Trash2, ChefHat, Sparkles } from 'lucide-react'
+import { Plus, X, QrCode, Camera, ImageOff, Trash2, ChefHat, Sparkles, ChevronDown } from 'lucide-react'
 import { ingredientesDeTexto } from '../servicios/platos'
 import EnlaceCocina from '../componentes/EnlaceCocina'
 import { achicarFoto } from '../servicios/fotos'
@@ -219,7 +219,6 @@ function EditarPlato({ plato, categorias, negocioId, alCerrar, alGuardar }) {
             : <button type="button" className="foto-vacia" onClick={() => selector.current.click()} disabled={preparando}>
                 <Camera size={28} />
                 <strong>{preparando ? 'Preparando la foto…' : 'Agregar foto'}</strong>
-                <small>Toma una foto o elígela de la galería. Sale en el menú QR.</small>
               </button>}
           {vista && (
             <div className="foto-acciones">
@@ -239,43 +238,34 @@ function EditarPlato({ plato, categorias, negocioId, alCerrar, alGuardar }) {
         )}
         {plato.es_menu_dia && (<>
           <label className="campo-etiquetado">
-            <span>Precio de solo la sopa (sin seco)</span>
-            <input className="campo" inputMode="numeric" placeholder="Vacío cobra lo del menú completo" value={soloSopa ? '$ ' + conPuntos(soloSopa) : ''}
+            <span>Solo la sopa</span>
+            <input className="campo" inputMode="numeric" placeholder="Igual al menú completo" value={soloSopa ? '$ ' + conPuntos(soloSopa) : ''}
               onChange={e => setSoloSopa(aNumero(e.target.value))} />
           </label>
           <label className="campo-etiquetado">
-            <span>Precio de solo el seco (sin sopa)</span>
-            <input className="campo" inputMode="numeric" placeholder="Vacío cobra lo del menú completo" value={soloSeco ? '$ ' + conPuntos(soloSeco) : ''}
+            <span>Solo el seco</span>
+            <input className="campo" inputMode="numeric" placeholder="Igual al menú completo" value={soloSeco ? '$ ' + conPuntos(soloSeco) : ''}
               onChange={e => setSoloSeco(aNumero(e.target.value))} />
-            <small className="tenue">Una sopa fija (frijoles) tiene su precio en su propio plato, y con seco se suman.</small>
           </label>
           {(() => {
             const menu = presentaciones[0]?.precio || precio, suma = (soloSopa || menu) + (soloSeco || menu)
-            return menu > 0 && suma !== menu && <p className="aviso pequeño">En la mesa la sopa y el seco se anotan sueltos: juntos suman $ {conPuntos(suma)}, y el menú vale $ {conPuntos(menu)}.</p>
+            return menu > 0 && suma !== menu && <p className="aviso pequeño">Sopa y seco suman $ {conPuntos(suma)}; el menú vale $ {conPuntos(menu)}.</p>
           })()}
           <div className="campo-etiquetado">
-            <span>Secos que valen distinto (tilapia, trucha…)</span>
+            <span>Secos con otro precio</span>
             {preciosSecos.map((x, k) => (
               <div key={k} className="fila">
                 <input className="campo crece" placeholder="Ej. Tilapia" aria-label="Nombre del seco" value={x.nombre} onChange={e => setPreciosSecos(l => l.map((y, j) => (j === k ? { ...y, nombre: e.target.value } : y)))} />
-                <input className="campo crece" inputMode="numeric" placeholder="Precio solo" aria-label="Precio del seco" value={x.precio ? '$ ' + conPuntos(x.precio) : ''} onChange={e => setPreciosSecos(l => l.map((y, j) => (j === k ? { ...y, precio: aNumero(e.target.value) } : y)))} />
+                <input className="campo crece" inputMode="numeric" placeholder="$ precio" aria-label="Precio del seco" value={x.precio ? '$ ' + conPuntos(x.precio) : ''} onChange={e => setPreciosSecos(l => l.map((y, j) => (j === k ? { ...y, precio: aNumero(e.target.value) } : y)))} />
                 <button type="button" className="icono" aria-label="Quitar ese precio" onClick={() => setPreciosSecos(l => l.filter((_, j) => j !== k))}><X size={18} /></button>
               </div>
             ))}
             <button type="button" className="boton chico" onClick={() => setPreciosSecos(l => [...l, { nombre: '', precio: 0 }])}>+ Agregar un seco</button>
-            <small className="tenue">Es el precio del seco solo. Aplica a todo seco que lleve esa palabra en el nombre; con sopa se suma la diferencia.</small>
           </div></>
         )}
-        <input className="campo" placeholder="Descripción (opcional, para el menú QR)" value={descripcion} onChange={e => setDescripcion(e.target.value)} />
-        <label className="campo-etiquetado">
-          <span>Se compra afuera a (opcional)</span>
-          <input className="campo" inputMode="numeric" placeholder="Ej. el café: $ lo que cuesta allá" value={costoAfuera ? '$ ' + conPuntos(costoAfuera) : ''}
-            onChange={e => setCostoAfuera(aNumero(e.target.value))} />
-          <small className="tenue">Si se trae de otro negocio para revender, en "Mi día" sale cuánto hay que pagar allá por lo vendido.</small>
-        </label>
+        <input className="campo" placeholder="Descripción (opcional)" value={descripcion} onChange={e => setDescripcion(e.target.value)} />
 
-        <h3>Presentaciones</h3>
-        <small className="tenue">Ej: Normal y Media porción, Personal y Familiar. Si se vende de una sola forma, no agregues ninguna.</small>
+        <Seccion titulo="Presentaciones" ejemplo="normal, media" resumen={lista(presentaciones)}>
         {presentaciones.map((p, k) => (
           <div key={k} className="fila opcion-fila">
             <input className="campo crece" placeholder={k === 0 ? 'Normal' : 'Media'} value={p.nombre}
@@ -290,19 +280,19 @@ function EditarPlato({ plato, categorias, negocioId, alCerrar, alGuardar }) {
         ))}
         <button className="boton chico" onClick={() => cambiarOpciones(() => setPresentaciones(l => [
           ...l, ...(l.length === 0 ? [{ nombre: 'Normal', precio }] : []), { nombre: '', precio: 0 }]))}>
-          <Plus size={14} /> {presentaciones.length ? 'Otra presentación' : 'Tiene varias presentaciones'}
+          <Plus size={14} /> Agregar
         </button>
+        </Seccion>
 
-        <h3>Opciones para elegir una</h3>
-        <small className="tenue">Ej: el sabor de la gaseosa o del jugo, la proteína de la porción (res, cerdo, pollo). Quien pide tiene que elegir una de cada grupo. El recargo es opcional.</small>
+        <Seccion titulo="Para elegir" ejemplo="sabor, carne" resumen={lista(ingredientes.filter(g => g.tipo === 'opcion'))}>
         <ListaOpciones ingredientes={ingredientes} cambiar={f => cambiarOpciones(() => setIngredientes(f))} />
+        </Seccion>
 
-        <h3>Ingredientes que se pueden quitar</h3>
-        <small className="tenue">El mesero los toca para pedir "sin cebolla", "sin huevo"…</small>
+        <Seccion titulo="Se puede quitar" ejemplo="cebolla" resumen={lista(ingredientes.filter(g => g.tipo === 'quitar'))}>
         <ListaIngredientes tipo="quitar" ingredientes={ingredientes} presentaciones={presentaciones}
           cambiar={f => cambiarOpciones(() => setIngredientes(f))} />
         <div className="fila opcion-fila">
-          <input className="campo crece" placeholder="Ej: cebolla, tomate, salsa (separa con comas)" value={nuevoIng}
+          <input className="campo crece" placeholder="Cebolla, tomate…" value={nuevoIng}
             onChange={e => setNuevoIng(e.target.value)}
             onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); agregarIngredientes(nuevoIng) } }} />
           <button className="boton" onClick={() => agregarIngredientes(nuevoIng)} aria-label="Agregar ingrediente"><Plus size={16} /></button>
@@ -312,31 +302,40 @@ function EditarPlato({ plato, categorias, negocioId, alCerrar, alGuardar }) {
             <Sparkles size={14} /> Sacarlos de la descripción
           </button>
         )}
+        </Seccion>
 
-        <h3>Adiciones (se cobran aparte)</h3>
-        <small className="tenue">Ej: huevo adicional $2.500, queso extra $3.000.</small>
+        <Seccion titulo="Adiciones con precio" ejemplo="huevo, queso" resumen={lista(ingredientes.filter(g => g.tipo === 'extra'))}>
         <ListaIngredientes tipo="extra" ingredientes={ingredientes} presentaciones={presentaciones}
           cambiar={f => cambiarOpciones(() => setIngredientes(f))} />
         <button className="boton chico" onClick={() => cambiarOpciones(() => setIngredientes(l => [...l, { nombre: '', tipo: 'extra', precio: 0, en: null }]))}>
-          <Plus size={14} /> Adición
+          <Plus size={14} /> Agregar
         </button>
-        <h3>Categoría</h3>
+        </Seccion>
+
+        <Seccion titulo="Categoría" resumen={categorias.find(c => c.id === categoria)?.nombre} abierta={!categoria}>
         <div className="chips">
           {categorias.map(c => (
             <button key={c.id} className={`chip ${categoria === c.id ? 'activo' : ''}`} onClick={() => setCategoria(c.id)}>{c.nombre}</button>
           ))}
         </div>
+        </Seccion>
+
+        <Seccion titulo="Se compra afuera" ejemplo="el café" resumen={costoAfuera ? '$ ' + conPuntos(costoAfuera) : ''}>
+          <input className="campo" inputMode="numeric" placeholder="$ lo que cuesta allá" aria-label="Costo de comprarlo afuera" value={costoAfuera ? '$ ' + conPuntos(costoAfuera) : ''}
+            onChange={e => setCostoAfuera(aNumero(e.target.value))} />
+        </Seccion>
+
         <label className="interruptor">
           <input type="checkbox" checked={disponible} onChange={e => setDisponible(e.target.checked)} />
-          <span>Disponible (si se acaba, apágalo)</span>
+          <span>Disponible</span>
         </label>
         <label className="interruptor">
           <input type="checkbox" checked={conBebida} onChange={e => setConBebida(e.target.checked)} />
-          <span>Incluye la bebida del día (cada persona elige cuál)</span>
+          <span>Incluye la bebida del día</span>
         </label>
         <label className="interruptor">
           <input type="checkbox" checked={fijoDia} onChange={e => setFijoDia(e.target.checked)} />
-          <span>Va todos los días en los botones del menú del día</span>
+          <span>Fijo en el menú del día</span>
         </label>
         {fijoDia && (
           <div className="chips">
@@ -347,16 +346,27 @@ function EditarPlato({ plato, categorias, negocioId, alCerrar, alGuardar }) {
         )}
         {fijoDia && fijoTipo === 'sopa' && (
           <label className="campo-etiquetado">
-            <span>Precio de solo la sopa (sin seco)</span>
-            <input className="campo" inputMode="numeric" placeholder="Si lo dejas vacío, vale lo de la carta" value={soloSopa ? '$ ' + conPuntos(soloSopa) : ''}
+            <span>Precio sin seco</span>
+            <input className="campo" inputMode="numeric" placeholder="Igual al precio" value={soloSopa ? '$ ' + conPuntos(soloSopa) : ''}
               onChange={e => setSoloSopa(aNumero(e.target.value))} />
-            <small className="tenue">Con seco vale el precio de arriba.</small>
           </label>
         )}
         <button className="boton primario grande" onClick={guardar} disabled={guardando || preparando}>{guardando ? 'Guardando…' : 'Guardar'}</button>
         {!plato.nuevo && <button className="boton peligro grande" onClick={eliminar}>Quitar del menú</button>}
       </div>
     </div>
+  )
+}
+
+const lista = l => l.map(x => x.nombre.trim()).filter(Boolean).join(', ')
+
+// Un renglón con lo que ya tiene; al tocarlo se abre para editarlo.
+function Seccion({ titulo, resumen, ejemplo = '', abierta = false, children }) {
+  return (
+    <details className="seccion-plato" open={abierta || undefined}>
+      <summary><strong>{titulo}</strong><small className={`crece ${resumen ? '' : 'ejemplo'}`}>{resumen || (ejemplo && `ej. ${ejemplo}`)}</small><ChevronDown size={18} /></summary>
+      <div>{children}</div>
+    </details>
   )
 }
 
@@ -393,7 +403,7 @@ function ListaOpciones({ ingredientes, cambiar }) {
             <div key={k} className="fila opcion-fila">
               <input className="campo crece" value={g.nombre} placeholder={grupo.toLowerCase().startsWith('prote') ? 'Res' : 'Mora'}
                 onChange={e => poner(k, { nombre: e.target.value })} />
-              <input className="campo precio-corto" inputMode="numeric" placeholder="+ $ (opcional)" value={g.precio ? '$ ' + conPuntos(g.precio) : ''}
+              <input className="campo precio-corto" inputMode="numeric" placeholder="+ $" value={g.precio ? '$ ' + conPuntos(g.precio) : ''}
                 onChange={e => poner(k, { precio: aNumero(e.target.value) })} />
               <button className="icono" aria-label="Quitar opción" onClick={() => cambiar(l => l.filter((_, j) => j !== k))}><X size={16} /></button>
             </div>
@@ -401,7 +411,7 @@ function ListaOpciones({ ingredientes, cambiar }) {
           <button className="boton chico" onClick={() => otraOpcion(grupo)}><Plus size={14} /> Otra opción</button>
         </div>
       ))}
-      <button className="boton chico" onClick={nuevoGrupo}><Plus size={14} /> {grupos.length ? 'Otro grupo' : 'Tiene opciones (sabores, proteína…)'}</button>
+      <button className="boton chico" onClick={nuevoGrupo}><Plus size={14} /> {grupos.length ? 'Otro grupo' : 'Agregar'}</button>
     </>
   )
 }

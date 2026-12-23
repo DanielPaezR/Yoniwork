@@ -1966,3 +1966,15 @@ body:has(.carta-tema-noche) { --c-fondo-body: #110f1a; }
 .bebidas-carta { border-top: 1px solid var(--borde); padding-top: 10px; }
 .bebidas-carta summary { cursor: pointer; font-weight: 700; padding: 4px 0; }
 .bebidas-carta .hoy-botones { margin-top: 8px; }
+
+/* Editar un plato: cada bloque en un renglón que se abre */
+.seccion-plato { border: 1px solid var(--borde); border-radius: 12px; margin-top: 8px; }
+.seccion-plato summary { display: flex; align-items: center; gap: 10px; padding: 12px 14px; cursor: pointer; list-style: none; }
+.seccion-plato summary::-webkit-details-marker { display: none; }
+.seccion-plato summary small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; color: var(--texto); }
+.seccion-plato summary small.ejemplo { color: var(--tenue); opacity: .75; }
+.seccion-plato summary svg { flex: none; color: var(--tenue); transition: transform .15s; }
+.seccion-plato[open] summary svg { transform: rotate(180deg); }
+.seccion-plato > div { padding: 0 14px 14px; display: flex; flex-direction: column; gap: 6px; }
+.seccion-plato > div .opcion-fila, .seccion-plato > div .campo { margin: 0; }
+.hoja .foto-vacia { aspect-ratio: auto; height: 92px; }
