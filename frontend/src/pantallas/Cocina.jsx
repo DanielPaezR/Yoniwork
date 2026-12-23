@@ -396,11 +396,9 @@ export default function Cocina() {
             <section key={c.clave} data-clave={c.clave} onClick={() => (nuevas.includes(c.clave) || cambios.includes(c.clave)) && visto(c.clave)}
               className={`comanda color-${colores.current[c.clave]} ${m >= 25 ? 'tarde' : m >= 15 ? 'demora' : ''} ${nuevas.includes(c.clave) ? 'nueva' : ''} ${cambios.includes(c.clave) ? 'cambiada' : ''} ${c.domicilio ? 'domicilio' : ''}`}>
               <div className="comanda-cabeza">
-                <Icono size={16} className="comanda-icono" />
-                <div className="crece">
-                  <strong>{nombreDe(c)}</strong>
-                  <small>{[c.numero && `Comanda #${c.numero}`, c.domicilio ? 'Domicilio' : c.origen === 'qr' ? 'Pedido por QR' : null, c.zona].filter(Boolean).join(' · ')}</small>
-                </div>
+                {/* El nombre va solo en su renglón y completo: es lo que más importa. */}
+                <strong><Icono size={16} className="comanda-icono" /> {nombreDe(c)}</strong>
+                <small className="crece">{[c.numero && `#${c.numero}`, c.domicilio ? 'Domicilio' : c.origen === 'qr' ? 'Pedido por QR' : null, c.zona].filter(Boolean).join(' · ')}</small>
                 <span className="comanda-min">{m >= 25 ? '⏰ TARDE ' : m >= 15 ? '⏰ ' : ''}{m < 60 ? <><b>{m}</b> min</> : <><b>{Math.floor(m / 60)}</b> h {m % 60 ? `${m % 60} min` : ''}</>}</span>
               </div>
               {nuevas.includes(c.clave) ? <span className="comanda-nueva">NUEVO</span> : cambios.includes(c.clave) && <span className="comanda-nueva cambio">{masNuevo(c) ? 'ADICIONAL' : 'CAMBIÓ'}</span>}
