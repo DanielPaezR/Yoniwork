@@ -43,7 +43,7 @@ export default function Ayuda() {
       </header>
       {error && <p className="error ayuda-mensaje">{error}</p>}
       {!url && !error && <p className="tenue ayuda-mensaje">Abriendo el tutorial…</p>}
-      {url && <iframe key={url} src={url} title="Tutorial de YoniWork" />}
+      {url && <iframe key={url} src={url} title="Tutorial de BossUp" />}
     </div>
   )
 }

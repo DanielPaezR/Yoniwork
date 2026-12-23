@@ -48,7 +48,7 @@ export default function ActivarNotificaciones({ invitacion = false, texto }) {
       </div>
       {s === 'ios-instalar' && <p className="tenue">En iPhone, primero instala la app: en Safari toca Compartir → <b>Agregar a inicio</b>, ábrela desde ese ícono y vuelve aquí.</p>}
       {s === 'no' && <p className="tenue">Este navegador no permite notificaciones. Usa Chrome en Android o Safari en iPhone (con la app instalada).</p>}
-      {s === 'ok' && permiso() === 'denied' && <p className="tenue">Las bloqueaste antes. Ve a los ajustes del navegador → Notificaciones → permite YoniWork, y vuelve a tocar Activar.</p>}
+      {s === 'ok' && permiso() === 'denied' && <p className="tenue">Las bloqueaste antes. Ve a los ajustes del navegador → Notificaciones → permite BossUp, y vuelve a tocar Activar.</p>}
       {s === 'ok' && !activas && permiso() !== 'denied' && <p className="tenue">Te llegan aunque la app esté cerrada: {sesion.usuario()?.rol === 'admin' ? 'cierres de caja, pagos que vencen, cajas que quedaron abiertas y el resumen de la mañana.' : 'pedidos por QR, mesas llamando, las reservas del día y si la caja quedó abierta.'}</p>}
       {mensaje && <p className="aviso">{mensaje}</p>}
       {s === 'ok' && (

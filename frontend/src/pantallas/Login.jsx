@@ -44,7 +44,7 @@ export default function Login({ alEntrar }) {
 
       <div className="login-marca">
         <img src="/logo.svg" alt="" width="88" height="88" />
-        <h1>YoniWork</h1>
+        <h1>BossUp</h1>
         <p>Tus negocios, en orden y en el bolsillo</p>
       </div>
 

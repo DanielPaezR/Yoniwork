@@ -27,7 +27,7 @@ function llavePublica() {
       ({ publicKey: publica, privateKey: privada } = JSON.parse(fila.valor));
     }
     const dominio = process.env.RAILWAY_PUBLIC_DOMAIN;
-    const asunto = process.env.VAPID_SUBJECT || (dominio ? `https://${dominio}` : 'mailto:avisos@yoniwork.app');
+    const asunto = process.env.VAPID_SUBJECT || (dominio ? `https://${dominio}` : 'mailto:avisos@bossup.app');
     webpush.setVapidDetails(asunto, publica, privada);
     return publica;
   })().catch(e => { llavesListas = null; throw e; });

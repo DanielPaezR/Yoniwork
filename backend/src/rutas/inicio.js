@@ -260,7 +260,7 @@ r.post('/push/quitar', async (req, res) => {
 
 r.post('/push/probar', async (req, res) => {
   const x = await enviar({ usuarios: [req.usuario.id] }, {
-    titulo: '¡Listo! 🔔', cuerpo: 'Así te van a llegar los avisos de YoniWork.', url: '/avisos', etiqueta: 'prueba', urgente: true,
+    titulo: '¡Listo! 🔔', cuerpo: 'Así te van a llegar los avisos de BossUp.', url: '/avisos', etiqueta: 'prueba', urgente: true,
   });
   if (!x.suscripciones) return res.status(400).json({ error: 'Este usuario no tiene celulares con notificaciones activas' });
   res.json(x);

@@ -24,7 +24,7 @@ export default function SugerenciaInstalar({ enLogin = false }) {
       <section className={`sugerencia-instalar ${enLogin ? 'en-login' : ''}`}>
         <img src="/icon-192.png" alt="" width="44" height="44" />
         <div className="crece">
-          <strong>{enLogin ? 'Instala la app' : 'Instala YoniWork en tu celular'}</strong>
+          <strong>{enLogin ? 'Instala la app' : 'Instala BossUp en tu celular'}</strong>
           <small>{enLogin ? 'Ábrela como app, también sin señal.' : 'Se abre como app, funciona sin señal y te llegan los avisos.'}</small>
         </div>
         <button className="boton primario chico" onClick={tocar}>
@@ -37,7 +37,7 @@ export default function SugerenciaInstalar({ enLogin = false }) {
         <div className="hoja-fondo" onClick={() => setPasos(false)}>
           <div className="hoja" onClick={e => e.stopPropagation()}>
             <div className="hoja-titulo">
-              <h2>Instalar YoniWork</h2>
+              <h2>Instalar BossUp</h2>
               <button className="icono" onClick={() => setPasos(false)} aria-label="Cerrar"><X size={20} /></button>
             </div>
             <PasosInstalar forma={forma} />
@@ -67,7 +67,7 @@ export function PasosInstalar({ forma }) {
             {forma === 'ios-safari' ? <> en la barra de Safari. Si no lo ves, toca primero <b>⋯</b>.</> : ' arriba a la derecha, junto a la dirección.'}</div></li>
           <li><span className="num">2</span><div>Baja un poco y toca <b>Agregar a inicio</b> <span className="tecla"><SquarePlus size={16} /></span>.</div></li>
           <li><span className="num">3</span><div>Toca <b>Agregar</b>, arriba a la derecha.</div></li>
-          <li><span className="num">4</span><div>Abre YoniWork desde el ícono nuevo <span className="tecla"><Smartphone size={16} /></span> y entra con tu usuario (el iPhone pide entrar otra vez dentro de la app).</div></li>
+          <li><span className="num">4</span><div>Abre BossUp desde el ícono nuevo <span className="tecla"><Smartphone size={16} /></span> y entra con tu usuario (el iPhone pide entrar otra vez dentro de la app).</div></li>
         </ol>
         {forma === 'ios-otro' && <p className="tenue">Si no ves "Agregar a inicio", abre esta página en <b>Safari</b> y hazlo desde ahí.</p>}
         <p className="tenue">En iPhone las notificaciones solo funcionan con la app instalada así.</p>

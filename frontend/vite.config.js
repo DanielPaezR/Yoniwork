@@ -36,8 +36,8 @@ export default defineConfig({
         importScripts: ['/push-sw.js'],
       },
       manifest: {
-        name: 'YoniWork',
-        short_name: 'YoniWork',
+        name: 'BossUp',
+        short_name: 'BossUp',
         description: 'Administración de los negocios de Yoni',
         lang: 'es',
         theme_color: '#8fcdf3',

@@ -345,7 +345,7 @@ export default function MenuPublico() {
         {c.direccion && <span>{c.direccion}</span>}
         {soloVer && c.whatsapp && <a className="boton primario" href={`https://wa.me/57${c.whatsapp.replace(/^57/, '')}`} target="_blank" rel="noreferrer"><MessageCircle size={16} /> Pedir por WhatsApp</a>}
         {datos.items?.some(i => i.foto_credito) && <small>Imágenes de referencia. Fotos de bebidas: <a href="https://world.openfoodfacts.org" target="_blank" rel="noreferrer">Open Food Facts</a> (<a href="https://creativecommons.org/licenses/by-sa/3.0/deed.es" target="_blank" rel="noreferrer">CC BY-SA</a>), con el fondo cambiado.</small>}
-        <small>Hecho con YoniWork</small>
+        <small>Hecho con BossUp</small>
       </footer>
 
       {nCarrito > 0 && !verCarrito && (
