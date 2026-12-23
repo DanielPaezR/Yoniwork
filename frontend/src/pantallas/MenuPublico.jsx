@@ -6,7 +6,7 @@ import { useParams, Link } from 'react-router-dom'
 import { Plus, Minus, ShoppingBag, Bell, Receipt, X, Send, PartyPopper, Clock, MapPin, MessageCircle, Instagram, Facebook, Phone, Gamepad2, ChevronRight } from 'lucide-react'
 import { uuid } from '../servicios/api'
 import { pesos } from '../utils/formato'
-import { tieneOpciones, textoOpciones, claveLinea, generalesDe, porTipoDia } from '../servicios/platos'
+import { tieneOpciones, textoOpciones, claveLinea, generalesDe, porTipoDia, nombreMenu } from '../servicios/platos'
 import HoraEntrega, { horaPasada } from '../componentes/HoraEntrega'
 import ElegirPlato from '../componentes/ElegirPlato'
 
@@ -193,9 +193,10 @@ export default function MenuPublico() {
     <div className="carta-item carta-hoy">
       <div className="crece">
         <strong>Arma tu menú del día</strong>
-        {i.partes_dia.completos?.length > 0 && <small className="carta-opciones"><b>🍱 Completo:</b> {i.partes_dia.completos.map(x => `${x.sopa} + ${x.seco}`).join(' · ')}</small>}
+        {i.partes_dia.completos?.length > 0 && <small className="carta-opciones"><b>🍱 Completo:</b> {i.partes_dia.completos.map(nombreMenu).join(' · ')}</small>}
         {i.partes_dia.sopas.some(x => !x.de_menu) && <small className="carta-opciones"><b>🍲 Sopa:</b> {i.partes_dia.sopas.filter(x => !x.de_menu).map(x => x.nombre).join(' · ')}</small>}
         {i.partes_dia.secos.some(x => !x.de_menu) && <small className="carta-opciones"><b>🍽️ Seco:</b> {i.partes_dia.secos.filter(x => !x.de_menu).map(x => x.nombre).join(' · ')}</small>}
+        {i.partes_dia.seco_incluye && <small className="carta-opciones"><b>🍚 El seco trae:</b> {i.partes_dia.seco_incluye.toLowerCase()}</small>}
         {i.bebidas?.length > 0 && <small className="carta-opciones"><b>Bebida:</b> {i.bebidas.join(' · ')}</small>}
         <span className="carta-precio">{precioDe(i)}</span>
       </div>

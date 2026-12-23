@@ -13,7 +13,7 @@ const { avisar } = require('../helpers/notificaciones');
 const { clienteParaFiar } = require('../helpers/clientes');
 const { armarLinea, ErrorLinea, nuevaComanda, bebidasDeHoy, etiquetaBebidas } = require('../helpers/platos');
 const { cuadrarExtras, recortarBebidas, NOMBRE_EXTRA } = require('../helpers/bebidaExtra');
-const { cicloDe, textoDia, textoHoy } = require('./dia');
+const { cicloDe, textoDia, textoHoy, secoTrae } = require('./dia');
 const { lunesDe } = require('../helpers/fechas');
 
 const r = express.Router();
@@ -883,7 +883,7 @@ r.get('/menu-dia', h(async (req, res) => {
   res.set('Cache-Control', 'no-store').json({
     texto: hoy?.texto || '', bebidas: hoy?.bebidas || [], bebidas_fijas: n?.bebidas_fijas || [], precio_bebida_extra: n?.precio_bebida_extra ?? 0, anterior: antes || null, domicilio_token: n?.domicilio_token || null,
     texto_platos: await textoHoy(negocioId),
-    del_ciclo: delCiclo && delCiclo.platos.length ? { dia: delCiclo.dia, total: ciclo.dias.length, texto: textoDia(delCiclo.platos) } : null,
+    del_ciclo: delCiclo && delCiclo.platos.length ? { dia: delCiclo.dia, total: ciclo.dias.length, texto: textoDia(delCiclo.platos, await secoTrae(negocioId)) } : null,
     ciclo_fin: ciclo?.fin || null,
   });
 }));

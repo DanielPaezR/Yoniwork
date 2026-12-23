@@ -3,19 +3,19 @@
 // (ver servicios/menuDia.js), sin tocar los demás.
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Plus, Trash2, Repeat, ChevronDown, ChevronUp, Check, CloudOff, RefreshCw } from 'lucide-react'
+import { Plus, Trash2, Repeat, ChevronDown, ChevronUp, Check, CloudOff, RefreshCw, Pencil } from 'lucide-react'
 import Cabecera from '../componentes/Cabecera'
 import PlatosDeHoy from '../componentes/PlatosDeHoy'
 import { useDatos, useEnLinea, sesion } from '../servicios/api'
-import { useBorrador, cuandoGuarde, escribirDia, guardarDias, guardarDomingo, cerrarPendientes, descartarBorrador, leFalta, rutaMenu } from '../servicios/menuDia'
+import { useBorrador, cuandoGuarde, escribirDia, guardarDias, guardarDomingo, cerrarPendientes, descartarBorrador, leFalta, rutaMenu, guardarSecoTrae } from '../servicios/menuDia'
 import { negocioCaja } from '../servicios/caja'
 import { fechaLarga, hoy } from '../utils/formato'
 
 const platoVacio = tipo => ({ nombre: '', incluye: '', tipo })
 const GRUPOS = [
-  { tipo: 'menu', titulo: '🍱 Menú completo', uno: 'Menú completo' },
-  { tipo: 'sopa', titulo: '🍲 Sopas', ejemplo: 'Sopa (ej. Sopa de guineo)', uno: 'Sopa' },
-  { tipo: 'seco', titulo: '🍽️ Secos', ejemplo: 'Seco (ej. Carne molida)', uno: 'Seco' },
+  { tipo: 'menu', titulo: '🍱 Menú completo', ayuda: 'Solo el nombre de la sopa; el seco ya va incluido.', ejemplo: 'Ej. Sopa de guineo', uno: 'Sopa del menú', agregar: 'Agregar menú' },
+  { tipo: 'sopa', titulo: '🍲 Sopas aparte', ayuda: 'Para vender la sopa sola.', ejemplo: 'Ej. Ajiaco', uno: 'Sopa', agregar: 'Agregar sopa' },
+  { tipo: 'seco', titulo: '🍽️ Secos aparte', ayuda: 'Para vender el seco solo o cambiar el del menú.', ejemplo: 'Ej. Pollo sudado', uno: 'Seco', agregar: 'Agregar seco' },
 ]
 const esDomingo = f => new Date(f + 'T12:00:00Z').getUTCDay() === 0
 const mas = (f, n) => new Date(new Date(f + 'T12:00:00Z').getTime() + n * 86400000).toISOString().slice(0, 10)
@@ -28,7 +28,7 @@ function separar(platos, lista) {
   const de = n => lista.find(x => igual(x.nombre, n))
   const l = platos.map(p => ({ ...p, tipo: p.tipo || de(p.nombre)?.tipo || 'seco' }))
   if (platos.some(p => !p.tipo)) for (const p of [...l]) if (p.tipo === 'sopa') ponerSecos(l, de(p.nombre))
-  for (const g of GRUPOS) if (g.tipo !== 'menu' && !l.some(p => p.tipo === g.tipo)) l.push(platoVacio(g.tipo))
+  if (!l.length) l.push(platoVacio('menu'))
   return l
 }
 // Agrega (en la misma lista) los secos que trae esa sopa y que aún no están.
@@ -68,25 +68,14 @@ export default function CicloMenu() {
   const platosDe = f => separar(menus[f] || [], lista)
   const cambiarDia = (fecha, f) => escribirDia(negocioId, fecha, f(platosDe(fecha)))
   const ponerPlato = (d, p, cambio) => cambiarDia(d, l => l.map((pl, j) => (j === p ? { ...pl, ...cambio } : pl)))
-  // Menú completo: una sopa con su seco; se llama "Sopa + Seco".
+  // Menú completo: con la sopa basta; si le ponen otro seco, "Sopa + Seco".
   const ponerMenu = (d, p, cambio) => cambiarDia(d, l => l.map((pl, j) => {
     if (j !== p) return pl
     const n = { ...pl, ...cambio }
     return { ...n, nombre: [n.sopa, n.seco].map(x => (x || '').trim()).filter(Boolean).join(' + ') }
   }))
-  // Uno guardado en la lista entra de un toque; la sopa trae sus secos.
-  const ponerGuardado = (d, g) => cambiarDia(d, l => {
-    const n = [...l], vacio = n.findIndex(p => p.tipo === g.tipo && !p.nombre.trim()), nuevo = { nombre: g.nombre, incluye: g.incluye, tipo: g.tipo, ...(g.tipo === 'menu' ? { sopa: g.sopa, seco: g.secos[0] } : {}) }
-    if (vacio >= 0) n[vacio] = nuevo
-    else n.push(nuevo)
-    if (g.tipo === 'sopa' && g.secos.length) { const sinVacios = n.filter(p => p.tipo !== 'seco' || p.nombre.trim()); ponerSecos(sinVacios, g); return sinVacios }
-    return n
-  })
-  // Si escriben a mano una sopa que ya está en la lista, también trae sus secos.
-  const alEscribir = (d, p) => {
-    const g = p.tipo === 'sopa' && p.nombre.trim() && lista.find(x => igual(x.nombre, p.nombre))
-    if (g && g.secos.length && !platosDe(d).some(x => x.tipo === 'seco' && x.nombre.trim())) cambiarDia(d, l => { const n = l.filter(x => x.tipo !== 'seco' || x.nombre.trim()); ponerSecos(n, g); return n })
-  }
+  // Al escribir 2 letras se sugieren los que ya se han usado.
+  const sugerir = (tipo, v) => (v?.trim().length >= 2 ? `${tipo}s-guardados` : undefined)
 
   const hoyIso = datos?.hoy || hoy()
   const cuentan = f => !(salta && esDomingo(f))
@@ -105,12 +94,12 @@ export default function CicloMenu() {
   const siguienteA = f => { let s = mas(f, 1); while (!cuentan(s)) s = mas(s, 1); return s }
   const agregar = siguienteA(fin > hasta ? fin : hasta)
 
-  // Guarda el día abierto; a un menú completo sin sopa o sin seco le falta algo.
+  // Guarda el día abierto; un menú completo necesita al menos la sopa.
   function cerrar() {
     const d = abierto && borrador?.dias[abierto]
     if (d && !d.listo) {
       const m = leFalta(d.platos)
-      if (m) { alert(`Al menú completo de «${m.nombre}» le falta ${m.sopa?.trim() ? 'el seco' : 'la sopa'}.`); return false }
+      if (m) { alert('A un menú completo le falta el nombre de la sopa.'); return false }
       guardarDias(negocioId, { [abierto]: d.platos })
     }
     setAbierto(null)
@@ -157,7 +146,7 @@ export default function CicloMenu() {
       {!datos && <p className="tenue">Cargando…</p>}
       {datos && (
         <>
-          <p className="tenue pequeño">Toca un día y pon menús completos, o las sopas y los secos por separado. Lo que escribas nuevo queda guardado como botón para los demás días.</p>
+          <SecoTrae key={negocioId} negocioId={negocioId} valor={datos.seco_incluye || ''} />
           <p className={`ciclo-hasta ${!fin || fin <= mas(hoyIso, 1) ? 'por-acabar' : ''}`}>
             {!fin ? 'Todavía no hay menús.' : fin < hoyIso ? `El último menú fue el ${fechaLarga(fin)}.` : fin === hoyIso ? 'Solo hay menú para hoy.' : <>Hay menú hasta el <b>{fechaLarga(fin)}</b></>}
           </p>
@@ -179,14 +168,14 @@ export default function CicloMenu() {
           </div>
           {!listas[filtro].length && <p className="tenue centrado">{filtro === 'despues' ? 'Aún no hay menús para más adelante.' : 'No hay menús de días anteriores.'}</p>}
 
-          <datalist id="sopas-guardadas">{lista.filter(x => x.tipo === 'sopa').map(x => <option key={x.id} value={x.nombre} />)}</datalist>
+          <datalist id="sopas-guardados">{lista.filter(x => x.tipo === 'sopa').map(x => <option key={x.id} value={x.nombre} />)}</datalist>
           <datalist id="secos-guardados">{lista.filter(x => x.tipo === 'seco').map(x => <option key={x.id} value={x.nombre} />)}</datalist>
           {listas[filtro].map(fecha => {
             const platos = platosDe(fecha)
             const esHoy = fecha === hoyIso
             const abiertoAqui = abierto === fecha
             const cuando = esHoy ? 'Hoy' : fecha === mas(hoyIso, 1) ? 'Mañana' : null
-            const resumen = GRUPOS.map(g => [g, platos.filter(p => p.tipo === g.tipo && p.nombre.trim()).map(p => p.nombre)]).filter(([, l]) => l.length)
+            const resumen = GRUPOS.map(g => [g, platos.filter(p => p.tipo === g.tipo && p.nombre.trim()).map(p => (p.tipo === 'menu' && !p.seco ? p.sopa : p.nombre))]).filter(([, l]) => l.length)
             return (
               <section key={fecha} className={`tarjeta ciclo-dia ${esHoy ? 'hoy' : ''} ${fecha < hoyIso ? 'pasado' : ''} ${tieneMenu(platos) || abiertoAqui ? '' : 'vacio-dia'}`}>
                 <button className="ciclo-dia-cabeza" aria-expanded={abiertoAqui} onClick={() => abrir(fecha)}>
@@ -200,33 +189,26 @@ export default function CicloMenu() {
                 {abiertoAqui && (
                   <div className="ciclo-platos">
                     {GRUPOS.map(g => {
-                      const guardados = lista.filter(x => x.tipo === g.tipo && !x.fijo && !platos.some(p => igual(p.nombre, x.nombre)))
+                      const fijos = (datos.fijos || []).filter(f => f.tipo === g.tipo)
                       return (
                         <div key={g.tipo} className="ciclo-grupo">
                           <h3>{g.titulo}</h3>
-                          {(datos?.fijos || []).some(f => f.tipo === g.tipo) && <p className="tenue pequeño ciclo-fijos">📌 Todos los días: <b>{datos.fijos.filter(f => f.tipo === g.tipo).map(f => f.nombre).join(' · ')}</b></p>}
+                          <small className="tenue">{g.ayuda}{fijos.length > 0 && <> Todos los días va: <b>{fijos.map(f => f.nombre).join(' · ')}</b>.</>}</small>
                           {platos.map((p, j) => p.tipo === g.tipo && (
-                            <div key={j} className="ciclo-plato">
+                            <div key={j} className="ciclo-renglon">
                               <div className="fila">
-                                {g.tipo === 'menu' ? (
-                                  <div className="crece ciclo-menu">
-                                    <input className="campo" list="sopas-guardadas" placeholder="🍲 Sopa (ej. Sopa de guineo)" aria-label="Sopa del menú" value={p.sopa || ''} maxLength={80} onChange={e => ponerMenu(fecha, j, { sopa: e.target.value })} />
-                                    <input className="campo" list="secos-guardados" placeholder="🍽️ Seco (ej. Carne molida)" aria-label="Seco del menú" value={p.seco || ''} maxLength={50} onChange={e => ponerMenu(fecha, j, { seco: e.target.value })} />
-                                  </div>
-                                ) : <input className="campo crece" placeholder={g.ejemplo} aria-label={g.uno} value={p.nombre} maxLength={80}
-                                  onChange={e => ponerPlato(fecha, j, { nombre: e.target.value })} onBlur={() => alEscribir(fecha, p)} />}
-                                <button className="icono" aria-label={`Quitar ${p.nombre || g.uno.toLowerCase()}`} onClick={() => cambiarDia(fecha, l => l.filter((_, m) => m !== j))}>
-                                  <Trash2 size={16} />
-                                </button>
+                                <input className="campo crece" placeholder={g.ejemplo} aria-label={g.uno} maxLength={80} value={(g.tipo === 'menu' ? p.sopa : p.nombre) || ''}
+                                  list={sugerir(g.tipo === 'seco' ? 'seco' : 'sopa', g.tipo === 'menu' ? p.sopa : p.nombre)}
+                                  onChange={e => (g.tipo === 'menu' ? ponerMenu(fecha, j, { sopa: e.target.value }) : ponerPlato(fecha, j, { nombre: e.target.value }))} />
+                                <button className="icono" aria-label={`Quitar ${p.nombre || g.uno.toLowerCase()}`} onClick={() => cambiarDia(fecha, l => l.filter((_, m) => m !== j))}><Trash2 size={16} /></button>
                               </div>
-                              {p.nombre.trim() && <input className="campo" placeholder="Qué incluye (opcional)" aria-label={`Qué incluye ${p.nombre}`} value={p.incluye} maxLength={200}
-                                onChange={e => ponerPlato(fecha, j, { incluye: e.target.value })} />}
+                              {g.tipo === 'menu' && p.seco && (
+                                <label className="fila ciclo-otro-seco"><small>con</small>
+                                  <input className="campo crece" aria-label="Seco del menú" maxLength={50} value={p.seco} onChange={e => ponerMenu(fecha, j, { seco: e.target.value })} /></label>
+                              )}
                             </div>
                           ))}
-                          <div className="chips">
-                            {guardados.map(x => <button key={x.id} type="button" className="chip" onClick={() => ponerGuardado(fecha, x)}>+ {x.nombre}</button>)}
-                            <button type="button" className="chip nuevo" onClick={() => cambiarDia(fecha, l => [...l, platoVacio(g.tipo)])}><Plus size={13} /> {g.tipo === 'menu' ? (platos.some(p => p.tipo === 'menu') ? 'Otro menú completo' : 'Crear menú completo') : g.tipo === 'sopa' ? 'Otra sopa' : 'Otro seco'}</button>
-                          </div>
+                          <button type="button" className="ciclo-agregar" onClick={() => cambiarDia(fecha, l => [...l, platoVacio(g.tipo)])}><Plus size={15} /> {g.agregar}</button>
                         </div>
                       )
                     })}
@@ -262,5 +244,28 @@ export default function CicloMenu() {
         </>
       )}
     </>
+  )
+}
+
+// Lo que trae el seco del menú del día: se escribe una vez y vale para todos.
+function SecoTrae({ negocioId, valor }) {
+  const [texto, setTexto] = useState(null) // null = sin editar
+  const [guardando, setGuardando] = useState(false)
+  async function guardar() {
+    setGuardando(true)
+    try { await guardarSecoTrae(negocioId, texto.trim()); setTexto(null) } catch (e) { alert(e.message === 'Sin conexión' ? 'Necesitas señal para cambiar lo que trae el seco.' : e.message) }
+    setGuardando(false)
+  }
+  return (
+    <section className="tarjeta seco-trae">
+      <small className="tenue">🍚 El seco de todos los menús trae</small>
+      {texto === null ? (
+        <div className="fila"><strong className="crece">{valor || 'Sin escribir'}</strong>
+          <button className="icono" aria-label="Cambiar lo que trae el seco" onClick={() => setTexto(valor)}><Pencil size={16} /></button></div>
+      ) : (<>
+        <input className="campo" autoFocus aria-label="Lo que trae el seco" placeholder="Ej. Arroz, ensalada, banano y arepa" maxLength={200} value={texto} onChange={e => setTexto(e.target.value)} />
+        <div className="fila"><button className="boton crece" onClick={() => setTexto(null)}>Cancelar</button><button className="boton primario crece" disabled={guardando} onClick={guardar}>Guardar</button></div>
+      </>)}
+    </section>
   )
 }

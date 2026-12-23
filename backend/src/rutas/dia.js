@@ -32,22 +32,25 @@ function fechasCiclo(inicio, n, saltaDomingo) {
   return l;
 }
 const textoSecos = s => (s?.length ? `seco: ${s.join(' o ').toLowerCase()}` : '');
-// Menú completo: { sopa, seco } con su nombre "Sopa + Seco". Si solo
-// escribieron una de las dos, queda como sopa o seco suelto.
+// Menú completo: con la sopa basta ("Sopa de guineo con su seco"); si le
+// escriben otro seco, "Sopa de guineo + Pollo asado".
 function deMenu(b) {
-  const sopa = texto(b?.sopa, 80), seco = texto(b?.seco ?? b?.secos?.[0], 50);
+  const sopa = texto(b?.sopa, 80), seco = texto(b?.seco ?? b?.secos?.[0], 50).replace(/^[^\p{L}\d]+$/u, '');
   if (sopa && seco) return { tipo: 'menu', nombre: `${sopa} + ${seco}`, sopa, seco };
-  return { tipo: sopa ? 'sopa' : 'seco', nombre: sopa || seco };
+  if (sopa) return { tipo: 'menu', nombre: `${sopa} con su seco`, sopa };
+  return { tipo: 'seco', nombre: seco };
 }
 const lineasDia = platos => platos.map(p => {
   const detalle = [p.incluye, p.tipo === 'menu' ? '' : textoSecos(p.secos)].filter(Boolean).join(' · ');
   return detalle ? `• ${p.nombre}: ${detalle}` : `• ${p.nombre}`;
 }).join('\n');
 // Las sopas primero y luego los secos, con su título.
-function textoDia(platos) {
+function textoDia(todos, secoIncluye = '') {
+  const platos = secoIncluye ? todos.map(p => (p.tipo === 'sopa' ? p : { ...p, incluye: '' })) : todos;
   const de = t => platos.filter(p => tipoDia(p.nombre, p.tipo) === t);
   return [['🍱 Menú completo', de('menu')], ['🍲 Sopas', de('sopa')], ['🍽️ Secos', de('seco')]].filter(([, l]) => l.length)
-    .map(([titulo, l]) => `${titulo}\n${lineasDia(l)}`).join('\n\n');
+    .map(([titulo, l]) => `${titulo}\n${lineasDia(l)}`)
+    .concat(secoIncluye && platos.some(p => tipoDia(p.nombre, p.tipo) !== 'sopa') ? [`🍚 El seco trae: ${secoIncluye.toLowerCase()}`] : []).join('\n\n');
 }
 
 async function cicloDe(db, negocioId) {
@@ -84,8 +87,10 @@ async function textoHoy(negocioId) {
   const { platos } = await platosHoy(pool, negocioId);
   if (!platos.length) return '';
   const fijos = (await fijosDia(negocioId)).filter(f => !platos.some(p => igualNombre(p.nombre, f.nombre)));
-  return textoDia([...platos, ...fijos]);
+  return textoDia([...platos, ...fijos], await secoTrae(negocioId));
 }
+// Lo que trae el seco, igual para todos los menús del día.
+const secoTrae = async negocioId => (await pool.query('SELECT seco_incluye FROM negocios WHERE id = $1', [negocioId])).rows[0]?.seco_incluye || '';
 
 // ==================== lista de platos del día ====================
 const igualNombre = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
@@ -118,7 +123,7 @@ async function platosHoy(db, negocioId) {
     .filter((p, i, l) => l.findIndex(x => igualNombre(x.nombre, p.nombre)) === i)
     .map(p => {
       const g = lista.find(x => igualNombre(x.nombre, p.nombre));
-      if (p.tipo === 'menu') return { id: g?.id || null, nombre: p.nombre, incluye: p.incluye || g?.incluye || '', sopa: p.sopa, secos: [p.seco], tipo: 'menu' };
+      if (p.tipo === 'menu') return { id: g?.id || null, nombre: p.nombre, incluye: p.incluye || g?.incluye || '', sopa: p.sopa, secos: p.seco ? [p.seco] : [], tipo: 'menu' };
       const tipo = tipoDia(p.nombre, p.tipo || g?.tipo), solo = separado && tipo === 'sopa';
       return { id: g?.id || null, nombre: p.nombre, incluye: p.incluye || g?.incluye || '', secos: solo ? [] : g?.secos || [], tipo, ...(solo ? { solo } : {}) };
     });
@@ -297,7 +302,7 @@ async function verMenu(negocioId) {
     }
     deHoy.platos = l;
   }
-  return { hoy: hoyColombia(), ciclo, lista: h.lista, fijos: await fijosDia(negocioId) };
+  return { hoy: hoyColombia(), ciclo, lista: h.lista, fijos: await fijosDia(negocioId), seco_incluye: await secoTrae(negocioId) };
 }
 r.get('/menu-ciclo', autenticar, async (req, res) => {
   const negocioId = negocioDe(req, res); if (!negocioId) return;
@@ -353,6 +358,11 @@ async function cambiarDias(negocioId, cambios, salta) {
 r.put('/menu-ciclo', autenticar, async (req, res) => {
   const negocioId = negocioDe(req, res); if (!negocioId) return;
   const b = req.body || {};
+  // Lo que trae el seco: uno solo para todos los menús.
+  if (typeof b.seco_incluye === 'string') {
+    await pool.query('UPDATE negocios SET seco_incluye = $2 WHERE id = $1', [negocioId, texto(b.seco_incluye, 200)]);
+    if (!b.cambios) return res.json(await verMenu(negocioId));
+  }
   if (b.cambios && typeof b.cambios === 'object') {
     const error = await cambiarDias(negocioId, b.cambios, b.salta_domingo);
     return error ? res.status(400).json({ error }) : res.json(await verMenu(negocioId));
@@ -588,5 +598,6 @@ module.exports = r;
 module.exports.menuDeHoy = menuDeHoy;
 module.exports.cicloDe = cicloDe;
 module.exports.textoDia = textoDia;
+module.exports.secoTrae = secoTrae;
 module.exports.platosHoy = platosHoy;
 module.exports.textoHoy = textoHoy;

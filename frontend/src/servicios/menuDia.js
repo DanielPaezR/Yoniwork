@@ -27,7 +27,7 @@ export const useBorrador = negocioId => useSyncExternalStore(
 // Avisa con el menú completo que devuelve el servidor al guardar.
 export const cuandoGuarde = f => { alGuardar.add(f); return () => alGuardar.delete(f) }
 
-export const leFalta = platos => platos.find(p => p.tipo === 'menu' && !p.sopa?.trim() !== !p.seco?.trim())
+export const leFalta = platos => platos.find(p => p.tipo === 'menu' && !p.sopa?.trim() && p.seco?.trim())
 
 export const escribirDia = (negocioId, fecha, platos) =>
   poner(negocioId, b => ({ ...b, error: null, dias: { ...b.dias, [fecha]: { platos, v: ++version, listo: false } } }))
@@ -44,6 +44,12 @@ export function guardarDomingo(negocioId, valor) {
 export function cerrarPendientes(negocioId) {
   const sueltos = Object.entries(borradores[negocioId]?.dias || {}).filter(([, d]) => !d.listo && !leFalta(d.platos))
   if (sueltos.length) guardarDias(negocioId, Object.fromEntries(sueltos.map(([f, d]) => [f, d.platos])))
+}
+// Lo que trae el seco (uno solo para todos). Con señal: lanza el error si no se pudo.
+export async function guardarSecoTrae(negocioId, seco_incluye) {
+  const r = await pedir('PUT', '/menu-ciclo', { negocio_id: Number(negocioId), seco_incluye })
+  guardarLeido(rutaMenu(negocioId), r)
+  alGuardar.forEach(f => f(Number(negocioId), r))
 }
 export const descartarBorrador = negocioId => poner(negocioId, () => ({ dias: {} }))
 

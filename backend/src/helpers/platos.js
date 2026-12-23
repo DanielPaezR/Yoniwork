@@ -59,7 +59,10 @@ const nombreSeco = s => (/^seco/i.test(s) ? s : `Seco ${/^(con|de) /i.test(s) ? 
 // res…) también se pueden pedir solos o con otra sopa. Las sopas que van fijas
 // (frijoles) cobran su precio de la carta en vez del precio del menú, y solas
 // (sin seco) el suyo, si se lo pusieron.
-function partesDia(delDia, fijas, precios) {
+// El seco de un menú completo que solo dice la sopa (igual que el frontend).
+const secoDe = sopa => `Seco de ${sopa.charAt(0).toLowerCase()}${sopa.slice(1)}`;
+
+function partesDia(delDia, fijas, precios, secoIncluye = '') {
   const igual = (a, b) => a.toLowerCase() === b.toLowerCase();
   const sopas = delDia.filter(p => p.tipo === 'sopa').map(({ nombre, incluye, secos }) => ({ nombre, incluye, secos: secos || [] }));
   for (const f of fijas) if (!sopas.some(x => igual(x.nombre, f.nombre))) sopas.push({ nombre: f.nombre, incluye: '', secos: [], precio: f.precio, solo: f.solo > 0 ? f.solo : null, item_id: f.id });
@@ -76,9 +79,11 @@ function partesDia(delDia, fijas, precios) {
     if (!lista.some(x => igual(x.nombre, nombre))) lista.push({ nombre, incluye: '', ...mas, de_menu: true });
     return lista.find(x => igual(x.nombre, nombre)).nombre;
   };
-  const completos = delDia.filter(p => p.tipo === 'menu' && p.sopa && p.secos?.[0])
-    .map(p => ({ sopa: de(sopas, p.sopa, { secos: [] }), seco: de(secos, p.secos[0]), incluye: p.incluye }));
-  return { completos, sopas, secos, menu: precios.menu, solo_sopa: precios.solo_sopa > 0 ? precios.solo_sopa : null, solo_seco: precios.solo_seco > 0 ? precios.solo_seco : null, precios_secos: precios.precios_secos || [] };
+  const completos = delDia.filter(p => p.tipo === 'menu' && p.sopa)
+    .map(p => ({ sopa: de(sopas, p.sopa, { secos: [] }), seco: de(secos, p.secos?.[0] || secoDe(p.sopa)), incluye: p.incluye, ...(p.secos?.[0] ? {} : { propio: true }) }));
+  // Lo que trae el seco es igual para todos: va una vez y no en cada plato.
+  if (secoIncluye) for (const x of [...completos, ...secos]) x.incluye = '';
+  return { completos, sopas, secos, seco_incluye: secoIncluye, menu: precios.menu, solo_sopa: precios.solo_sopa > 0 ? precios.solo_sopa : null, solo_seco: precios.solo_seco > 0 ? precios.solo_seco : null, precios_secos: precios.precios_secos || [] };
 }
 
 // Lo que vale cada combinación; null = el precio del menú. sopa: la elegida;
@@ -86,7 +91,8 @@ function partesDia(delDia, fijas, precios) {
 // el seco valga de más). Una sopa fija con precio propio se suma al seco.
 // Lo mismo que calcula la app (servicios/platos.js).
 const limpio = t => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-const precioSeco = (partes, nombre) => (partes.precios_secos || []).find(x => limpio(nombre).includes(limpio(x.nombre)))?.precio || null;
+// El seco propio de una sopa ("Seco de sopa de tilapia") vale lo normal.
+const precioSeco = (partes, nombre) => (partes.completos || []).some(m => m.propio && m.seco === nombre) ? null : (partes.precios_secos || []).find(x => limpio(nombre).includes(limpio(x.nombre)))?.precio || null;
 function precioPartes(partes, sopa, seco) {
   const normal = partes.solo_seco || partes.menu, propio = seco ? precioSeco(partes, seco) : null;
   if (!sopa) return propio || (seco ? partes.solo_seco : null);
@@ -101,7 +107,7 @@ function precioPartes(partes, sopa, seco) {
 // Devuelve lo elegido (para la cuenta y la cocina) y el precio, si cambia.
 function elegirPartes(partes, dia, publico) {
   const escoger = (lista, v) => {
-    const n = (typeof v === 'string' ? v : '').trim().slice(0, 80);
+    const n = (typeof v === 'string' ? v : '').trim().slice(0, 100);
     if (!n) return null;
     const x = lista.find(o => o.nombre.toLowerCase() === n.toLowerCase());
     if (!x && publico) throw new ErrorLinea(`${n} ya no está en el menú de hoy`);
@@ -123,9 +129,10 @@ async function conOpciones(db, items) {
   const ids = items.map(i => i.id);
   const { rows: menusDia } = await db.query('SELECT id, negocio_id, precio_solo_sopa::float AS solo_sopa, precio_solo_seco::float AS solo_seco, precios_secos, COALESCE((SELECT p.precio FROM menu_presentaciones p WHERE p.item_id = menu_items.id AND p.activo ORDER BY p.orden, p.id LIMIT 1), precio)::float AS menu FROM menu_items WHERE id = ANY($1::int[]) AND nombre ~* $2',
     [ids, '^[[:space:]]*(men[uú][[:space:]]+del[[:space:]]+d[ií]a|almuerzo[[:space:]]+del[[:space:]]+d[ií]a|corrientazo)']);
-  const delDia = {}, fijas = {};
+  const delDia = {}, fijas = {}, secoTrae = {};
   for (const n of new Set(menusDia.map(x => x.negocio_id))) {
     delDia[n] = await platosDelDia(db, n);
+    secoTrae[n] = (await db.query('SELECT seco_incluye FROM negocios WHERE id = $1', [n])).rows[0]?.seco_incluye || '';
     fijas[n] = (await db.query(
       `SELECT id, nombre, fijo_dia_tipo, precio_solo_sopa::float AS solo, COALESCE((SELECT p.precio FROM menu_presentaciones p WHERE p.item_id = mi.id AND p.activo ORDER BY p.orden, p.id LIMIT 1), precio)::float AS precio
          FROM menu_items mi WHERE negocio_id = $1 AND fijo_dia AND activo AND disponible ORDER BY orden, nombre`, [n]))
@@ -133,7 +140,7 @@ async function conOpciones(db, items) {
   }
   const deSopas = new Map(menusDia.map(x => [x.id, {
     precio_solo_sopa: x.solo_sopa, precio_solo_seco: x.solo_seco, precios_secos: x.precios_secos || [],
-    ...(delDia[x.negocio_id].length ? { partes_dia: partesDia(delDia[x.negocio_id], fijas[x.negocio_id], x) } : {}),
+    ...(delDia[x.negocio_id].length ? { partes_dia: partesDia(delDia[x.negocio_id], fijas[x.negocio_id], x, secoTrae[x.negocio_id]) } : {}),
   }]));
   const deMenuDia = new Map(menusDia.map(x => [x.id, delDia[x.negocio_id]]));
   // Platos que traen bebida del día: se les pegan las bebidas de hoy.

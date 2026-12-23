@@ -2017,3 +2017,14 @@ button.fila-negocio { width: 100%; border-left: 0; border-right: 0; border-top: 
 .ciclo-guardado { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; color: var(--positivo); }
 .ciclo-guardado.pendiente { color: var(--aviso); }
 .ciclo-guardado.error { color: var(--negativo); }
+
+/* Formulario del menú de un día */
+.seco-trae { display: flex; flex-direction: column; gap: 4px; padding: 10px 14px; }
+.seco-trae .campo { margin: 4px 0; }
+.ciclo-grupo + .ciclo-grupo { border-top: 1px solid var(--borde); padding-top: 12px; }
+.ciclo-renglon { display: flex; flex-direction: column; gap: 6px; }
+.ciclo-renglon .campo { margin: 0; }
+.ciclo-otro-seco { padding-left: 14px; }
+.ciclo-agregar { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; padding: 6px 2px; border: 0; background: none; color: var(--primario-texto); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.hoy-trae { display: block; margin: 0 0 6px; color: var(--tenue); }
+.cambiar-seco { max-width: 140px; }

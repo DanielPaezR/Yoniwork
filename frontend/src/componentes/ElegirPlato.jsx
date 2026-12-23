@@ -3,7 +3,7 @@
 // (en el menú QR).
 import { useMemo, useState } from 'react'
 import { Minus, Plus, X } from 'lucide-react'
-import { armar, ingredientesDe, presentacionDe, gruposDe, porTipoDia, precioPartes, completoDe } from '../servicios/platos'
+import { armar, ingredientesDe, presentacionDe, gruposDe, porTipoDia, precioPartes, completoDe, nombreMenu } from '../servicios/platos'
 import { pesos } from '../utils/formato'
 
 const NOTAS_RAPIDAS = ['Sin sal', 'Poco picante', 'Bien asado', 'Término medio', 'Aparte la salsa']
@@ -156,12 +156,13 @@ export default function ElegirPlato({ plato: platoCarta, inicial = {}, generales
         {partes?.completos?.length > 0 && (
           <div>
             <h3>🍱 Menú completo</h3>
+            {partes.seco_incluye && <p className="tenue pequeño">🍚 El seco trae {partes.seco_incluye.toLowerCase()}</p>}
             <div className="ep-ingredientes">
               {partes.completos.map(m => {
                 const puesto = completo?.sopa === m.sopa && completo?.seco === m.seco
                 return (
                   <button key={`${m.sopa}+${m.seco}`} className={`ep-ing elegir ${puesto ? 'activo' : ''}`} onClick={() => { setCompleto(puesto ? null : m); setDia(puesto ? { sopa: '', seco: '' } : { sopa: m.sopa, seco: m.seco }) }}>
-                    {m.sopa} + {m.seco}<small> · {pesos(precioPartes(partes, m.sopa, m.seco) || partes.menu || plato.precio)}</small>{m.incluye && <small> · {m.incluye}</small>}
+                    {nombreMenu(m)}<small> · {pesos(precioPartes(partes, m.sopa, m.seco) || partes.menu || plato.precio)}</small>{m.incluye && <small> · {m.incluye}</small>}
                   </button>
                 )
               })}
@@ -172,6 +173,11 @@ export default function ElegirPlato({ plato: platoCarta, inicial = {}, generales
                 {[['sopa', 'seco'], ['seco', 'sopa']].map(([k, otra]) => (
                   <button key={k} className={`ep-ing elegir ${dia[k] ? '' : 'activo'}`} aria-pressed={!dia[k]} onClick={() => setDia(dia[k] ? { [k]: '', [otra]: completo[otra] } : { sopa: completo.sopa, seco: completo.seco })}>
                     Sin {k}<small> · {pesos((k === 'sopa' ? precioPartes(partes, null, completo.seco) : precioPartes(partes, completo.sopa, null)) || plato.precio)}</small>
+                  </button>
+                ))}
+                {dia.sopa && partes.secos.filter(x => !x.de_menu).map(x => (
+                  <button key={x.nombre} className={`ep-ing elegir ${dia.seco === x.nombre ? 'activo' : ''}`} aria-pressed={dia.seco === x.nombre} onClick={() => setDia({ sopa: completo.sopa, seco: dia.seco === x.nombre ? completo.seco : x.nombre })}>
+                    Cambiar seco: {x.nombre}<small> · {pesos(precioPartes(partes, completo.sopa, x.nombre) || partes.menu || plato.precio)}</small>
                   </button>
                 ))}
               </div>
@@ -186,6 +192,7 @@ export default function ElegirPlato({ plato: platoCarta, inicial = {}, generales
           return (
             <div key={k}>
               <h3>{icono} {publico ? `¿Qué ${k}?` : k === 'sopa' ? 'Sopa' : 'Seco'} <small className="ep-requerido">{dia[k] ? '✓' : ''}</small></h3>
+              {k === 'seco' && partes.seco_incluye && !partes.completos?.length && <p className="tenue pequeño">🍚 Trae {partes.seco_incluye.toLowerCase()}</p>}
               <div className="ep-ingredientes">
                 {orden.map(x => (
                   <button key={x.nombre} className={`ep-ing elegir ${dia[k] === x.nombre ? 'activo' : ''}`} onClick={() => setDia(d => ({ ...d, [k]: d[k] === x.nombre ? '' : x.nombre }))}>

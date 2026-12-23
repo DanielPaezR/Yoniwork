@@ -35,13 +35,13 @@ export default function PlatosDeHoy({ negocioId, alCambiar, soloLista }) {
   }
   async function guardar(hoy) {
     if (!form.tipo) return alert('Elige si es menú completo, sopa o seco')
-    if (esMenu && !(form.sopa?.trim() && form.seco?.trim())) return alert('Escribe la sopa y el seco')
+    if (esMenu && !form.sopa?.trim()) return alert('Escribe la sopa')
     const cuerpo = esMenu ? { tipo: 'menu', sopa: form.sopa, seco: form.seco, incluye: form.incluye, fijo: !!form.fijo, hoy } : { tipo: form.tipo, nombre: form.nombre, incluye: form.incluye, secos: secosDe(), fijo: !!form.fijo, hoy }
     if (await mandar(form.id ? 'PUT' : 'POST', form.id ? `/menu-platos/${form.id}` : '/menu-platos', cuerpo)) setForm(null)
   }
 
   const esMenu = form?.tipo === 'menu'
-  const falta = form && (esMenu ? !(form.sopa?.trim() && form.seco?.trim()) : !form.nombre.trim())
+  const falta = form && (esMenu ? !form.sopa?.trim() : !form.nombre.trim())
 
   // Solo la lista guardada, sin marcar los de hoy (pantalla Menú del día).
   if (soloLista && !form) {
@@ -73,14 +73,14 @@ export default function PlatosDeHoy({ negocioId, alCambiar, soloLista }) {
         {esMenu ? <>
           <label className="campo-etiquetado"><span>Sopa</span>
             <input className="campo" placeholder="Ej. Sopa de guineo" value={form.sopa || ''} maxLength={80} onChange={e => setForm({ ...form, sopa: e.target.value })} /></label>
-          <label className="campo-etiquetado"><span>Seco</span>
-            <input className="campo" placeholder="Ej. Carne molida" value={form.seco || ''} maxLength={50} onChange={e => setForm({ ...form, seco: e.target.value })} /></label>
+          <label className="campo-etiquetado"><span>Otro seco (opcional)</span>
+            <input className="campo" placeholder="Vacío = el seco de siempre" value={form.seco || ''} maxLength={50} onChange={e => setForm({ ...form, seco: e.target.value })} /></label>
         </> : (
           <label className="campo-etiquetado"><span>Nombre</span>
             <input className="campo" placeholder="Ej. Sopa de guineo" value={form.nombre} maxLength={80} onChange={e => setForm({ ...form, nombre: e.target.value })} /></label>
         )}
-        <label className="campo-etiquetado"><span>Qué incluye</span>
-          <input className="campo" placeholder="Ej. arroz, ensalada y tajada" value={form.incluye} maxLength={200} onChange={e => setForm({ ...form, incluye: e.target.value })} /></label>
+        {form.tipo === 'sopa' && <label className="campo-etiquetado"><span>Qué incluye</span>
+          <input className="campo" placeholder="Ej. arroz, ensalada y tajada" value={form.incluye} maxLength={200} onChange={e => setForm({ ...form, incluye: e.target.value })} /></label>}
         {!esMenu && (form.tipo === 'sopa' || form.secos.length > 0) && (
         <div className="campo-etiquetado"><span>Secos para escoger</span>
           <small className="tenue">Los que van con esta sopa. Salen en los botones de Secos y también se pueden pedir solos o con otra sopa.</small>

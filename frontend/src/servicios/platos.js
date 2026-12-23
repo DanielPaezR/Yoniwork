@@ -14,7 +14,8 @@ export const porTipoDia = (lista, tipo = x => x.tipo) => TIPOS_DIA
 // Sola, cada parte vale lo suyo; juntas, el menú (más lo que el seco valga de
 // más). Una sopa fija con precio propio se suma al seco.
 const limpio = t => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-export const precioSeco = (partes, nombre) => (partes.precios_secos || []).find(x => limpio(nombre).includes(limpio(x.nombre)))?.precio || null
+// El seco propio de una sopa ("Seco de sopa de tilapia") vale lo normal.
+export const precioSeco = (partes, nombre) => (partes.completos || []).some(m => m.propio && m.seco === nombre) ? null : (partes.precios_secos || []).find(x => limpio(nombre).includes(limpio(x.nombre)))?.precio || null
 export function precioPartes(partes, nombreSopa, seco) {
   const sopa = nombreSopa ? partes.sopas.find(x => x.nombre === nombreSopa) || {} : null
   const normal = partes.solo_seco || partes.menu, propio = seco ? precioSeco(partes, seco) : null
@@ -39,11 +40,19 @@ export function partesElegidas(partes, dia) {
   }
 }
 
+// El seco de un menú completo que solo dice la sopa (igual que el servidor).
+export const secoDe = sopa => `Seco de ${sopa.charAt(0).toLowerCase()}${sopa.slice(1)}`
+export const nombreMenu = m => (m.propio ? m.sopa : `${m.sopa} + ${m.seco}`)
+
 // El menú completo (sopa con su seco) de una línea. Si le quitaron una de las
 // dos, se reconoce por la que queda, cuando solo un menú completo la lleva.
 export function completoDe(partes, dia) {
   const l = partes?.completos || []
-  if (dia?.sopa && dia?.seco) return l.find(m => m.sopa === dia.sopa && m.seco === dia.seco) || null
+  if (dia?.sopa && dia?.seco) {
+    const suyos = l.filter(m => m.sopa === dia.sopa)
+    // Con otro seco sigue siendo el menú de esa sopa.
+    return suyos.find(m => m.seco === dia.seco) || (suyos.length === 1 ? suyos[0] : null)
+  }
   const k = dia?.sopa ? 'sopa' : dia?.seco ? 'seco' : null
   if (!k || !partes[k === 'sopa' ? 'sopas' : 'secos'].find(x => x.nombre === dia[k])?.de_menu) return null
   const suyos = l.filter(m => m[k] === dia[k])
@@ -202,7 +211,7 @@ export function tituloPlato(i) {
   if (!sopa && !(seco && !el.some(e => e.grupo === 'Plato del día'))) return { nombre: i.nombre, opciones: i.opciones }
   // Lo pedido antes puede traer "Sin sopa" o "Sin seco".
   const s = sopa === 'Sin sopa' ? null : sopa, c = seco === 'Sin seco' ? null : seco
-  const nombre = s && c ? `${s} + ${c.replace(/^seco con /i, '')}` : s || c
+  const nombre = s && c === secoDe(s) ? `${s} con su seco` : s && c ? `${s} + ${c.replace(/^seco con /i, '')}` : s || c
   return { nombre, opciones: { ...i.opciones, elegidas: el.filter(e => !['Sopa del día', 'Seco del día'].includes(e.grupo)) } }
 }
 
