@@ -59,7 +59,17 @@ const nombreSeco = s => (/^seco/i.test(s) ? s : `Seco ${/^(con|de) /i.test(s) ? 
 // res…) también se pueden pedir solos o con otra sopa. Las sopas que van fijas
 // (frijoles) cobran su precio de la carta en vez del precio del menú, y solas
 // (sin seco) el suyo, si se lo pusieron.
-function partesDia(platos, fijas, precios) {
+// Lo que lleva huevo sale dos veces: con aliños y normal, cada uno con su botón.
+const HUEVO = /(^|[^a-záéíóúñ])huevos?(?![a-záéíóúñ])/i;
+function porHuevo(nombre, incluye = '') {
+  if (/aliñ|perico|huevos? normal/i.test(`${nombre} ${incluye}`)) return [nombre];
+  if (/huevos?$/i.test(nombre.trim())) return [`${nombre} con aliños`, `${nombre} normal`];
+  if (HUEVO.test(nombre)) return [`${nombre} (con aliños)`, `${nombre} (normal)`];
+  return HUEVO.test(incluye) ? [`${nombre} (huevo con aliños)`, `${nombre} (huevo normal)`] : [nombre];
+}
+
+function partesDia(delDia, fijas, precios) {
+  const platos = delDia.flatMap(p => porHuevo(p.nombre, p.tipo === 'sopa' ? '' : p.incluye).map(nombre => ({ ...p, nombre, secos: p.secos?.flatMap(s => porHuevo(s)) })));
   const igual = (a, b) => a.toLowerCase() === b.toLowerCase();
   const sopas = platos.filter(p => p.tipo === 'sopa').map(({ nombre, incluye, secos }) => ({ nombre, incluye, secos: secos || [] }));
   for (const f of fijas) if (!sopas.some(x => igual(x.nombre, f.nombre))) sopas.push({ nombre: f.nombre, incluye: '', secos: [], precio: f.precio, solo: f.solo > 0 ? f.solo : null, item_id: f.id });
@@ -184,7 +194,9 @@ function gruposDe(ingredientes, aplica) {
 
 // Lo que se eligió de cada grupo (ids). Falta uno → error con el grupo.
 // "Con leche" del grupo Chocolate se guarda "Chocolate con leche" (igual que el frontend).
-const nombreElegida = (grupo, nombre) => (/^(con|sin|en) /i.test(nombre) && grupo ? `${grupo.trim()} ${nombre.trim().toLowerCase()}` : nombre);
+// "Normal" del grupo Huevo, "Huevo normal".
+const seUne = nombre => /^((con|sin|en) |normal$)/i.test(nombre.trim());
+const nombreElegida = (grupo, nombre) => (seUne(nombre) && grupo ? `${grupo.trim()} ${nombre.trim().toLowerCase()}` : nombre);
 
 function elegirDeGrupos(grupos, ids, nombre) {
   const elegidas = [];
@@ -236,7 +248,8 @@ async function armarLinea(db, negocioId, linea, { publico = false } = {}) {
       for (const [id, op] of adPedidas.filter(x => x[0] === a.id)) {
         if (!grupos.length) { extras.push({ nombre: a.nombre, precio: a.precio }); continue; }
         const [e] = elegirDeGrupos(grupos.slice(0, 1), new Set([op]), a.nombre);
-        extras.push({ nombre: `${a.nombre} (${e.nombre})`, precio: a.precio + e.precio });
+        const o = grupos[0].opciones.find(x => x.id === op);
+        extras.push({ nombre: seUne(o.nombre) ? nombreElegida(a.nombre, o.nombre) : `${a.nombre} (${e.nombre})`, precio: a.precio + e.precio });
       }
     }
   }

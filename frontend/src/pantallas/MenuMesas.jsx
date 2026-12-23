@@ -177,7 +177,7 @@ function EditarPlato({ plato, categorias, negocioId, alCerrar, alGuardar }) {
       const item = plato.nuevo
         ? await pedir('POST', '/menu/items', { ...cuerpo, negocio_id: negocioId })
         : await pedir('PUT', `/menu/items/${plato.id}`, cuerpo)
-      if (opcionesCambiaron.current) {
+      if (opcionesCambiaron.current || plato.nuevo || /huevo/i.test(nombre + descripcion)) { // el servidor agrega cómo va el huevo
         // Las posiciones de presentaciones vacías se descartan: se reindexa.
         const vivas = presentaciones.map((p, i) => (p.nombre.trim() ? i : -1))
         const reindice = i => vivas.filter(v => v >= 0).indexOf(i)

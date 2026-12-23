@@ -61,7 +61,9 @@ export function gruposDe(p, presId, sin = []) {
 
 // "Con leche" del grupo Chocolate se guarda como "Chocolate con leche", para
 // que en la cocina y en la cuenta se entienda solo.
-export const nombreElegida = (grupo, nombre) => (/^(con|sin|en) /i.test(nombre) && grupo ? `${grupo.trim()} ${nombre.trim().toLowerCase()}` : nombre)
+// "Normal" del grupo Huevo, "Huevo normal".
+const seUne = nombre => /^((con|sin|en) |normal$)/i.test(nombre.trim())
+export const nombreElegida = (grupo, nombre) => (seUne(nombre) && grupo ? `${grupo.trim()} ${nombre.trim().toLowerCase()}` : nombre)
 
 // Precio 0 = aún no le ponen precio (no se vende).
 export const sinPrecio = p => (p.presentaciones?.length ? !p.presentaciones.some(x => x.precio > 0) : !(p.precio > 0))
@@ -79,7 +81,7 @@ export function generalesDe(p, menu) {
     // Una adición con opciones (porción de carne: res, cerdo…) sale una vez por opción.
     const [g] = gruposDe(i)
     if (!g) { lista.push(i); continue }
-    for (const o of g.opciones) lista.push({ ...i, id: `${i.id}:${o.id}`, nombre: `${i.nombre} (${o.nombre})`, precio: i.precio + o.precio })
+    for (const o of g.opciones) lista.push({ ...i, id: `${i.id}:${o.id}`, nombre: seUne(o.nombre) ? nombreElegida(i.nombre, o.nombre) : `${i.nombre} (${o.nombre})`, precio: i.precio + o.precio })
   }
   return lista
 }

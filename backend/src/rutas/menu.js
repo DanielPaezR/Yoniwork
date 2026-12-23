@@ -200,6 +200,7 @@ r.put('/menu/items/:id/opciones', delMenu('menu_items'), async (req, res) => {
          en.length && en.length < ids.length ? en : null, k,
          tipo === 'opcion' ? String(g.grupo || '').trim().slice(0, 40) || 'Opción' : null]);
     }
+    await db.query('SELECT poner_huevo($1)', [itemId]); // si lleva huevo, se pregunta cómo
     const { rows: [fila] } = await db.query(`SELECT ${SELECT_ITEM} FROM menu_items WHERE id = $1`, [itemId]);
     return (await conOpciones(db, [fila]))[0];
   });
