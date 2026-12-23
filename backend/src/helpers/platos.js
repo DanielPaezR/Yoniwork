@@ -78,7 +78,7 @@ function partesDia(platos, fijas, precios) {
 // el seco valga de más). Una sopa fija con precio propio se suma al seco.
 // Lo mismo que calcula la app (servicios/platos.js).
 const limpio = t => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-const precioSeco = (partes, nombre) => partes.precios_secos.find(x => limpio(nombre).includes(limpio(x.nombre)))?.precio || null;
+const precioSeco = (partes, nombre) => (partes.precios_secos || []).find(x => limpio(nombre).includes(limpio(x.nombre)))?.precio || null;
 function precioPartes(partes, sopa, seco) {
   const normal = partes.solo_seco || partes.menu, propio = seco ? precioSeco(partes, seco) : null;
   if (!sopa) return propio || (seco ? partes.solo_seco : null);
