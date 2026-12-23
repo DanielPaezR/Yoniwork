@@ -2000,3 +2000,8 @@ button.fila-negocio { width: 100%; border-left: 0; border-right: 0; border-top: 
 .mov-dia { align-items: center; margin-top: 14px; }
 .mov-dia .campo { width: auto; flex: 1; margin: 0; padding: 7px 10px; min-width: 130px; }
 .nuevo-mov .mov-pie { position: sticky; bottom: 0; padding: 8px 0 4px; background: var(--superficie); }
+
+/* Menú completo del día: sopa y seco en una sola tarjeta. */
+.ciclo-menu { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.hoy-botones.anchos { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.ep-ingredientes.quitar-parte { margin-top: 8px; }

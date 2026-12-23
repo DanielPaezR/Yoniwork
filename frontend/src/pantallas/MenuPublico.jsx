@@ -193,8 +193,9 @@ export default function MenuPublico() {
     <div className="carta-item carta-hoy">
       <div className="crece">
         <strong>Arma tu menú del día</strong>
-        {i.partes_dia.sopas.length > 0 && <small className="carta-opciones"><b>🍲 Sopa:</b> {i.partes_dia.sopas.map(x => x.nombre).join(' · ')}</small>}
-        {i.partes_dia.secos.length > 0 && <small className="carta-opciones"><b>🍽️ Seco:</b> {i.partes_dia.secos.map(x => x.nombre).join(' · ')}</small>}
+        {i.partes_dia.completos?.length > 0 && <small className="carta-opciones"><b>🍱 Completo:</b> {i.partes_dia.completos.map(x => `${x.sopa} + ${x.seco}`).join(' · ')}</small>}
+        {i.partes_dia.sopas.some(x => !x.de_menu) && <small className="carta-opciones"><b>🍲 Sopa:</b> {i.partes_dia.sopas.filter(x => !x.de_menu).map(x => x.nombre).join(' · ')}</small>}
+        {i.partes_dia.secos.some(x => !x.de_menu) && <small className="carta-opciones"><b>🍽️ Seco:</b> {i.partes_dia.secos.filter(x => !x.de_menu).map(x => x.nombre).join(' · ')}</small>}
         {i.bebidas?.length > 0 && <small className="carta-opciones"><b>Bebida:</b> {i.bebidas.join(' · ')}</small>}
         <span className="carta-precio">{precioDe(i)}</span>
       </div>

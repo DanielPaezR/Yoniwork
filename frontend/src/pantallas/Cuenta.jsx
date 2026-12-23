@@ -4,7 +4,7 @@ import { useNavigate, useParams, useSearchParams, Link } from 'react-router-dom'
 import { Minus, Plus, Search, Clock, Trash2, Wallet, CalendarHeart, QrCode, ChefHat, Send, Check, Maximize2, X, Pencil, ShoppingCart, UtensilsCrossed, ChevronDown, Combine, Bike, Bell, Receipt, Lock } from 'lucide-react'
 import { escribir, uuid, pedir, sesion, useDatos } from '../servicios/api'
 import { useCaja, refCuenta, refItem, totalDe } from '../servicios/caja'
-import { tieneOpciones, textoOpciones, claveLinea, generalesDe, sinPrecio, eleccionDe, armar, gruposDe, tituloPlato, jarraDe, esJarra, precioPartes, parteSuelta, contarBebidas, bebidasIncluidas, esJugoExtra } from '../servicios/platos'
+import { tieneOpciones, textoOpciones, claveLinea, generalesDe, sinPrecio, eleccionDe, armar, gruposDe, tituloPlato, jarraDe, esJarra, precioPartes, parteSuelta, contarBebidas, bebidasIncluidas, esJugoExtra, completoDe } from '../servicios/platos'
 import { pesos, pesosCorto } from '../utils/formato'
 import Cobrar from '../componentes/Cobrar'
 import ElegirPlato from '../componentes/ElegirPlato'
@@ -584,6 +584,18 @@ export default function Cuenta() {
           <button onClick={() => cambiarLinea(l.clave, { cantidad: l.cantidad + 1 })} aria-label="Más"><Plus size={16} /></button>
         </div>
         <strong className="item-total">{pesos(l.precio * l.cantidad)}</strong>
+        {(() => { // Al menú completo se le puede quitar la sopa o el seco.
+          const m = l.dia?.sopa && l.dia?.seco && completoDe(plato?.partes_dia, l.dia)
+          return m && (
+            <div className="por-definir quitar-parte">
+              {l.cantidad > 1 && <small>Toca una vez por cada uno que vaya así</small>}
+              <div className="chips">
+                <button className="chip" onClick={() => definir(l, { dia: { sopa: '', seco: m.seco } })}>Sin sopa</button>
+                <button className="chip" onClick={() => definir(l, { dia: { sopa: m.sopa, seco: '' } })}>Sin seco</button>
+              </div>
+            </div>
+          )
+        })()}
         {porDefinir(l).map(g => (
           <div key={g.titulo} className="por-definir">
             <small>{g.titulo}{l.cantidad > 1 ? ` · toca una por cada plato (faltan ${l.cantidad})` : ''}</small>
@@ -713,20 +725,37 @@ export default function Cuenta() {
               <section className="hoy-rapido">
                 {platosDia.map(({ plato: p, botones: opciones }) => {
                   const cuantos = f => borrador.filter(l => l.menu_item_id === p.id && f(l)).reduce((a, l) => a + l.cantidad, 0)
+                  // Los menús completos (sopa con su seco) cuentan en su botón, no en los sueltos.
+                  const completos = p.partes_dia?.completos || []
+                  const es = (l, m) => l.dia?.sopa === m.sopa && l.dia?.seco === m.seco
+                  const suelto = (l, k, nombre) => l.dia?.[k] === nombre && !completos.some(m => es(l, m))
                   if (p.partes_dia) return (
                     <div key={p.id} className="hoy-plato">
                       <small className="hoy-nombre">{p.nombre} <span className="hoy-acompana">toca lo que pidan</span></small>
-                      {[['sopa', 'sopas', '🍲 Sopas'], ['seco', 'secos', '🍽️ Secos']].map(([k, lista, nombre]) => p.partes_dia[lista].length > 0 && (
+                      {completos.length > 0 && (
+                        <div className="hoy-grupo">
+                          <small className="hoy-tipo">🍱 Menú completo</small>
+                          <div className="hoy-botones anchos">
+                            {completos.map(m => (
+                              <BotonPlato key={`${m.sopa}+${m.seco}`} nombre={`${m.sopa} + ${m.seco}`} n={cuantos(l => es(l, m))}
+                                detalle={[m.incluye, pesosCorto(precioPartes(p.partes_dia, m.sopa, m.seco) || p.partes_dia.menu || p.precio)].filter(Boolean).join(' · ')}
+                                alPoner={() => anotarRapido(p, { dia: { sopa: m.sopa, seco: m.seco } })}
+                                alQuitar={() => quitarUno(l => l.menu_item_id === p.id && es(l, m))} />
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                      {[['sopa', 'sopas', '🍲 Sopas'], ['seco', 'secos', '🍽️ Secos']].map(([k, lista, nombre]) => p.partes_dia[lista].some(x => !x.de_menu) && (
                         <div key={k} className="hoy-grupo">
                           <small className="hoy-tipo">{nombre}</small>
                           <div className="hoy-botones">
-                            {p.partes_dia[lista].map(x => {
+                            {p.partes_dia[lista].filter(x => !x.de_menu).map(x => {
                               const precio = (k === 'sopa' ? precioPartes(p.partes_dia, x.nombre, null) : precioPartes(p.partes_dia, null, x.nombre)) || p.precio
-                              const n = cuantos(l => l.dia?.[k] === x.nombre) + (x.item_id ? suma(borrador.filter(l => l.menu_item_id === x.item_id)) : 0)
+                              const n = cuantos(l => suelto(l, k, x.nombre)) + (x.item_id ? suma(borrador.filter(l => l.menu_item_id === x.item_id)) : 0)
                               return (
                                 <BotonPlato key={x.nombre} nombre={x.nombre} n={n} detalle={[x.incluye, pesosCorto(precio)].filter(Boolean).join(' · ')}
                                   alPoner={() => anotarRapido(p, { dia: { sopa: '', seco: '', [k]: x.nombre } })}
-                                  alQuitar={() => quitarUno(l => (l.menu_item_id === p.id && l.dia?.[k] === x.nombre) || (x.item_id && l.menu_item_id === x.item_id))} />
+                                  alQuitar={() => quitarUno(l => (l.menu_item_id === p.id && suelto(l, k, x.nombre)) || (x.item_id && l.menu_item_id === x.item_id))} />
                               )
                             })}
                           </div>

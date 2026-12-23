@@ -13,6 +13,7 @@ import { fechaLarga, hoy } from '../utils/formato'
 const platoVacio = tipo => ({ nombre: '', incluye: '', tipo })
 const diaVacio = () => ({ platos: [platoVacio('sopa'), platoVacio('seco')] })
 const GRUPOS = [
+  { tipo: 'menu', titulo: '🍱 Menú completo', uno: 'Menú completo' },
   { tipo: 'sopa', titulo: '🍲 Sopas', ejemplo: 'Sopa (ej. Sopa de guineo)', uno: 'Sopa' },
   { tipo: 'seco', titulo: '🍽️ Secos', ejemplo: 'Seco (ej. Carne molida)', uno: 'Seco' },
 ]
@@ -25,7 +26,7 @@ function separar(platos, lista) {
   const de = n => lista.find(x => igual(x.nombre, n))
   const l = platos.map(p => ({ ...p, tipo: p.tipo || de(p.nombre)?.tipo || 'seco' }))
   if (platos.some(p => !p.tipo)) for (const p of [...l]) if (p.tipo === 'sopa') ponerSecos(l, de(p.nombre))
-  for (const g of GRUPOS) if (!l.some(p => p.tipo === g.tipo)) l.push(platoVacio(g.tipo))
+  for (const g of GRUPOS) if (g.tipo !== 'menu' && !l.some(p => p.tipo === g.tipo)) l.push(platoVacio(g.tipo))
   return l
 }
 // Agrega (en la misma lista) los secos que trae esa sopa y que aún no están.
@@ -62,9 +63,15 @@ export default function CicloMenu() {
   const lista = datos?.lista || []
   const cambiarDia = (d, f) => cambiar(x => ({ ...x, dias: x.dias.map((dia, i) => (i !== d ? dia : { platos: f(dia.platos) })) }))
   const ponerPlato = (d, p, cambio) => cambiarDia(d, l => l.map((pl, j) => (j === p ? { ...pl, ...cambio } : pl)))
+  // Menú completo: una sopa con su seco; se llama "Sopa + Seco".
+  const ponerMenu = (d, p, cambio) => cambiarDia(d, l => l.map((pl, j) => {
+    if (j !== p) return pl
+    const n = { ...pl, ...cambio }
+    return { ...n, nombre: [n.sopa, n.seco].map(x => (x || '').trim()).filter(Boolean).join(' + ') }
+  }))
   // Uno guardado en la lista entra de un toque; la sopa trae sus secos.
   const ponerGuardado = (d, g) => cambiarDia(d, l => {
-    const n = [...l], vacio = n.findIndex(p => p.tipo === g.tipo && !p.nombre.trim()), nuevo = { nombre: g.nombre, incluye: g.incluye, tipo: g.tipo }
+    const n = [...l], vacio = n.findIndex(p => p.tipo === g.tipo && !p.nombre.trim()), nuevo = { nombre: g.nombre, incluye: g.incluye, tipo: g.tipo, ...(g.tipo === 'menu' ? { sopa: g.sopa, seco: g.secos[0] } : {}) }
     if (vacio >= 0) n[vacio] = nuevo
     else n.push(nuevo)
     if (g.tipo === 'sopa' && g.secos.length) { const sinVacios = n.filter(p => p.tipo !== 'seco' || p.nombre.trim()); ponerSecos(sinVacios, g); return sinVacios }
@@ -100,6 +107,12 @@ export default function CicloMenu() {
     cambiar(x => ({ ...x, inicio, dias: [...x.dias, diaVacio()] }))
   }
   async function guardar() {
+    const cojo = form.dias.findIndex(d => d.platos.some(p => p.tipo === 'menu' && !p.sopa?.trim() !== !p.seco?.trim()))
+    if (cojo >= 0) {
+      setAbierto(cojo)
+      const m = form.dias[cojo].platos.find(p => p.tipo === 'menu' && !p.sopa?.trim() !== !p.seco?.trim())
+      return alert(`Al menú completo de «${m.nombre}» le falta ${m.sopa?.trim() ? 'el seco' : 'la sopa'}.`)
+    }
     setGuardando(true)
     try {
       await pedir('PUT', '/menu-ciclo', { negocio_id: negocioId, ...form })
@@ -126,7 +139,7 @@ export default function CicloMenu() {
       {!form && <p className="tenue">Cargando…</p>}
       {form && (
         <>
-          <p className="tenue pequeño">Abre un día y toca las sopas y los secos que van. Lo que escribas nuevo queda guardado como botón para los demás días.</p>
+          <p className="tenue pequeño">Abre un día y pon menús completos, o las sopas y los secos por separado. Lo que escribas nuevo queda guardado como botón para los demás días.</p>
           <section className={`tarjeta ciclo-estado ${fin && fin < hoyIso ? 'vencido' : faltan <= 2 ? 'por-acabar' : ''}`}>
             {fin && fin >= hoyIso ? (
               <>
@@ -151,6 +164,8 @@ export default function CicloMenu() {
             </label>
           </section>
 
+          <datalist id="sopas-guardadas">{lista.filter(x => x.tipo === 'sopa').map(x => <option key={x.id} value={x.nombre} />)}</datalist>
+          <datalist id="secos-guardados">{lista.filter(x => x.tipo === 'seco').map(x => <option key={x.id} value={x.nombre} />)}</datalist>
           {form.dias.map((d, i) => {
             const esHoy = fechas[i] === hoyIso
             const abiertoAqui = abierto === i
@@ -176,8 +191,13 @@ export default function CicloMenu() {
                           {d.platos.map((p, j) => p.tipo === g.tipo && (
                             <div key={j} className="ciclo-plato">
                               <div className="fila">
-                                <input className="campo crece" placeholder={g.ejemplo} aria-label={g.uno} value={p.nombre} maxLength={80}
-                                  onChange={e => ponerPlato(i, j, { nombre: e.target.value })} onBlur={() => alEscribir(i, p)} />
+                                {g.tipo === 'menu' ? (
+                                  <div className="crece ciclo-menu">
+                                    <input className="campo" list="sopas-guardadas" placeholder="🍲 Sopa (ej. Sopa de guineo)" aria-label="Sopa del menú" value={p.sopa || ''} maxLength={80} onChange={e => ponerMenu(i, j, { sopa: e.target.value })} />
+                                    <input className="campo" list="secos-guardados" placeholder="🍽️ Seco (ej. Carne molida)" aria-label="Seco del menú" value={p.seco || ''} maxLength={50} onChange={e => ponerMenu(i, j, { seco: e.target.value })} />
+                                  </div>
+                                ) : <input className="campo crece" placeholder={g.ejemplo} aria-label={g.uno} value={p.nombre} maxLength={80}
+                                  onChange={e => ponerPlato(i, j, { nombre: e.target.value })} onBlur={() => alEscribir(i, p)} />}
                                 <button className="icono" aria-label={`Quitar ${p.nombre || g.uno.toLowerCase()}`} onClick={() => cambiarDia(i, l => l.filter((_, m) => m !== j))}>
                                   <Trash2 size={16} />
                                 </button>
@@ -188,7 +208,7 @@ export default function CicloMenu() {
                           ))}
                           <div className="chips">
                             {guardados.map(x => <button key={x.id} type="button" className="chip" onClick={() => ponerGuardado(i, x)}>+ {x.nombre}</button>)}
-                            <button type="button" className="chip nuevo" onClick={() => cambiarDia(i, l => [...l, platoVacio(g.tipo)])}><Plus size={13} /> {g.tipo === 'sopa' ? 'Otra sopa' : 'Otro seco'}</button>
+                            <button type="button" className="chip nuevo" onClick={() => cambiarDia(i, l => [...l, platoVacio(g.tipo)])}><Plus size={13} /> {g.tipo === 'menu' ? (d.platos.some(p => p.tipo === 'menu') ? 'Otro menú completo' : 'Crear menú completo') : g.tipo === 'sopa' ? 'Otra sopa' : 'Otro seco'}</button>
                           </div>
                         </div>
                       )

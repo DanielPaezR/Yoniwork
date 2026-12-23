@@ -4,10 +4,10 @@
 // "Carne molida" → "Seco con carne molida".
 export const nombreSeco = s => (/^seco/i.test(s) ? s : `Seco ${/^(con|de) /i.test(s) ? '' : 'con '}${s.charAt(0).toLowerCase()}${s.slice(1)}`)
 
-// El menú del día va separado: primero las sopas, luego los secos.
-export const TIPOS_DIA = [['sopa', '🍲 Sopas'], ['seco', '🍽️ Secos']]
+// El menú del día: los menús completos, las sopas y los secos.
+export const TIPOS_DIA = [['menu', '🍱 Menú completo'], ['sopa', '🍲 Sopas'], ['seco', '🍽️ Secos']]
 export const porTipoDia = (lista, tipo = x => x.tipo) => TIPOS_DIA
-  .map(([k, titulo]) => ({ k, titulo, lista: lista.filter(x => (tipo(x) === 'sopa' ? 'sopa' : 'seco') === k) }))
+  .map(([k, titulo]) => ({ k, titulo, lista: lista.filter(x => (['menu', 'sopa'].includes(tipo(x)) ? tipo(x) : 'seco') === k) }))
   .filter(g => g.lista.length)
 
 // Lo que vale cada combinación del menú del día; null = el precio del menú.
@@ -37,6 +37,17 @@ export function partesElegidas(partes, dia) {
       ...(v.seco ? [{ grupo: 'Seco del día', nombre: nombreSeco(v.seco), precio: 0 }] : []),
     ],
   }
+}
+
+// El menú completo (sopa con su seco) de una línea. Si le quitaron una de las
+// dos, se reconoce por la que queda, cuando solo un menú completo la lleva.
+export function completoDe(partes, dia) {
+  const l = partes?.completos || []
+  if (dia?.sopa && dia?.seco) return l.find(m => m.sopa === dia.sopa && m.seco === dia.seco) || null
+  const k = dia?.sopa ? 'sopa' : dia?.seco ? 'seco' : null
+  if (!k || !partes[k === 'sopa' ? 'sopas' : 'secos'].find(x => x.nombre === dia[k])?.de_menu) return null
+  const suyos = l.filter(m => m[k] === dia[k])
+  return suyos.length === 1 ? suyos[0] : null
 }
 
 export const tieneOpciones = (p, generales = []) => !!p.partes_dia || (p.platos_dia?.length || 0) > 1 || (p.platos_dia || []).some(x => x.secos?.length > 1) || (p.presentaciones?.length || 0) > 1 || (p.ingredientes?.length || 0) > 0 || generales.length > 0 || (p.bebidas?.length || 0) > 0

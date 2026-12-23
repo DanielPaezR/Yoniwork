@@ -46,7 +46,7 @@ async function platosDelDia(db, negocioId) {
   const { platosHoy } = require('../rutas/dia');
   const { platos, fijos } = await platosHoy(db, negocioId);
   // Los fijos acompañan a los de hoy; si hoy no han escogido, no hay menú.
-  return (platos.length ? [...platos, ...fijos] : []).map(({ nombre, incluye, secos, tipo }) => ({ nombre, incluye, secos, tipo }));
+  return (platos.length ? [...platos, ...fijos] : []).map(({ nombre, incluye, secos, tipo, sopa }) => ({ nombre, incluye, secos, tipo, ...(tipo === 'menu' ? { sopa } : {}) }));
 }
 
 const { tipoDia } = require('./tipoDia');
@@ -66,11 +66,19 @@ function partesDia(delDia, fijas, precios) {
   const secos = [];
   const seco = (nombre, incluye = '') => { if (!secos.some(x => igual(x.nombre, nombre))) secos.push({ nombre, incluye }); };
   for (const x of sopas) for (const s of x.secos) seco(s);
-  for (const p of delDia.filter(x => x.tipo !== 'sopa')) {
+  for (const p of delDia.filter(x => x.tipo !== 'sopa' && x.tipo !== 'menu')) {
     if (p.secos?.length > 1) for (const s of p.secos) seco(`${p.nombre} · ${s}`, p.incluye);
     else seco(p.nombre, p.incluye);
   }
-  return { sopas, secos, menu: precios.menu, solo_sopa: precios.solo_sopa > 0 ? precios.solo_sopa : null, solo_seco: precios.solo_seco > 0 ? precios.solo_seco : null, precios_secos: precios.precios_secos || [] };
+  // Menús completos: se piden con un toque. Su sopa y su seco quedan marcados
+  // (de_menu): no salen como botón suelto, pero se puede quitar uno de los dos.
+  const de = (lista, nombre, mas) => {
+    if (!lista.some(x => igual(x.nombre, nombre))) lista.push({ nombre, incluye: '', ...mas, de_menu: true });
+    return lista.find(x => igual(x.nombre, nombre)).nombre;
+  };
+  const completos = delDia.filter(p => p.tipo === 'menu' && p.sopa && p.secos?.[0])
+    .map(p => ({ sopa: de(sopas, p.sopa, { secos: [] }), seco: de(secos, p.secos[0]), incluye: p.incluye }));
+  return { completos, sopas, secos, menu: precios.menu, solo_sopa: precios.solo_sopa > 0 ? precios.solo_sopa : null, solo_seco: precios.solo_seco > 0 ? precios.solo_seco : null, precios_secos: precios.precios_secos || [] };
 }
 
 // Lo que vale cada combinación; null = el precio del menú. sopa: la elegida;

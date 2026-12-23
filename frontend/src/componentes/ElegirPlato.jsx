@@ -3,7 +3,7 @@
 // (en el menú QR).
 import { useMemo, useState } from 'react'
 import { Minus, Plus, X } from 'lucide-react'
-import { armar, ingredientesDe, presentacionDe, gruposDe, porTipoDia, precioPartes } from '../servicios/platos'
+import { armar, ingredientesDe, presentacionDe, gruposDe, porTipoDia, precioPartes, completoDe } from '../servicios/platos'
 import { pesos } from '../utils/formato'
 
 const NOTAS_RAPIDAS = ['Sin sal', 'Poco picante', 'Bien asado', 'Término medio', 'Aparte la salsa']
@@ -30,6 +30,7 @@ export default function ElegirPlato({ plato: platoCarta, inicial = {}, generales
   const [elegidas, setElegidas] = useState(inicial.elegidas || [])
   const partes = plato.partes_dia
   const [dia, setDia] = useState(inicial.dia || { sopa: null, seco: null })
+  const [completo, setCompleto] = useState(() => completoDe(partes, inicial.dia)) // el menú completo escogido
   const delDia = partes ? [] : plato.platos_dia || []
   const [platoDia, setPlatoDia] = useState(delDia.some(x => x.nombre === inicial.plato_dia) ? inicial.plato_dia : delDia.length === 1 ? delDia[0].nombre : null)
   const [seco, setSeco] = useState(partes ? null : inicial.seco || null)
@@ -45,6 +46,8 @@ export default function ElegirPlato({ plato: platoCarta, inicial = {}, generales
   const [llevar, setLlevar] = useState(!!inicial.llevar)
   const [puesto, setPuesto] = useState(inicial.puesto || null)
   const [verPuestos, setVerPuestos] = useState(!!inicial.puesto)
+  // Los que solo van dentro de un menú completo no se ofrecen sueltos.
+  const sueltos = lista => partes[lista].filter(x => !x.de_menu || x.nombre === dia.sopa || x.nombre === dia.seco)
   const linea = useMemo(() => armar(plato, { dia, plato_dia: platoDia, seco, presentacion_id: presId, elegidas, sin, extras, adiciones: adics, bebida, llevar }, generales), [plato, dia, platoDia, seco, presId, elegidas, sin, extras, adics, bebida, llevar, generales])
   const aplican = ingredientesDe(plato, presId)
   const grupos = gruposDe(plato, presId, sin)
@@ -150,11 +153,36 @@ export default function ElegirPlato({ plato: platoCarta, inicial = {}, generales
         )}
 
         {/* Menú del día: sopa, seco o los dos; tocar otra vez lo quita. */}
-        {partes && partes.sopas.length > 0 && partes.secos.length > 0 && <p className="tenue pequeño">Sopa, seco o los dos. Vuelve a tocar para quitar.</p>}
-        {partes && [['sopa', 'sopas', '🍲'], ['seco', 'secos', '🍽️']].map(([k, lista, icono]) => {
-          if (!partes[lista].length) return null
+        {partes?.completos?.length > 0 && (
+          <div>
+            <h3>🍱 Menú completo</h3>
+            <div className="ep-ingredientes">
+              {partes.completos.map(m => {
+                const puesto = completo?.sopa === m.sopa && completo?.seco === m.seco
+                return (
+                  <button key={`${m.sopa}+${m.seco}`} className={`ep-ing elegir ${puesto ? 'activo' : ''}`} onClick={() => { setCompleto(puesto ? null : m); setDia(puesto ? { sopa: '', seco: '' } : { sopa: m.sopa, seco: m.seco }) }}>
+                    {m.sopa} + {m.seco}<small> · {pesos(precioPartes(partes, m.sopa, m.seco) || partes.menu || plato.precio)}</small>{m.incluye && <small> · {m.incluye}</small>}
+                  </button>
+                )
+              })}
+            </div>
+            {/* Solo el menú completo: se le puede quitar la sopa o el seco. */}
+            {completo && (
+              <div className="ep-ingredientes quitar-parte">
+                {[['sopa', 'seco'], ['seco', 'sopa']].map(([k, otra]) => (
+                  <button key={k} className={`ep-ing elegir ${dia[k] ? '' : 'activo'}`} aria-pressed={!dia[k]} onClick={() => setDia(dia[k] ? { [k]: '', [otra]: completo[otra] } : { sopa: completo.sopa, seco: completo.seco })}>
+                    Sin {k}<small> · {pesos((k === 'sopa' ? precioPartes(partes, null, completo.seco) : precioPartes(partes, completo.sopa, null)) || plato.precio)}</small>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+        {partes && !completo && sueltos('sopas').length > 0 && sueltos('secos').length > 0 && <p className="tenue pequeño">Sopa, seco o los dos. Vuelve a tocar para quitar.</p>}
+        {partes && !completo && [['sopa', 'sopas', '🍲'], ['seco', 'secos', '🍽️']].map(([k, lista, icono]) => {
+          if (!sueltos(lista).length) return null
           const suyos = k === 'seco' ? partes.sopas.find(x => x.nombre === dia.sopa)?.secos || [] : []
-          const orden = [...partes[lista]].sort((a, b) => suyos.includes(b.nombre) - suyos.includes(a.nombre))
+          const orden = [...sueltos(lista)].sort((a, b) => suyos.includes(b.nombre) - suyos.includes(a.nombre))
           return (
             <div key={k}>
               <h3>{icono} {publico ? `¿Qué ${k}?` : k === 'sopa' ? 'Sopa' : 'Seco'} <small className="ep-requerido">{dia[k] ? '✓' : ''}</small></h3>
