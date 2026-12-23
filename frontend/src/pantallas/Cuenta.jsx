@@ -381,7 +381,7 @@ export default function Cuenta() {
     if (p.partes_dia && !l.dia?.sopa && !l.dia?.seco) lista.push({ titulo: '¿Qué pidieron?', opciones: [
       ...p.partes_dia.sopas.map(x => ({ nombre: x.nombre, cambio: { dia: { sopa: x.nombre, seco: '' } } })),
       ...p.partes_dia.secos.map(x => ({ nombre: x.nombre, cambio: { dia: { sopa: '', seco: x.nombre } } }))] })
-    for (const g of gruposDe(p, l.presentacion_id, l.sin || [])) {
+    for (const g of gruposDe(p, l.presentacion_id, l.sin || [], l.dia)) {
       if (g.opciones.some(o => (l.elegidas || []).includes(o.id))) continue
       lista.push({ titulo: g.grupo, opciones: g.opciones.map(o => ({ nombre: o.nombre, precio: o.precio, cambio: { elegidas: [...(l.elegidas || []), o.id] } })) })
     }

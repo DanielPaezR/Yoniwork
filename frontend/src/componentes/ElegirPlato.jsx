@@ -47,7 +47,7 @@ export default function ElegirPlato({ plato: platoCarta, inicial = {}, generales
   const [verPuestos, setVerPuestos] = useState(!!inicial.puesto)
   const linea = useMemo(() => armar(plato, { dia, plato_dia: platoDia, seco, presentacion_id: presId, elegidas, sin, extras, adiciones: adics, bebida, llevar }, generales), [plato, dia, platoDia, seco, presId, elegidas, sin, extras, adics, bebida, llevar, generales])
   const aplican = ingredientesDe(plato, presId)
-  const grupos = gruposDe(plato, presId, sin)
+  const grupos = gruposDe(plato, presId, sin, dia)
   // Elegir una opción del grupo (reemplaza la que estaba de ese grupo).
   const elegir = (g, id) => setElegidas(l => [...l.filter(x => !g.opciones.some(o => o.id === x)), id])
   // Varios del mismo plato y cada persona quiere una bebida (o un sabor)

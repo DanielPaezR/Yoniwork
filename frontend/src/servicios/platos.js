@@ -45,13 +45,17 @@ export const tieneOpciones = (p, generales = []) => !!p.partes_dia || (p.platos_
 // presentación: [{ grupo, opciones: [{ id, nombre, precio }] }].
 // Un grupo que se llama como algo que se puede quitar (Chocolate: con leche /
 // sin leche) depende de eso: si lo quitan, el grupo no aplica. sin = ids quitados.
-export function gruposDe(p, presId, sin = []) {
+// dia = lo escogido del menú del día: el huevo va con el seco, así que una
+// sopa sola no lo pregunta.
+export function gruposDe(p, presId, sin = [], dia = null) {
+  const sinHuevo = p.partes_dia && dia && !dia.seco
   const pres = presentacionDe(p, presId)
   const quitados = new Set((p.ingredientes || []).filter(g => g.tipo === 'quitar' && sin.includes(g.id)).map(g => g.nombre.trim().toLowerCase()))
   const grupos = new Map()
   for (const g of p.ingredientes || []) {
     if (g.tipo !== 'opcion' || (g.presentaciones?.length && !(pres && g.presentaciones.includes(pres.id)))) continue
     if (quitados.has((g.grupo || '').trim().toLowerCase())) continue
+    if (sinHuevo && /^huevos?\b/i.test((g.grupo || '').trim())) continue
     const k = (g.grupo || 'Opción').trim()
     if (!grupos.has(k)) grupos.set(k, [])
     grupos.get(k).push(g)
@@ -107,7 +111,7 @@ export function armar(p, sel = {}, generales = []) {
   // Una bebida, o varias ya anotadas ("2× Jugo del día + Guandolo").
   const bebida = (p.bebidas || []).length && sel.bebida ? sel.bebida : null
   // Una opción por grupo (sabor…). faltan = grupos sin elegir.
-  const grupos = gruposDe(p, pres?.id, sel.sin || [])
+  const grupos = gruposDe(p, pres?.id, sel.sin || [], sel.dia)
   const elegidasOp = grupos.map(g => g.opciones.find(o => (sel.elegidas || []).includes(o.id))).filter(Boolean)
   const faltan = grupos.filter(g => !g.opciones.some(o => (sel.elegidas || []).includes(o.id))).map(g => g.grupo)
   const recargo = elegidasOp.reduce((a, o) => a + o.precio, 0)

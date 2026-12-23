@@ -256,7 +256,9 @@ async function armarLinea(db, negocioId, linea, { publico = false } = {}) {
   // Opciones para elegir del plato (sabor, proteína…): una por grupo.
   // Un grupo que se llama como algo que quitaron (Chocolate) ya no aplica.
   const quitados = new Set(sin.map(g => g.nombre.trim().toLowerCase()));
-  const elegidas = elegirDeGrupos(gruposDe(completo.ingredientes, g => aplica(g) && !quitados.has((g.grupo || '').trim().toLowerCase())), ids(linea.elegidas), plato.nombre);
+  // El huevo va con el seco: una sopa sola del menú del día no lo pregunta.
+  const soloSopa = completo.es_menu_dia && linea.dia && typeof linea.dia === 'object' && !linea.dia.seco;
+  const elegidas = elegirDeGrupos(gruposDe(completo.ingredientes, g => aplica(g) && !(soloSopa && /^huevos?\b/i.test((g.grupo || '').trim())) && !quitados.has((g.grupo || '').trim().toLowerCase())), ids(linea.elegidas), plato.nombre);
   // Menú del día: cuál de los platos de hoy (si hay uno solo, ese) y su seco.
   const pedido = String(linea.plato_dia || '').trim();
   if (completo.es_menu_dia && linea.dia && typeof linea.dia === 'object') {
