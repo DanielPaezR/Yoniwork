@@ -34,6 +34,16 @@ export default function CerrarCaja({ negocioId, estado, alCerrar, alGuardar }) {
     }
   }
 
+  // Contaron la plata para empezar el día y todavía no han vendido: era la base.
+  const esBase = diferencia > 0.5 && !r.ventas_total && !r.gastos_total && !r.abonos?.total
+  async function ponerBase() {
+    try {
+      await escribir('/caja/base', { negocio_id: negocioId, turno_id: estado.turno.id, base_inicial: contado }, { descripcion: `Base de la caja: ${pesos(contado)}` })
+      alGuardar()
+      alCerrar()
+    } catch (e) { setError(e.message) }
+  }
+
   return (
     <div className="hoja-fondo" onClick={alCerrar}>
       <div className="hoja hoja-alta" onClick={e => e.stopPropagation()}>
@@ -78,6 +88,12 @@ export default function CerrarCaja({ negocioId, estado, alCerrar, alGuardar }) {
 
         {contado !== r.efectivo_esperado && <button className="chip" onClick={() => setContado(Math.max(0, r.efectivo_esperado))}>Está completo: {pesos(r.efectivo_esperado)}</button>}
 
+        {esBase && (
+          <div className="aviso">
+            <p>Todavía no hay ventas. ¿Esos {pesos(contado)} son la base para empezar?</p>
+            <button className="boton primario" onClick={ponerBase}>Sí, dejarlos como base</button>
+          </div>
+        )}
         {diferencia !== null && (
           <div className={`resultado-cuadre ${Math.abs(diferencia) <= 0.5 ? 'cuadra' : diferencia > 0 ? 'sobra' : 'falta'}`}>
             {Math.abs(diferencia) <= 0.5 ? '✓ La caja cuadra' : diferencia > 0 ? `Sobran ${pesos(diferencia)}` : `Faltan ${pesos(-diferencia)}`}

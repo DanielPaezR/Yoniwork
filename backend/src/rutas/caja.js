@@ -206,7 +206,7 @@ function yaSeEntrega(turno) {
 async function loQueQuedo(db, negocioId, turnoId = null) {
   const { rows } = await db.query(
     `SELECT COALESCE(base_que_queda, base_inicial)::float AS quedo FROM turnos_caja
-     WHERE negocio_id = $1 AND estado <> 'abierto' AND id IS DISTINCT FROM $2 ORDER BY cerrado_en DESC NULLS LAST LIMIT 1`, [negocioId, turnoId]);
+     WHERE negocio_id = $1 AND estado <> 'abierto' AND NOT descartado AND id IS DISTINCT FROM $2 ORDER BY cerrado_en DESC NULLS LAST LIMIT 1`, [negocioId, turnoId]);
   return rows[0]?.quedo ?? null;
 }
 
@@ -291,6 +291,27 @@ r.post('/abrir', h(async (req, res) => {
   } catch (e) {
     if (e.code === '23505') throw new ErrorNegocio('La caja ya está abierta. Si es la de ayer, ciérrala primero.', 409);
     throw e;
+  }
+}));
+
+// La base quedó mal escrita al abrir: se corrige sin cerrar la caja.
+r.post('/base', h(async (req, res) => {
+  const negocioId = negocioPermitido(req);
+  const base = req.body.base_inicial == null ? NaN : Number(req.body.base_inicial);
+  if (!(base >= 0)) throw new ErrorNegocio('Escribe la base');
+  const antes = await turnoAbierto(pool, negocioId);
+  if (!antes) throw new ErrorNegocio('Primero abre la caja');
+  // Un cambio guardado sin señal no toca la caja de otro día.
+  if (/^\d+$/.test(String(req.body.turno_id || '')) && Number(req.body.turno_id) !== antes.id) return res.json({ ok: true });
+  await pool.query(`UPDATE turnos_caja SET base_inicial = $2 WHERE id = $1 AND estado = 'abierto'`, [antes.id, base]);
+  res.json({ ok: true });
+  if (req.usuario.rol !== 'admin' && Math.round(base) !== Math.round(Number(antes.base_inicial))) {
+    const { rows: [neg] } = await pool.query('SELECT nombre FROM negocios WHERE id = $1', [negocioId]);
+    const plata = n => '$' + Math.round(n).toLocaleString('es-CO');
+    avisar({ admins: true }, {
+      titulo: `${neg.nombre}: corrigieron la base`, cuerpo: `${req.usuario.nombre} la cambió de ${plata(antes.base_inicial)} a ${plata(base)}`,
+      url: '/caja', etiqueta: `base-${antes.id}`,
+    });
   }
 }));
 
@@ -1055,12 +1076,26 @@ r.post('/cerrar', h(async (req, res) => {
 }));
 
 // ---------- cierres anteriores (Yoni) ----------
+// Sin ventas, gastos, abonos ni propinas: alguien abrió y cerró por error.
+const cierreVacio = r => !(r.ventas_total > 0 || r.gastos_total > 0 || r.abonos?.total > 0 || r.propinas?.total > 0 || r.cuentas_pagadas > 0);
+
+r.post('/turnos/:id/descartar', requiereRol('admin'), h(async (req, res) => {
+  await transaccion(async db => {
+    const { rows: [turno] } = await db.query(`SELECT * FROM turnos_caja WHERE id = $1 AND estado <> 'abierto' FOR UPDATE`, [Number(req.params.id) || 0]);
+    if (!turno) throw new ErrorNegocio('Ese cierre no existe', 404);
+    if (!cierreVacio(await resumenTurno(db, turno))) throw new ErrorNegocio('Ese cierre tiene ventas o gastos: no se puede quitar');
+    await db.query('UPDATE turnos_caja SET descartado = true WHERE id = $1', [turno.id]);
+    await db.query('UPDATE movimientos SET anulado = true WHERE turno_caja_id = $1', [turno.id]);
+  });
+  res.json({ ok: true });
+}));
+
 r.get('/turnos', requiereRol('admin'), h(async (req, res) => {
   const params = [];
-  let filtro = '';
+  let filtro = 'AND NOT t.descartado';
   if (['abierto', 'cerrado', 'recibido'].includes(req.query.estado)) {
     params.push(req.query.estado);
-    filtro = `AND t.estado = $${params.length}`;
+    filtro += ` AND t.estado = $${params.length}`;
   }
   if (req.query.cerrados) filtro += ` AND t.estado <> 'abierto'`;
   if (req.query.recientes) filtro += ` AND t.cerrado_en > now() - interval '36 hours'`;
@@ -1095,7 +1130,7 @@ r.get('/turnos/:id', requiereRol('admin'), h(async (req, res) => {
       efectivo_entregado: turno.efectivo_entregado === null ? null : Number(turno.efectivo_entregado),
       notas_cierre: turno.notas_cierre,
     },
-    resumen, gastos: gastos.rows,
+    resumen, gastos: gastos.rows, vacio: turno.estado !== 'abierto' && cierreVacio(resumen),
   });
 }));
 

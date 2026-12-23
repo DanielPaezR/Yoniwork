@@ -40,11 +40,11 @@ r.get('/inicio', requiereRol('admin'), async (req, res) => {
        GROUP BY 1, 2`, [ids, desde]),
     pool.query(
       `SELECT DISTINCT ON (t.negocio_id) t.*, ${DIA} AS dia FROM turnos_caja t
-       WHERE t.negocio_id = ANY($1) ORDER BY t.negocio_id, t.abierto_en DESC`, [ids]),
+       WHERE t.negocio_id = ANY($1) AND NOT t.descartado ORDER BY t.negocio_id, t.abierto_en DESC`, [ids]),
     pool.query(
       `SELECT DISTINCT ON (t.negocio_id) t.negocio_id, t.estado, ${DIA} AS dia, t.efectivo_entregado::float AS entregado,
               (t.efectivo_contado - t.efectivo_esperado)::float AS diferencia
-       FROM turnos_caja t WHERE t.negocio_id = ANY($1) AND t.estado <> 'abierto' ORDER BY t.negocio_id, t.cerrado_en DESC`, [ids]),
+       FROM turnos_caja t WHERE t.negocio_id = ANY($1) AND t.estado <> 'abierto' AND NOT t.descartado ORDER BY t.negocio_id, t.cerrado_en DESC`, [ids]),
     pool.query(
       `SELECT c.negocio_id, i.nombre,
               COALESCE(SUM(i.cantidad) FILTER (WHERE ${DIA} >= $2), 0)::int AS semana,

@@ -137,6 +137,11 @@ export function aplicarPendientes(estado, pendientes, negocioId) {
           cuadrarExtras(c, e.precio_bebida_extra)
         }
       }
+    } else if (p.ruta === '/caja/base' && esDeAqui(p)) {
+      const dif = Number(b.base_inicial) - Number(e.turno.base_inicial)
+      e.turno.base_inicial = Number(b.base_inicial)
+      e.resumen.base = Number(b.base_inicial)
+      if (!e.resumen.por_metodo && e.resumen.en_caja != null) e.resumen.en_caja += dif
     } else if (p.ruta === '/caja/cerrar' && esDeAqui(p)) {
       const base = e.turno.base_inicial
       const quedo = b.efectivo_contado != null ? Math.min(base, Number(b.efectivo_contado)) : Math.max(0, base + Math.min(0, e.resumen.a_entregar || 0))

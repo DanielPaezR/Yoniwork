@@ -147,7 +147,7 @@ export default function Caja({ usuario }) {
           {!esAdmin && !esMesero && e.resumen.en_caja != null && (
             <section className="tarjeta en-caja">
               <div className="crece"><small>Deberías tener en la caja</small><strong>{pesos(e.resumen.en_caja)}</strong>
-                <small>Con la base de {pesos(e.resumen.base)}</small></div>
+                <button className="texto-boton" onClick={() => setHoja('base')}>Con la base de {pesos(e.resumen.base)} · Corregir</button></div>
               {e.resumen.propinas?.efectivo > 0 && <p>💛 Aparte, {pesos(e.resumen.propinas.efectivo)} de propinas</p>}
             </section>
           )}
@@ -156,8 +156,8 @@ export default function Caja({ usuario }) {
               <em className="tenue">{e.resumen.cuentas_pagadas} cuenta{e.resumen.cuentas_pagadas === 1 ? '' : 's'}</em></button>
             <button onClick={() => setHoja('abiertas')}><small>Abierto en mesas ›</small><strong>{pesosCorto(e.resumen.cuentas_abiertas_total)}</strong>
               <em className="tenue">{e.resumen.cuentas_abiertas} abierta{e.resumen.cuentas_abiertas === 1 ? '' : 's'}</em></button>
-            <div><small>Efectivo en caja</small><strong>{pesosCorto(e.resumen.efectivo_esperado)}</strong>
-              <em className="tenue">base {pesosCorto(e.resumen.base)}</em></div>
+            <button onClick={() => setHoja('base')}><small>Efectivo en caja</small><strong>{pesosCorto(e.resumen.efectivo_esperado)}</strong>
+              <em className="tenue">base {pesosCorto(e.resumen.base)} ›</em></button>
           </section>
           {e.resumen.propinas?.total > 0 && <p className="propinas-hoy">💛 Propinas del turno: <b>{pesosCorto(e.resumen.propinas.total)}</b>{e.resumen.propinas.efectivo > 0 ? ` · ${pesosCorto(e.resumen.propinas.efectivo)} en efectivo para repartir` : ''}</p>}</>}
 
@@ -244,6 +244,7 @@ export default function Caja({ usuario }) {
           <button className="boton grande" onClick={() => { const m = porLimpiar; setPorLimpiar(null); abrirCuenta(m) }}>Llegaron clientes: tomar pedido</button>
         </Hoja>
       )}
+      {hojaAbierta === 'base' && e?.turno && <CorregirBase negocioId={id} turno={e.turno} alCerrar={() => setHoja(null)} alGuardar={caja.recargar} />}
       {hojaAbierta === 'gasto' && esAdmin && <NuevoMovimiento cajaInicial={id} alCerrar={() => setHoja(null)} alGuardar={caja.recargar} />}
       {hojaAbierta === 'gasto' && !esAdmin && <GastoCaja negocioId={id} alCerrar={() => setHoja(null)} alGuardar={caja.recargar} esDisco={negocio?.tipo === 'discoteca'} />}
       {hojaAbierta === 'cerrar' && e?.turno && !esAdmin && <EntregarCaja negocioId={id} estado={e} alCerrar={() => setHoja(null)} alGuardar={caja.recargar} />}
@@ -251,6 +252,30 @@ export default function Caja({ usuario }) {
         <CerrarCaja negocioId={id} estado={e} alCerrar={() => setHoja(null)} alGuardar={caja.recargar} esDisco={negocio?.tipo === 'discoteca'} />
       )}
     </>
+  )
+}
+
+// Si al abrir escribieron mal la base, se arregla aquí sin cerrar la caja.
+function CorregirBase({ negocioId, turno, alCerrar, alGuardar }) {
+  const [base, setBase] = useState(Number(turno.base_inicial) || 0)
+  const [error, setError] = useState('')
+  async function guardar() {
+    try {
+      await escribir('/caja/base', { negocio_id: negocioId, turno_id: turno.id, base_inicial: base }, { descripcion: `Base de la caja: ${pesos(base)}` })
+      alGuardar()
+      alCerrar()
+    } catch (e) { setError(e.message) }
+  }
+  return (
+    <Hoja titulo="Corregir la base" alCerrar={alCerrar}>
+      <p className="tenue">¿Con cuánto efectivo empezó hoy la caja?</p>
+      <div className="monto-grande">
+        <span>$</span>
+        <input inputMode="numeric" aria-label="Base" value={conPuntos(base)} placeholder="0" style={{ width: `${Math.max(1, conPuntos(base).length) + 0.5}ch` }} onChange={ev => setBase(aNumero(ev.target.value))} />
+      </div>
+      {error && <p className="error">{error}</p>}
+      <button className="boton primario grande" onClick={guardar}>Guardar</button>
+    </Hoja>
   )
 }
 

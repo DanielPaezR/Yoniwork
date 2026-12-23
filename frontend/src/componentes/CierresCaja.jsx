@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { X, HandCoins } from 'lucide-react'
-import { useDatos } from '../servicios/api'
+import { useDatos, pedir } from '../servicios/api'
 import { pesos, fechaHora, diaDe } from '../utils/formato'
 import { Vendido } from './DetalleCuenta'
 import Transferencias from './Transferencias'
@@ -9,7 +9,7 @@ import Transferencias from './Transferencias'
 // cerrar la caja todo queda registrado en Finanzas. En Inicio salen los
 // cierres de ayer y hoy; en Caja, los últimos de ese negocio.
 export default function CierresCaja({ negocioId = null }) {
-  const { datos } = useDatos(negocioId ? `/caja/turnos?cerrados=1&negocio_id=${negocioId}` : '/caja/turnos?cerrados=1&recientes=1')
+  const { datos, recargar } = useDatos(negocioId ? `/caja/turnos?cerrados=1&negocio_id=${negocioId}` : '/caja/turnos?cerrados=1&recientes=1')
   const [abierto, setAbierto] = useState(null)
   const [todos, setTodos] = useState(false)
   if (!datos?.length) return null
@@ -34,15 +34,20 @@ export default function CierresCaja({ negocioId = null }) {
         })}
         {negocioId && !todos && datos.length > 1 && <button className="chip" onClick={() => setTodos(true)}>Ver cierres anteriores</button>}
       </section>
-      {abierto && <DetalleTurno id={abierto} alCerrar={() => setAbierto(null)} />}
+      {abierto && <DetalleTurno id={abierto} alCerrar={() => setAbierto(null)} alQuitar={() => { setAbierto(null); recargar() }} />}
     </>
   )
 }
 
-export function DetalleTurno({ id, alCerrar }) {
+export function DetalleTurno({ id, alCerrar, alQuitar = alCerrar }) {
   const { datos } = useDatos(`/caja/turnos/${id}`)
   const { datos: cuentas } = useDatos('/cuentas')
   const nombreCuenta = cid => cuentas?.find(c => c.id === cid)?.nombre || 'Transferencia'
+
+  async function quitar() {
+    if (!confirm('¿Quitar este cierre? También deja de contar en Finanzas.')) return
+    try { await pedir('POST', `/caja/turnos/${id}/descartar`); alQuitar() } catch (e) { alert(e.message) }
+  }
 
   const t = datos?.turno
   const r = datos?.resumen
@@ -104,6 +109,12 @@ export function DetalleTurno({ id, alCerrar }) {
               </details>
             )}
             {t.notas_cierre && <p className="nota">“{t.notas_cierre}”</p>}
+            {datos.vacio && (
+              <>
+                <p className="aviso">Esta caja se abrió y se cerró sin ventas.</p>
+                <button className="boton peligro grande" onClick={quitar}>Quitar este cierre</button>
+              </>
+            )}
           </>
         )}
       </div>
