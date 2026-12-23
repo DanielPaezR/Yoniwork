@@ -45,17 +45,13 @@ export const tieneOpciones = (p, generales = []) => !!p.partes_dia || (p.platos_
 // presentación: [{ grupo, opciones: [{ id, nombre, precio }] }].
 // Un grupo que se llama como algo que se puede quitar (Chocolate: con leche /
 // sin leche) depende de eso: si lo quitan, el grupo no aplica. sin = ids quitados.
-// dia = lo escogido del menú del día: el huevo va con el seco, así que una
-// sopa sola no lo pregunta.
-export function gruposDe(p, presId, sin = [], dia = null) {
-  const sinHuevo = p.partes_dia && dia && !dia.seco
+export function gruposDe(p, presId, sin = []) {
   const pres = presentacionDe(p, presId)
   const quitados = new Set((p.ingredientes || []).filter(g => g.tipo === 'quitar' && sin.includes(g.id)).map(g => g.nombre.trim().toLowerCase()))
   const grupos = new Map()
   for (const g of p.ingredientes || []) {
     if (g.tipo !== 'opcion' || (g.presentaciones?.length && !(pres && g.presentaciones.includes(pres.id)))) continue
     if (quitados.has((g.grupo || '').trim().toLowerCase())) continue
-    if (sinHuevo && /^huevos?\b/i.test((g.grupo || '').trim())) continue
     const k = (g.grupo || 'Opción').trim()
     if (!grupos.has(k)) grupos.set(k, [])
     grupos.get(k).push(g)
@@ -84,7 +80,8 @@ export function generalesDe(p, menu) {
     if (!deAdiciones.has(i.categoria_id) || i.id === p.id || !i.disponible || !(i.precio > 0)) continue
     // Una adición con opciones (porción de carne: res, cerdo…) sale una vez por opción.
     const [g] = gruposDe(i)
-    if (!g) { lista.push(i); continue }
+    // Cómo va el huevo (con aliños o normal) solo se pregunta en los desayunos.
+    if (!g || (/^huevos?\b/i.test(g.grupo) && !/desayuno/i.test(cat.nombre))) { lista.push(i); continue }
     for (const o of g.opciones) lista.push({ ...i, id: `${i.id}:${o.id}`, nombre: seUne(o.nombre) ? nombreElegida(i.nombre, o.nombre) : `${i.nombre} (${o.nombre})`, precio: i.precio + o.precio })
   }
   return lista
@@ -111,7 +108,7 @@ export function armar(p, sel = {}, generales = []) {
   // Una bebida, o varias ya anotadas ("2× Jugo del día + Guandolo").
   const bebida = (p.bebidas || []).length && sel.bebida ? sel.bebida : null
   // Una opción por grupo (sabor…). faltan = grupos sin elegir.
-  const grupos = gruposDe(p, pres?.id, sel.sin || [], sel.dia)
+  const grupos = gruposDe(p, pres?.id, sel.sin || [])
   const elegidasOp = grupos.map(g => g.opciones.find(o => (sel.elegidas || []).includes(o.id))).filter(Boolean)
   const faltan = grupos.filter(g => !g.opciones.some(o => (sel.elegidas || []).includes(o.id))).map(g => g.grupo)
   const recargo = elegidasOp.reduce((a, o) => a + o.precio, 0)

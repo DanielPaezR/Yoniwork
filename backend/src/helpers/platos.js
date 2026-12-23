@@ -59,24 +59,14 @@ const nombreSeco = s => (/^seco/i.test(s) ? s : `Seco ${/^(con|de) /i.test(s) ? 
 // res…) también se pueden pedir solos o con otra sopa. Las sopas que van fijas
 // (frijoles) cobran su precio de la carta en vez del precio del menú, y solas
 // (sin seco) el suyo, si se lo pusieron.
-// Lo que lleva huevo sale dos veces: con aliños y normal, cada uno con su botón.
-const HUEVO = /(^|[^a-záéíóúñ])huevos?(?![a-záéíóúñ])/i;
-function porHuevo(nombre, incluye = '') {
-  if (/aliñ|perico|huevos? normal/i.test(`${nombre} ${incluye}`)) return [nombre];
-  if (/huevos?$/i.test(nombre.trim())) return [`${nombre} con aliños`, `${nombre} normal`];
-  if (HUEVO.test(nombre)) return [`${nombre} (con aliños)`, `${nombre} (normal)`];
-  return HUEVO.test(incluye) ? [`${nombre} (huevo con aliños)`, `${nombre} (huevo normal)`] : [nombre];
-}
-
 function partesDia(delDia, fijas, precios) {
-  const platos = delDia.flatMap(p => porHuevo(p.nombre, p.tipo === 'sopa' ? '' : p.incluye).map(nombre => ({ ...p, nombre, secos: p.secos?.flatMap(s => porHuevo(s)) })));
   const igual = (a, b) => a.toLowerCase() === b.toLowerCase();
-  const sopas = platos.filter(p => p.tipo === 'sopa').map(({ nombre, incluye, secos }) => ({ nombre, incluye, secos: secos || [] }));
+  const sopas = delDia.filter(p => p.tipo === 'sopa').map(({ nombre, incluye, secos }) => ({ nombre, incluye, secos: secos || [] }));
   for (const f of fijas) if (!sopas.some(x => igual(x.nombre, f.nombre))) sopas.push({ nombre: f.nombre, incluye: '', secos: [], precio: f.precio, solo: f.solo > 0 ? f.solo : null, item_id: f.id });
   const secos = [];
   const seco = (nombre, incluye = '') => { if (!secos.some(x => igual(x.nombre, nombre))) secos.push({ nombre, incluye }); };
   for (const x of sopas) for (const s of x.secos) seco(s);
-  for (const p of platos.filter(x => x.tipo !== 'sopa')) {
+  for (const p of delDia.filter(x => x.tipo !== 'sopa')) {
     if (p.secos?.length > 1) for (const s of p.secos) seco(`${p.nombre} · ${s}`, p.incluye);
     else seco(p.nombre, p.incluye);
   }
@@ -246,7 +236,8 @@ async function armarLinea(db, negocioId, linea, { publico = false } = {}) {
     for (const a of conOps) {
       const grupos = gruposDe(a.ingredientes, g => !g.presentaciones?.length);
       for (const [id, op] of adPedidas.filter(x => x[0] === a.id)) {
-        if (!grupos.length) { extras.push({ nombre: a.nombre, precio: a.precio }); continue; }
+        // En los almuerzos el huevo se pide sin decir cómo va.
+        if (!grupos.length || (!op && /^huevos?\b/i.test(grupos[0].grupo))) { extras.push({ nombre: a.nombre, precio: a.precio }); continue; }
         const [e] = elegirDeGrupos(grupos.slice(0, 1), new Set([op]), a.nombre);
         const o = grupos[0].opciones.find(x => x.id === op);
         extras.push({ nombre: seUne(o.nombre) ? nombreElegida(a.nombre, o.nombre) : `${a.nombre} (${e.nombre})`, precio: a.precio + e.precio });
@@ -256,9 +247,7 @@ async function armarLinea(db, negocioId, linea, { publico = false } = {}) {
   // Opciones para elegir del plato (sabor, proteína…): una por grupo.
   // Un grupo que se llama como algo que quitaron (Chocolate) ya no aplica.
   const quitados = new Set(sin.map(g => g.nombre.trim().toLowerCase()));
-  // El huevo va con el seco: una sopa sola del menú del día no lo pregunta.
-  const soloSopa = completo.es_menu_dia && linea.dia && typeof linea.dia === 'object' && !linea.dia.seco;
-  const elegidas = elegirDeGrupos(gruposDe(completo.ingredientes, g => aplica(g) && !(soloSopa && /^huevos?\b/i.test((g.grupo || '').trim())) && !quitados.has((g.grupo || '').trim().toLowerCase())), ids(linea.elegidas), plato.nombre);
+  const elegidas = elegirDeGrupos(gruposDe(completo.ingredientes, g => aplica(g) && !quitados.has((g.grupo || '').trim().toLowerCase())), ids(linea.elegidas), plato.nombre);
   // Menú del día: cuál de los platos de hoy (si hay uno solo, ese) y su seco.
   const pedido = String(linea.plato_dia || '').trim();
   if (completo.es_menu_dia && linea.dia && typeof linea.dia === 'object') {
