@@ -1,23 +1,25 @@
-// Ciclo del menú del día: los encargados (o Yoni) arman los días del ciclo
-// con lo que trae cada plato. Cada día que abren avanza un día; aquí se ve
-// qué toca hoy y hasta cuándo alcanza el ciclo.
+// Menú del día en calendario: por defecto los próximos 7 días, con filtros
+// para ver los de más adelante y los que ya pasaron. Cada día se guarda solo
+// (ver servicios/menuDia.js), sin tocar los demás.
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Plus, Trash2, Repeat, Copy, ChevronDown, ChevronUp } from 'lucide-react'
+import { Plus, Trash2, Repeat, ChevronDown, ChevronUp, Check, CloudOff, RefreshCw } from 'lucide-react'
 import Cabecera from '../componentes/Cabecera'
 import PlatosDeHoy from '../componentes/PlatosDeHoy'
-import { useDatos, pedir, sesion } from '../servicios/api'
+import { useDatos, useEnLinea, sesion } from '../servicios/api'
+import { useBorrador, cuandoGuarde, escribirDia, guardarDias, guardarDomingo, cerrarPendientes, descartarBorrador, leFalta, rutaMenu } from '../servicios/menuDia'
 import { negocioCaja } from '../servicios/caja'
 import { fechaLarga, hoy } from '../utils/formato'
 
 const platoVacio = tipo => ({ nombre: '', incluye: '', tipo })
-const diaVacio = () => ({ platos: [platoVacio('sopa'), platoVacio('seco')] })
 const GRUPOS = [
   { tipo: 'menu', titulo: '🍱 Menú completo', uno: 'Menú completo' },
   { tipo: 'sopa', titulo: '🍲 Sopas', ejemplo: 'Sopa (ej. Sopa de guineo)', uno: 'Sopa' },
   { tipo: 'seco', titulo: '🍽️ Secos', ejemplo: 'Seco (ej. Carne molida)', uno: 'Seco' },
 ]
 const esDomingo = f => new Date(f + 'T12:00:00Z').getUTCDay() === 0
+const mas = (f, n) => new Date(new Date(f + 'T12:00:00Z').getTime() + n * 86400000).toISOString().slice(0, 10)
+const tieneMenu = platos => !!platos?.some(p => p.nombre.trim())
 const igual = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase()
 
 // Un día guardado antes de separar sopas y secos: cada plato toma su tipo de
@@ -38,31 +40,33 @@ function ponerSecos(l, sopa) {
 export default function CicloMenu() {
   const navegar = useNavigate()
   const usuario = sesion.usuario()
+  const enLinea = useEnLinea()
   const { datos: negocios } = useDatos('/negocios')
   const restaurantes = (negocios || []).filter(n => n.tipo !== 'discoteca')
   const [elegido, setElegido] = useState(null)
   const negocioId = usuario?.negocio_id || elegido || Number(negocioCaja()) || restaurantes[0]?.id || null
-  const { datos, recargar } = useDatos(negocioId ? `/menu-ciclo?negocio_id=${negocioId}` : null)
-  const [form, setForm] = useState(null) // { inicio, salta_domingo, dias: [{ platos }] }
-  const [abierto, setAbierto] = useState(null)
-  const [guardando, setGuardando] = useState(false)
-  const [cambiado, setCambiado] = useState(false)
-  const [verPasados, setVerPasados] = useState(false)
+  const { datos: leidos, recargar } = useDatos(negocioId ? rutaMenu(negocioId) : null)
+  const [datos, setDatos] = useState(null)
+  const borrador = useBorrador(negocioId)
+  const [abierto, setAbierto] = useState(null) // la fecha del día abierto
+  const [filtro, setFiltro] = useState('proximos') // proximos | despues | anteriores
 
-  // Cuando llegan los datos se arma el formulario (o uno nuevo con 1 día).
+  useEffect(() => setDatos(leidos), [leidos])
+  useEffect(() => cuandoGuarde((n, r) => { if (n === negocioId) setDatos(r) }), [negocioId])
+  // Al entrar y al salir se manda lo que haya quedado escrito.
   useEffect(() => {
-    if (!datos || cambiado) return
-    const c = datos.ciclo
-    setForm(c
-      ? { inicio: c.inicio, salta_domingo: c.salta_domingo, dias: c.dias.map(d => ({ platos: separar(d.platos, datos.lista || []) })) }
-      : { inicio: datos.hoy || hoy(), salta_domingo: false, dias: [diaVacio()] })
-    // Con días guardados entra con todos cerrados, para verlos de una.
-    if (!c && abierto === null) setAbierto(0)
-  }, [datos])
+    if (!negocioId) return
+    cerrarPendientes(negocioId)
+    return () => cerrarPendientes(negocioId)
+  }, [negocioId])
 
-  const cambiar = f => { setCambiado(true); setForm(x => f(x)) }
   const lista = datos?.lista || []
-  const cambiarDia = (d, f) => cambiar(x => ({ ...x, dias: x.dias.map((dia, i) => (i !== d ? dia : { platos: f(dia.platos) })) }))
+  const salta = borrador?.domingo ? borrador.domingo.valor : !!datos?.ciclo?.salta_domingo
+  // Lo del servidor con lo que aún está en el celular encima.
+  const menus = Object.fromEntries((datos?.ciclo?.dias || []).map(d => [d.fecha, d.platos]))
+  for (const [f, d] of Object.entries(borrador?.dias || {})) menus[f] = d.platos
+  const platosDe = f => separar(menus[f] || [], lista)
+  const cambiarDia = (fecha, f) => escribirDia(negocioId, fecha, f(platosDe(fecha)))
   const ponerPlato = (d, p, cambio) => cambiarDia(d, l => l.map((pl, j) => (j === p ? { ...pl, ...cambio } : pl)))
   // Menú completo: una sopa con su seco; se llama "Sopa + Seco".
   const ponerMenu = (d, p, cambio) => cambiarDia(d, l => l.map((pl, j) => {
@@ -81,179 +85,180 @@ export default function CicloMenu() {
   // Si escriben a mano una sopa que ya está en la lista, también trae sus secos.
   const alEscribir = (d, p) => {
     const g = p.tipo === 'sopa' && p.nombre.trim() && lista.find(x => igual(x.nombre, p.nombre))
-    if (g && g.secos.length && !form.dias[d].platos.some(x => x.tipo === 'seco' && x.nombre.trim())) cambiarDia(d, l => { const n = l.filter(x => x.tipo !== 'seco' || x.nombre.trim()); ponerSecos(n, g); return n })
+    if (g && g.secos.length && !platosDe(d).some(x => x.tipo === 'seco' && x.nombre.trim())) cambiarDia(d, l => { const n = l.filter(x => x.tipo !== 'seco' || x.nombre.trim()); ponerSecos(n, g); return n })
   }
 
-  // Fechas que cubre lo que está en pantalla (igual que el servidor).
-  const fechas = []
-  if (form) {
-    for (let f = form.inicio; fechas.length < form.dias.length;) {
-      const dom = new Date(f + 'T12:00:00Z').getUTCDay() === 0
-      if (!(form.salta_domingo && dom)) fechas.push(f)
-      f = new Date(new Date(f + 'T12:00:00Z').getTime() + 86400000).toISOString().slice(0, 10)
-    }
-  }
   const hoyIso = datos?.hoy || hoy()
-  let siguiente = fechas.at(-1) && new Date(new Date(fechas.at(-1) + 'T12:00:00Z').getTime() + 86400000).toISOString().slice(0, 10)
-  if (siguiente && form.salta_domingo && esDomingo(siguiente)) siguiente = new Date(new Date(siguiente + 'T12:00:00Z').getTime() + 86400000).toISOString().slice(0, 10)
-  const fin = fechas[fechas.length - 1]
-  const faltan = fechas.filter(f => f > hoyIso).length
+  const cuentan = f => !(salta && esDomingo(f))
+  const conMenu = Object.keys(menus).filter(f => cuentan(f) && tieneMenu(menus[f])).sort()
+  const fin = conMenu.at(-1)
+  const hasta = mas(hoyIso, 7)
+  // Más adelante: del día 8 al último con menú, también los que quedaron vacíos.
+  const lejos = []
+  for (let f = mas(hasta, 1); f <= (abierto > fin || !fin ? abierto || '' : fin); f = mas(f, 1)) if (cuentan(f)) lejos.push(f)
+  const listas = {
+    proximos: Array.from({ length: 8 }, (_, i) => mas(hoyIso, i)).filter(cuentan),
+    despues: lejos,
+    anteriores: conMenu.filter(f => f < hoyIso).reverse(),
+  }
+  const filtroDe = f => (f < hoyIso ? 'anteriores' : f > hasta ? 'despues' : 'proximos')
+  const siguienteA = f => { let s = mas(f, 1); while (!cuentan(s)) s = mas(s, 1); return s }
+  const agregar = siguienteA(fin > hasta ? fin : hasta)
 
-  // El ciclo ya terminó: sus días se corren para que hoy sea el que sigue.
-  function agregarHoy() {
-    let inicio = hoyIso
-    for (let n = form.dias.length; n > 0;) {
-      inicio = new Date(new Date(inicio + 'T12:00:00Z').getTime() - 86400000).toISOString().slice(0, 10)
-      if (!(form.salta_domingo && esDomingo(inicio))) n--
+  // Guarda el día abierto; a un menú completo sin sopa o sin seco le falta algo.
+  function cerrar() {
+    const d = abierto && borrador?.dias[abierto]
+    if (d && !d.listo) {
+      const m = leFalta(d.platos)
+      if (m) { alert(`Al menú completo de «${m.nombre}» le falta ${m.sopa?.trim() ? 'el seco' : 'la sopa'}.`); return false }
+      guardarDias(negocioId, { [abierto]: d.platos })
     }
-    setAbierto(form.dias.length)
-    cambiar(x => ({ ...x, inicio, dias: [...x.dias, diaVacio()] }))
+    setAbierto(null)
+    return true
   }
-  async function guardar() {
-    const cojo = form.dias.findIndex(d => d.platos.some(p => p.tipo === 'menu' && !p.sopa?.trim() !== !p.seco?.trim()))
-    if (cojo >= 0) {
-      setAbierto(cojo)
-      const m = form.dias[cojo].platos.find(p => p.tipo === 'menu' && !p.sopa?.trim() !== !p.seco?.trim())
-      return alert(`Al menú completo de «${m.nombre}» le falta ${m.sopa?.trim() ? 'el seco' : 'la sopa'}.`)
-    }
-    setGuardando(true)
-    try {
-      await pedir('PUT', '/menu-ciclo', { negocio_id: negocioId, ...form })
-      setCambiado(false); recargar()
-    } catch (e) { alert(e.message === 'Sin conexión' ? 'Necesitas señal para guardar el ciclo.' : e.message) }
-    setGuardando(false)
+  const abrir = fecha => { const era = abierto; if (cerrar() && era !== fecha) setAbierto(fecha) }
+  function copiar(platos, fecha) {
+    if (!fecha || (conMenu.includes(fecha) && !confirm(`El ${fechaLarga(fecha)} ya tiene menú. ¿Cambiarlo por este?`)) || !cerrar()) return
+    guardarDias(negocioId, { [fecha]: platos })
+    setFiltro(filtroDe(fecha))
   }
-  async function repetir() {
-    if (!confirm('El mismo ciclo vuelve a empezar después del último día. ¿Repetirlo?')) return
-    try { await pedir('POST', '/menu-ciclo/repetir', { negocio_id: negocioId }); setCambiado(false); recargar() } catch (e) { alert(e.message) }
+  // Los menús que vienen se copian a continuación; si ya se acabaron, los de los últimos 7 días.
+  function repetir() {
+    if (!cerrar()) return
+    const vienen = fin >= hoyIso
+    const cuales = vienen ? conMenu.filter(f => f >= hoyIso) : conMenu.filter(f => f > mas(fin, -7))
+    // Cada uno guarda su distancia, para respetar los días sin menú.
+    const nuevos = {}
+    let f = vienen ? siguienteA(fin) : cuentan(hoyIso) ? hoyIso : siguienteA(hoyIso)
+    for (let o = cuales[0]; o <= cuales.at(-1); o = siguienteA(o)) { if (cuales.includes(o)) nuevos[f] = menus[o]; f = siguienteA(f) }
+    const van = Object.keys(nuevos)
+    if (van.at(-1) > mas(hoyIso, 90)) return alert('Ya hay menús para casi 3 meses. Repítelos más adelante.')
+    if (!confirm(`Los menús del ${fechaLarga(cuales[0])} al ${fechaLarga(cuales.at(-1))} se repiten del ${fechaLarga(van[0])} al ${fechaLarga(van.at(-1))}. ¿Repetirlos?`)) return
+    guardarDias(negocioId, nuevos)
+    setFiltro(filtroDe(van.at(-1)))
   }
-
+  function domingos(valor) {
+    if (valor && conMenu.some(f => f >= hoyIso && esDomingo(f)) && !confirm('Hay menús puestos en domingo y se van a quitar. ¿Seguir?')) return
+    if (cerrar()) guardarDomingo(negocioId, valor)
+  }
+  const sinTerminar = Object.entries(borrador?.dias || {}).filter(([, d]) => !d.listo).map(([f]) => f)
+  const porEnviar = Object.values(borrador?.dias || {}).filter(d => d.listo).length + (borrador?.domingo ? 1 : 0)
   return (
     <>
-      <Cabecera titulo="Menú del día" ayuda="ciclo" alVolver={() => { if (!cambiado || confirm('Tienes cambios sin guardar en el menú. ¿Salir sin guardarlos?')) navegar(-1) }} />
+      <Cabecera titulo="Menú del día" ayuda="ciclo" alVolver={() => { if (cerrar()) navegar(-1) }} />
       {!usuario?.negocio_id && restaurantes.length > 1 && (
         <div className="chips">
           {restaurantes.map(n => (
             <button key={n.id} className={`chip cuenta ${n.id === negocioId ? 'activo' : ''}`} style={{ '--color': n.color }}
-              onClick={() => { setElegido(n.id); setCambiado(false); setForm(null); setAbierto(null) }}>{n.nombre}</button>
+              onClick={() => { if (cerrar()) { setElegido(n.id); setDatos(null) } }}>{n.nombre}</button>
           ))}
         </div>
       )}
-      {!form && <p className="tenue">Cargando…</p>}
-      {form && (
+      {!datos && <p className="tenue">Cargando…</p>}
+      {datos && (
         <>
-          <p className="tenue pequeño">Abre un día y pon menús completos, o las sopas y los secos por separado. Lo que escribas nuevo queda guardado como botón para los demás días.</p>
-          <section className={`tarjeta ciclo-estado ${fin && fin < hoyIso ? 'vencido' : faltan <= 2 ? 'por-acabar' : ''}`}>
-            {fin && fin >= hoyIso ? (
-              <>
-                <strong>Cubre hasta el {fechaLarga(fin)}</strong>
-                <span>{faltan === 0 ? 'Hoy es el último día del ciclo' : faltan === 1 ? 'Falta 1 día después de hoy' : `Faltan ${faltan} días después de hoy`}</span>
-              </>
-            ) : fin ? (
-              <><strong>El ciclo terminó el {fechaLarga(fin)}</strong><span>Repítelo, o agrega el día de hoy.</span></>
-            ) : <strong>Arma los días del ciclo</strong>}
-            {fin && fin < hoyIso && !(form.salta_domingo && esDomingo(hoyIso)) && <button className="boton chico primario" onClick={agregarHoy}><Plus size={14} /> Agregar hoy</button>}
-            {datos?.ciclo && fin && <button className="boton chico" onClick={repetir}><Repeat size={14} /> Repetir el ciclo</button>}
-          </section>
-
+          <p className="tenue pequeño">Toca un día y pon menús completos, o las sopas y los secos por separado. Lo que escribas nuevo queda guardado como botón para los demás días.</p>
+          <p className={`ciclo-hasta ${!fin || fin <= mas(hoyIso, 1) ? 'por-acabar' : ''}`}>
+            {!fin ? 'Todavía no hay menús.' : fin < hoyIso ? `El último menú fue el ${fechaLarga(fin)}.` : fin === hoyIso ? 'Solo hay menú para hoy.' : <>Hay menú hasta el <b>{fechaLarga(fin)}</b></>}
+          </p>
+          {borrador?.error ? (
+            <div className="ciclo-guardado error" role="alert">
+              <span className="crece">No se pudo guardar: {borrador.error}</span>
+              <button className="boton chico" onClick={() => { if (confirm('¿Quitar los cambios que no se pudieron guardar?')) { descartarBorrador(negocioId); setAbierto(null) } }}>Quitar</button>
+            </div>
+          ) : porEnviar > 0 ? (
+            <p className="ciclo-guardado pendiente" role="status">{enLinea && !borrador.sinRed ? <><RefreshCw size={15} /> Guardando…</> : <><CloudOff size={15} /> Sin señal: quedó en este celular y se guarda solo cuando vuelva.</>}</p>
+          ) : sinTerminar.length > 0 && !abierto ? (
+            <p className="ciclo-guardado pendiente" role="status">Falta terminar el menú del {fechaLarga(sinTerminar[0])}.</p>
+          ) : !abierto && fin && <p className="ciclo-guardado" role="status"><Check size={15} /> Todo guardado</p>}
+          <div className="chips ciclo-filtros" role="tablist">
+            {[['proximos', 'Próximos 7 días'], ['despues', 'Más adelante'], ['anteriores', 'Anteriores']].map(([k, t]) => {
+              const n = k === 'proximos' ? 0 : listas[k].filter(f => conMenu.includes(f)).length
+              return <button key={k} role="tab" aria-selected={filtro === k} className={`chip ${filtro === k ? 'activo' : ''}`} onClick={() => { if (cerrar()) setFiltro(k) }}>{t}{n > 0 && ` (${n})`}</button>
+            })}
+          </div>
+          {!listas[filtro].length && <p className="tenue centrado">{filtro === 'despues' ? 'Aún no hay menús para más adelante.' : 'No hay menús de días anteriores.'}</p>}
 
           <datalist id="sopas-guardadas">{lista.filter(x => x.tipo === 'sopa').map(x => <option key={x.id} value={x.nombre} />)}</datalist>
           <datalist id="secos-guardados">{lista.filter(x => x.tipo === 'seco').map(x => <option key={x.id} value={x.nombre} />)}</datalist>
-          {fechas.some(f => f < hoyIso) && fin >= hoyIso && (
-            <button className="boton chico" aria-expanded={verPasados} onClick={() => setVerPasados(v => !v)}>
-              {verPasados ? <ChevronUp size={14} /> : <ChevronDown size={14} />} Días que ya pasaron ({fechas.filter(f => f < hoyIso).length})
-            </button>
-          )}
-          {form.dias.map((d, i) => {
-            if (fechas[i] < hoyIso && fin >= hoyIso && !verPasados) return null
-            const esHoy = fechas[i] === hoyIso
-            const abiertoAqui = abierto === i
-            const resumen = GRUPOS.map(g => [g, d.platos.filter(p => p.tipo === g.tipo && p.nombre.trim()).map(p => p.nombre)]).filter(([, l]) => l.length)
+          {listas[filtro].map(fecha => {
+            const platos = platosDe(fecha)
+            const esHoy = fecha === hoyIso
+            const abiertoAqui = abierto === fecha
+            const cuando = esHoy ? 'Hoy' : fecha === mas(hoyIso, 1) ? 'Mañana' : null
+            const resumen = GRUPOS.map(g => [g, platos.filter(p => p.tipo === g.tipo && p.nombre.trim()).map(p => p.nombre)]).filter(([, l]) => l.length)
             return (
-              <section key={i} className={`tarjeta ciclo-dia ${esHoy ? 'hoy' : ''} ${fechas[i] < hoyIso ? 'pasado' : ''}`}>
-                <button className="ciclo-dia-cabeza" onClick={() => setAbierto(abiertoAqui ? -1 : i)}>
-                  <b className="ciclo-num">{i + 1}</b>
+              <section key={fecha} className={`tarjeta ciclo-dia ${esHoy ? 'hoy' : ''} ${fecha < hoyIso ? 'pasado' : ''} ${tieneMenu(platos) || abiertoAqui ? '' : 'vacio-dia'}`}>
+                <button className="ciclo-dia-cabeza" aria-expanded={abiertoAqui} onClick={() => abrir(fecha)}>
+                  <b className="ciclo-num">{Number(fecha.slice(8))}</b>
                   <span className="crece">
-                    <strong>{esHoy ? 'Hoy · ' : ''}{fechaLarga(fechas[i])}</strong>
-                    {!abiertoAqui && (resumen.length ? resumen.map(([g, l]) => <small key={g.tipo}>{g.titulo.split(' ')[0]} {l.join(' · ')}</small>) : <small>Sin platos todavía</small>)}
+                    <strong>{cuando ? `${cuando} · ` : ''}{fechaLarga(fecha)}</strong>
+                    {!abiertoAqui && (resumen.length ? resumen.map(([g, l]) => <small key={g.tipo}>{g.titulo.split(' ')[0]} {l.join(' · ')}</small>) : <small>Sin menú · toca para crearlo</small>)}
                   </span>
-                  {abiertoAqui ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+                  {abiertoAqui ? <ChevronUp size={18} /> : tieneMenu(platos) ? <ChevronDown size={18} /> : <Plus size={18} />}
                 </button>
                 {abiertoAqui && (
                   <div className="ciclo-platos">
                     {GRUPOS.map(g => {
-                      const guardados = lista.filter(x => x.tipo === g.tipo && !x.fijo && !d.platos.some(p => igual(p.nombre, x.nombre)))
+                      const guardados = lista.filter(x => x.tipo === g.tipo && !x.fijo && !platos.some(p => igual(p.nombre, x.nombre)))
                       return (
                         <div key={g.tipo} className="ciclo-grupo">
                           <h3>{g.titulo}</h3>
                           {(datos?.fijos || []).some(f => f.tipo === g.tipo) && <p className="tenue pequeño ciclo-fijos">📌 Todos los días: <b>{datos.fijos.filter(f => f.tipo === g.tipo).map(f => f.nombre).join(' · ')}</b></p>}
-                          {d.platos.map((p, j) => p.tipo === g.tipo && (
+                          {platos.map((p, j) => p.tipo === g.tipo && (
                             <div key={j} className="ciclo-plato">
                               <div className="fila">
                                 {g.tipo === 'menu' ? (
                                   <div className="crece ciclo-menu">
-                                    <input className="campo" list="sopas-guardadas" placeholder="🍲 Sopa (ej. Sopa de guineo)" aria-label="Sopa del menú" value={p.sopa || ''} maxLength={80} onChange={e => ponerMenu(i, j, { sopa: e.target.value })} />
-                                    <input className="campo" list="secos-guardados" placeholder="🍽️ Seco (ej. Carne molida)" aria-label="Seco del menú" value={p.seco || ''} maxLength={50} onChange={e => ponerMenu(i, j, { seco: e.target.value })} />
+                                    <input className="campo" list="sopas-guardadas" placeholder="🍲 Sopa (ej. Sopa de guineo)" aria-label="Sopa del menú" value={p.sopa || ''} maxLength={80} onChange={e => ponerMenu(fecha, j, { sopa: e.target.value })} />
+                                    <input className="campo" list="secos-guardados" placeholder="🍽️ Seco (ej. Carne molida)" aria-label="Seco del menú" value={p.seco || ''} maxLength={50} onChange={e => ponerMenu(fecha, j, { seco: e.target.value })} />
                                   </div>
                                 ) : <input className="campo crece" placeholder={g.ejemplo} aria-label={g.uno} value={p.nombre} maxLength={80}
-                                  onChange={e => ponerPlato(i, j, { nombre: e.target.value })} onBlur={() => alEscribir(i, p)} />}
-                                <button className="icono" aria-label={`Quitar ${p.nombre || g.uno.toLowerCase()}`} onClick={() => cambiarDia(i, l => l.filter((_, m) => m !== j))}>
+                                  onChange={e => ponerPlato(fecha, j, { nombre: e.target.value })} onBlur={() => alEscribir(fecha, p)} />}
+                                <button className="icono" aria-label={`Quitar ${p.nombre || g.uno.toLowerCase()}`} onClick={() => cambiarDia(fecha, l => l.filter((_, m) => m !== j))}>
                                   <Trash2 size={16} />
                                 </button>
                               </div>
                               {p.nombre.trim() && <input className="campo" placeholder="Qué incluye (opcional)" aria-label={`Qué incluye ${p.nombre}`} value={p.incluye} maxLength={200}
-                                onChange={e => ponerPlato(i, j, { incluye: e.target.value })} />}
+                                onChange={e => ponerPlato(fecha, j, { incluye: e.target.value })} />}
                             </div>
                           ))}
                           <div className="chips">
-                            {guardados.map(x => <button key={x.id} type="button" className="chip" onClick={() => ponerGuardado(i, x)}>+ {x.nombre}</button>)}
-                            <button type="button" className="chip nuevo" onClick={() => cambiarDia(i, l => [...l, platoVacio(g.tipo)])}><Plus size={13} /> {g.tipo === 'menu' ? (d.platos.some(p => p.tipo === 'menu') ? 'Otro menú completo' : 'Crear menú completo') : g.tipo === 'sopa' ? 'Otra sopa' : 'Otro seco'}</button>
+                            {guardados.map(x => <button key={x.id} type="button" className="chip" onClick={() => ponerGuardado(fecha, x)}>+ {x.nombre}</button>)}
+                            <button type="button" className="chip nuevo" onClick={() => cambiarDia(fecha, l => [...l, platoVacio(g.tipo)])}><Plus size={13} /> {g.tipo === 'menu' ? (platos.some(p => p.tipo === 'menu') ? 'Otro menú completo' : 'Crear menú completo') : g.tipo === 'sopa' ? 'Otra sopa' : 'Otro seco'}</button>
                           </div>
                         </div>
                       )
                     })}
                     <div className="fila">
-                      <button className="boton chico" onClick={() => { cambiar(x => ({ ...x, dias: [...x.dias.slice(0, i + 1), { platos: d.platos.map(p => ({ ...p })) }, ...x.dias.slice(i + 1)] })); setAbierto(i + 1) }}>
-                        <Copy size={14} /> Duplicar día
-                      </button>
-                      {form.dias.length > 1 && (
-                        <button className="boton chico peligro" onClick={() => { if (confirm(`¿Quitar el día ${i + 1}?`)) { cambiar(x => ({ ...x, dias: x.dias.filter((_, k) => k !== i) })); setAbierto(-1) } }}>
-                          <Trash2 size={14} /> Quitar día
+                      {tieneMenu(platos) && <>
+                        <select className="campo ciclo-copiar" aria-label="Copiar este menú a otro día" value="" onChange={e => copiar(platos, e.target.value)}>
+                          <option value="">Copiar a otro día…</option>
+                          {Array.from({ length: 15 }, (_, k) => mas(hoyIso, k)).filter(f => f !== fecha && cuentan(f)).map(f => <option key={f} value={f}>{fechaLarga(f)}{conMenu.includes(f) ? ' (ya tiene)' : ''}</option>)}
+                        </select>
+                        <button className="boton chico peligro" onClick={() => { if (confirm(`¿Quitar el menú del ${fechaLarga(fecha)}?`)) { setAbierto(null); guardarDias(negocioId, { [fecha]: [] }) } }}>
+                          <Trash2 size={14} /> Quitar
                         </button>
-                      )}
+                      </>}
                     </div>
+                    <button className="boton primario grande" onClick={cerrar}>Guardar el {fechaLarga(fecha)}</button>
                   </div>
                 )}
               </section>
             )
           })}
-          <button className="boton grande" onClick={() => { cambiar(x => ({ ...x, dias: [...x.dias, diaVacio()] })); setAbierto(form.dias.length) }}>
-            <Plus size={16} /> Agregar {fin && fin >= hoyIso ? `el ${fechaLarga(siguiente)}` : 'otro día'}
-          </button>
-          <details className="tarjeta ciclo-lista">
-            <summary>Fecha en que empieza y domingos</summary>
-            <label className="campo-etiquetado">
-              <span>Empieza el</span>
-              <input type="date" className="campo" value={form.inicio} onChange={e => cambiar(x => ({ ...x, inicio: e.target.value }))} />
-            </label>
-            <label className="interruptor-fila">
-              <input type="checkbox" checked={form.salta_domingo} onChange={e => cambiar(x => ({ ...x, salta_domingo: e.target.checked }))} />
-              <span>Los domingos no cuentan (no hay menú del día)</span>
-            </label>
-          </details>
-          {!cambiado && lista.length > 0 && (
+          {filtro === 'despues' && <button className="boton grande" onClick={() => abrir(agregar)}><Plus size={16} /> Agregar el {fechaLarga(agregar)}</button>}
+          {fin && filtro !== 'anteriores' && <button className="boton grande" onClick={repetir}><Repeat size={16} /> {fin >= hoyIso ? 'Repetir los que vienen' : 'Repetir los últimos menús'}</button>}
+          {!abierto && lista.length > 0 && (
             <details className="tarjeta ciclo-lista">
               <summary>Cambiar o quitar platos guardados</summary>
               <PlatosDeHoy key={negocioId} negocioId={negocioId} alCambiar={recargar} soloLista />
             </details>
           )}
-          {(cambiado || !datos?.ciclo) && (
-            <div className="barra-guardar">
-              <button className="boton primario grande" disabled={guardando || !cambiado} onClick={guardar}>
-                {guardando ? 'Guardando…' : 'Guardar el menú'}
-              </button>
-            </div>
-          )}
+          <label className="interruptor-fila ciclo-domingos">
+            <input type="checkbox" checked={salta} onChange={e => domingos(e.target.checked)} />
+            <span>Los domingos no hay menú del día</span>
+          </label>
         </>
       )}
     </>

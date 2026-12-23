@@ -285,8 +285,8 @@ r.post('/menu-platos/:id/quitar', autenticar, async (req, res) => {
   res.json(await estadoPlatos(p.negocio_id));
 });
 
-r.get('/menu-ciclo', autenticar, async (req, res) => {
-  const negocioId = negocioDe(req, res); if (!negocioId) return;
+// Lo que ve la pantalla del menú del día.
+async function verMenu(negocioId) {
   const [ciclo, h] = await Promise.all([cicloDe(pool, negocioId), platosHoy(pool, negocioId)]);
   // Si marcaron los de hoy desde Pedidos, el día de hoy se ve como quedó.
   const deHoy = ciclo?.dias.find(d => d.fecha === ciclo.hoy);
@@ -297,19 +297,70 @@ r.get('/menu-ciclo', autenticar, async (req, res) => {
     }
     deHoy.platos = l;
   }
-  res.set('Cache-Control', 'no-store').json({ hoy: hoyColombia(), ciclo, lista: h.lista, fijos: await fijosDia(negocioId) });
+  return { hoy: hoyColombia(), ciclo, lista: h.lista, fijos: await fijosDia(negocioId) };
+}
+r.get('/menu-ciclo', autenticar, async (req, res) => {
+  const negocioId = negocioDe(req, res); if (!negocioId) return;
+  res.set('Cache-Control', 'no-store').json(await verMenu(negocioId));
 });
 
-// Guarda el ciclo completo: { negocio_id, inicio, salta_domingo, dias: [{ platos: [{ nombre, incluye, tipo }] }] }
+const MAX_DIAS = 90;
+const limpiarPlatos = l => (Array.isArray(l) ? l : [])
+  .map(p => ({ incluye: texto(p?.incluye, 200), ...(p?.tipo === 'menu' ? deMenu(p) : { nombre: texto(p?.nombre, 80), ...(TIPOS_LISTA.includes(p?.tipo) ? { tipo: p.tipo } : {}) }) }))
+  .filter((p, i, l2) => p.nombre && l2.findIndex(x => igualNombre(x.nombre, p.nombre)) === i).slice(0, 30);
+
+// Cambia solo los días que llegan ({ "2026-12-24": [platos] }); los demás quedan como estaban.
+async function cambiarDias(negocioId, cambios, salta) {
+  const hoy = hoyColombia();
+  const fechas = Object.keys(cambios);
+  if (fechas.some(f => !FECHA_RE.test(f) || f < masDias(hoy, -MAX_DIAS) || f > masDias(hoy, MAX_DIAS))) return 'Esa fecha queda muy lejos';
+  const porFecha = Object.fromEntries(fechas.map(f => [f, limpiarPlatos(cambios[f])]));
+  return enTransaccion(async db => {
+    // Uno a la vez por negocio, para que dos celulares no se pisen.
+    await db.query('SELECT id FROM negocios WHERE id = $1 FOR UPDATE', [negocioId]);
+    const c = await cicloDe(db, negocioId);
+    const salto = typeof salta === 'boolean' ? salta : Boolean(c?.salta_domingo);
+    const dias = new Map((c?.dias || []).map(d => [d.fecha, d.platos]));
+    for (const f of fechas) dias.set(f, porFecha[f]);
+    const cuenta = f => !(salto && diaSemana(f) === 7);
+    const con = [...dias].filter(([f, p]) => p.length && cuenta(f)).map(([f]) => f).sort();
+    let inicio = con[0] || hoy;
+    const fin = con[con.length - 1] || inicio;
+    // Días seguidos del primero al último con menú; si son muchos salen los más viejos.
+    let todas = [];
+    for (let f = inicio; f <= fin; f = masDias(f, 1)) if (cuenta(f)) todas.push(f);
+    if (todas.length > MAX_DIAS) todas = todas.slice(-MAX_DIAS);
+    inicio = todas[0] || inicio;
+    let id = c?.id;
+    if (id) {
+      await db.query('UPDATE menu_ciclos SET inicio = $2, salta_domingo = $3, actualizado_en = now() WHERE id = $1', [id, inicio, salto]);
+      await db.query('DELETE FROM menu_ciclo_dias WHERE ciclo_id = $1', [id]);
+    } else {
+      ({ rows: [{ id }] } = await db.query('INSERT INTO menu_ciclos (negocio_id, inicio, salta_domingo) VALUES ($1, $2, $3) RETURNING id', [negocioId, inicio, salto]));
+    }
+    for (const [i, f] of todas.entries()) {
+      await db.query('INSERT INTO menu_ciclo_dias (ciclo_id, dia, platos) VALUES ($1, $2, $3)', [id, i + 1, JSON.stringify(dias.get(f) || [])]);
+    }
+    await ciclosALista(db, negocioId, Object.values(porFecha).flat());
+    // Lo que guardaron aquí para hoy manda sobre lo marcado antes.
+    if (porFecha[hoy]) await db.query('UPDATE menu_dia SET platos = NULL, actualizado_en = now() WHERE negocio_id = $1 AND fecha = $2', [negocioId, hoy]);
+    return null;
+  });
+}
+
+// { negocio_id, cambios: { fecha: [platos] }, salta_domingo? } cambia solo esos días.
+// { negocio_id, inicio, salta_domingo, dias: [{ platos }] } (versión anterior) guarda todo el ciclo.
 r.put('/menu-ciclo', autenticar, async (req, res) => {
   const negocioId = negocioDe(req, res); if (!negocioId) return;
   const b = req.body || {};
+  if (b.cambios && typeof b.cambios === 'object') {
+    const error = await cambiarDias(negocioId, b.cambios, b.salta_domingo);
+    return error ? res.status(400).json({ error }) : res.json(await verMenu(negocioId));
+  }
   if (!FECHA_RE.test(b.inicio || '')) return res.status(400).json({ error: 'Elige el día en que empieza el ciclo' });
   if (!Array.isArray(b.dias) || !b.dias.length) return res.status(400).json({ error: 'Agrega al menos un día' });
-  if (b.dias.length > 90) return res.status(400).json({ error: 'Máximo 90 días por ciclo' });
-  const dias = b.dias.map(d => (Array.isArray(d?.platos) ? d.platos : [])
-    .map(p => ({ incluye: texto(p?.incluye, 200), ...(p?.tipo === 'menu' ? deMenu(p) : { nombre: texto(p?.nombre, 80), ...(TIPOS_LISTA.includes(p?.tipo) ? { tipo: p.tipo } : {}) }) }))
-    .filter((p, i, l) => p.nombre && l.findIndex(x => igualNombre(x.nombre, p.nombre)) === i).slice(0, 30));
+  if (b.dias.length > MAX_DIAS) return res.status(400).json({ error: 'Máximo 90 días por ciclo' });
+  const dias = b.dias.map(d => limpiarPlatos(d?.platos));
   const client = await pool.connect();
   try {
     await client.query('BEGIN');

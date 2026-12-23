@@ -2005,3 +2005,15 @@ button.fila-negocio { width: 100%; border-left: 0; border-right: 0; border-top: 
 .ciclo-menu { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .hoy-botones.anchos { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
 .ep-ingredientes.quitar-parte { margin-top: 8px; }
+
+/* Menú del día en calendario */
+.ciclo-hasta { margin: 0; font-size: 15px; }
+.ciclo-hasta.por-acabar { color: var(--alerta, #9a6700); }
+.ciclo-filtros { margin: 4px 0; flex-wrap: nowrap; overflow-x: auto; }
+.ciclo-filtros .chip { padding-inline: 10px; font-size: 13px; white-space: nowrap; }
+.ciclo-dia.vacio-dia { border-style: dashed; box-shadow: none; background: transparent; }
+.ciclo-copiar { flex: 1; min-width: 160px; width: auto; margin: 0; }
+.ciclo-domingos { padding: 4px 2px; }
+.ciclo-guardado { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; color: var(--positivo); }
+.ciclo-guardado.pendiente { color: var(--aviso); }
+.ciclo-guardado.error { color: var(--negativo); }

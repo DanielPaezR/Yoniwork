@@ -93,6 +93,9 @@ export async function leer(ruta) {
   }
 }
 
+// Lo que ya devolvió el servidor al guardar queda como lo último leído.
+export const guardarLeido = (ruta, datos) => set(ruta, { datos, en: Date.now() }, cacheStore).catch(() => {})
+
 export function useDatos(ruta) {
   const [estado, setEstado] = useState({ datos: null, cargando: true, error: null, desdeCache: false })
 

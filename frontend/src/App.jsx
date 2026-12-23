@@ -3,6 +3,7 @@ import { Routes, Route, Navigate, NavLink, useNavigate, useLocation } from 'reac
 import { Home, Wallet, Store, CalendarDays, LayoutGrid, Truck, BellRing, ListChecks } from 'lucide-react'
 import { sesion, precargar, sincronizar } from './servicios/api'
 import { rutasEsenciales } from './servicios/caja'
+import './servicios/menuDia'
 import Login from './pantallas/Login'
 import Inicio from './pantallas/Inicio'
 import Finanzas from './pantallas/Finanzas'
