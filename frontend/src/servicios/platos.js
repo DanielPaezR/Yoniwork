@@ -81,9 +81,9 @@ export function gruposDe(p, presId, sin = []) {
 
 // "Con leche" del grupo Chocolate se guarda como "Chocolate con leche", para
 // que en la cocina y en la cuenta se entienda solo.
-// "Normal" del grupo Huevo, "Huevo normal".
+// "Normal" del grupo Huevo, "Huevo normal"; del grupo Huevos, "Huevos normales".
 const seUne = nombre => /^((con|sin|en) |normal$)/i.test(nombre.trim())
-export const nombreElegida = (grupo, nombre) => (seUne(nombre) && grupo ? `${grupo.trim()} ${nombre.trim().toLowerCase()}` : nombre)
+export const nombreElegida = (grupo, nombre) => (seUne(nombre) && grupo ? `${grupo.trim()} ${nombre.trim().toLowerCase()}`.replace(/^((?:\S+ )*\S+s) normal$/i, '$1 normales') : nombre)
 
 // Precio 0 = aún no le ponen precio (no se vende).
 export const sinPrecio = p => (p.presentaciones?.length ? !p.presentaciones.some(x => x.precio > 0) : !(p.precio > 0))

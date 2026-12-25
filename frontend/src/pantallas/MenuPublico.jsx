@@ -260,7 +260,7 @@ export default function MenuPublico() {
       {c.juegos && c.carta_token && (
         <Link className="carta-juegos" to={`/carta/${c.carta_token}/juegos`} onClick={() => { try { sessionStorage.setItem('juegos-volver', location.pathname) } catch {} }}>
           <span className="carta-juegos-icono"><Gamepad2 size={24} /></span>
-          <span className="crece"><strong>¿Mientras esperas?</strong><small>Juega, entra al podio y gana premios</small></span>
+          <span className="crece"><strong>Mientras esperas…</strong><small>Juega, entra al podio y gana premios</small></span>
           <ChevronRight size={20} />
         </Link>
       )}

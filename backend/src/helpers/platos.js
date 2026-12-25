@@ -208,9 +208,9 @@ function gruposDe(ingredientes, aplica) {
 
 // Lo que se eligió de cada grupo (ids). Falta uno → error con el grupo.
 // "Con leche" del grupo Chocolate se guarda "Chocolate con leche" (igual que el frontend).
-// "Normal" del grupo Huevo, "Huevo normal".
+// "Normal" del grupo Huevo, "Huevo normal"; del grupo Huevos, "Huevos normales".
 const seUne = nombre => /^((con|sin|en) |normal$)/i.test(nombre.trim());
-const nombreElegida = (grupo, nombre) => (seUne(nombre) && grupo ? `${grupo.trim()} ${nombre.trim().toLowerCase()}` : nombre);
+const nombreElegida = (grupo, nombre) => (seUne(nombre) && grupo ? `${grupo.trim()} ${nombre.trim().toLowerCase()}`.replace(/^((?:\S+ )*\S+s) normal$/i, '$1 normales') : nombre);
 
 function elegirDeGrupos(grupos, ids, nombre) {
   const elegidas = [];

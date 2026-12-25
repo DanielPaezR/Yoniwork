@@ -13,6 +13,8 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const FECHA_RE = /^\d{4}-\d{2}-\d{2}$/;
 const porRef = ref => (UUID_RE.test(ref) ? ['client_uuid', ref] : ['id', Number(ref) || 0]);
 const texto = (v, max) => String(v ?? '').trim().slice(0, max);
+// Los nombres de los platos van siempre con mayúscula al comienzo.
+const nombrePlato = (v, max) => { const t = texto(v, max); return t.charAt(0).toUpperCase() + t.slice(1); };
 
 function negocioDe(req, res) {
   const id = Number(req.query.negocio_id || req.body?.negocio_id || req.usuario.negocio_id);
@@ -35,7 +37,7 @@ const textoSecos = s => (s?.length ? `seco: ${s.join(' o ').toLowerCase()}` : ''
 // Menú completo: con la sopa basta ("Sopa de guineo con su seco"); si le
 // escriben otro seco, "Sopa de guineo + Pollo asado".
 function deMenu(b) {
-  const sopa = texto(b?.sopa, 80), seco = texto(b?.seco ?? b?.secos?.[0], 50).replace(/^[^\p{L}\d]+$/u, '');
+  const sopa = nombrePlato(b?.sopa, 80), seco = nombrePlato(b?.seco ?? b?.secos?.[0], 50).replace(/^[^\p{L}\d]+$/u, '');
   if (sopa && seco) return { tipo: 'menu', nombre: `${sopa} + ${seco}`, sopa, seco };
   if (sopa) return { tipo: 'menu', nombre: `${sopa} con su seco`, sopa };
   return { tipo: 'seco', nombre: seco };
@@ -191,9 +193,9 @@ function platoDeBody(b) {
     const m = deMenu(b);
     return { nombre: m.nombre, incluye: texto(b.incluye, 200), tipo: m.tipo, sopa: m.sopa || null, fijo: typeof b.fijo === 'boolean' ? b.fijo : null, secos: m.seco ? [m.seco] : [] };
   }
-  const secos = (Array.isArray(b.secos) ? b.secos : []).map(s => texto(s, 50)).filter(Boolean);
+  const secos = (Array.isArray(b.secos) ? b.secos : []).map(s => nombrePlato(s, 50)).filter(Boolean);
   return {
-    nombre: texto(b.nombre, 80), incluye: texto(b.incluye, 200), tipo: TIPOS_LISTA.includes(b.tipo) ? b.tipo : null, fijo: typeof b.fijo === 'boolean' ? b.fijo : null,
+    nombre: nombrePlato(b.nombre, 80), incluye: texto(b.incluye, 200), tipo: TIPOS_LISTA.includes(b.tipo) ? b.tipo : null, fijo: typeof b.fijo === 'boolean' ? b.fijo : null,
     secos: secos.filter((s, i) => secos.findIndex(x => igualNombre(x, s)) === i).slice(0, 8),
   };
 }
@@ -311,7 +313,7 @@ r.get('/menu-ciclo', autenticar, async (req, res) => {
 
 const MAX_DIAS = 90;
 const limpiarPlatos = l => (Array.isArray(l) ? l : [])
-  .map(p => ({ incluye: texto(p?.incluye, 200), ...(p?.tipo === 'menu' ? deMenu(p) : { nombre: texto(p?.nombre, 80), ...(TIPOS_LISTA.includes(p?.tipo) ? { tipo: p.tipo } : {}) }) }))
+  .map(p => ({ incluye: texto(p?.incluye, 200), ...(p?.tipo === 'menu' ? deMenu(p) : { nombre: nombrePlato(p?.nombre, 80), ...(TIPOS_LISTA.includes(p?.tipo) ? { tipo: p.tipo } : {}) }) }))
   .filter((p, i, l2) => p.nombre && l2.findIndex(x => igualNombre(x.nombre, p.nombre)) === i).slice(0, 30);
 
 // Cambia solo los días que llegan ({ "2026-12-24": [platos] }); los demás quedan como estaban.
