@@ -217,7 +217,7 @@ function MenuDelDia({ negocioId, negocio, alCerrar }) {
             <button className="boton chico" onClick={() => setTexto(datos.anterior.texto)}>Usar el último ({new Date(datos.anterior.fecha).toLocaleDateString('es-CO', { weekday: 'long', timeZone: 'UTC' })})</button>
           )}
           {texto !== null && <button className="boton" onClick={() => guardar()}>Guardar</button>}
-          <BebidasDelDia negocioId={negocioId} bebidas={datos.bebidas || []} fijas={datos.bebidas_fijas || []} precioExtra={datos.precio_bebida_extra} alGuardar={recargar} />
+          <BebidasDelDia negocioId={negocioId} bebidas={datos.bebidas || []} fijas={datos.bebidas_fijas || []} precioExtra={datos.precio_bebida_extra} precioJarra={datos.precio_jarra_extra} alGuardar={recargar} />
           <div className="fila">
             <button className="boton crece" onClick={copiar} disabled={!valor.trim()}><Copy size={15} /> Copiar</button>
             <button className="boton whatsapp crece" onClick={enviar} disabled={!valor.trim()}><Send size={15} /> WhatsApp</button>
@@ -337,7 +337,7 @@ export function DatosDomicilio({ negocioId, cuenta, total = 0, alGuardar }) {
 
 // Bebidas del día: en los platos que la incluyen, cada persona elige una.
 const SUGERIDAS = ['Jugo de mora', 'Jugo de maracuyá', 'Jugo de guayaba', 'Limonada', 'Jugo de lulo', 'Jugo de mango']
-function BebidasDelDia({ negocioId, bebidas, fijas = [], precioExtra, alGuardar }) {
+function BebidasDelDia({ negocioId, bebidas, fijas = [], precioExtra, precioJarra, alGuardar }) {
   const [nueva, setNueva] = useState('')
   const [nuevaFija, setNuevaFija] = useState('')
   const [guardando, setGuardando] = useState(false)
@@ -348,10 +348,11 @@ function BebidasDelDia({ negocioId, bebidas, fijas = [], precioExtra, alGuardar 
     finally { setGuardando(false) }
   }
   const [precio, setPrecio] = useState(null)
+  const [jarra, setJarra] = useState(null)
   const esAdmin = sesion.usuario()?.rol === 'admin'
-  async function guardarPrecio() {
+  async function guardarPrecio(valor, esJarra) {
     setGuardando(true)
-    try { await pedir('PUT', '/caja/menu-dia/bebida-extra', { negocio_id: negocioId, precio }); setPrecio(null); alGuardar() }
+    try { await pedir('PUT', '/caja/menu-dia/bebida-extra', { negocio_id: negocioId, precio: valor, jarra: esJarra }); esJarra ? setJarra(null) : setPrecio(null); alGuardar() }
     catch (e) { alert(e.message === 'Sin conexión' ? 'Necesitas señal para guardar el precio.' : e.message) }
     finally { setGuardando(false) }
   }
@@ -391,11 +392,19 @@ function BebidasDelDia({ negocioId, bebidas, fijas = [], precioExtra, alGuardar 
         <button className="boton" disabled={!nuevaFija.trim() || guardando}>Agregar</button>
       </form>
       {precioExtra != null && <>
-        <h4 className="bebidas-fijas-titulo">Jugo extra</h4>
-        <p className="tenue pequeño">Cada plato trae una bebida. {precioExtra > 0 ? `Las de más valen ${pesos(precioExtra)} cada una y se suman solas a la cuenta.` : 'Las de más no se cobran.'}</p>
-        {esAdmin && <form className="fila" onSubmit={e => { e.preventDefault(); guardarPrecio() }}>
+        <h4 className="bebidas-fijas-titulo">Bebida adicional</h4>
+        <p className="tenue pequeño">Las que piden con los platos van incluidas. {precioExtra > 0 ? `Las que piden después valen ${pesos(precioExtra)} cada una.` : 'Las que piden después no se cobran.'}</p>
+        {esAdmin && <form className="fila" onSubmit={e => { e.preventDefault(); guardarPrecio(precio, false) }}>
           <input className="campo crece" inputMode="numeric" aria-label="Precio del jugo extra" value={conPuntos(precio ?? precioExtra)} onChange={e => setPrecio(aNumero(e.target.value))} />
           <button className="boton" disabled={precio == null || guardando}>Guardar</button>
+        </form>}
+      </>}
+      {precioJarra != null && <>
+        <h4 className="bebidas-fijas-titulo">Jarra adicional</h4>
+        <p className="tenue pequeño">Con los platos puede reemplazar los vasos (alcanza para 6). {precioJarra > 0 ? `Si la piden después vale ${pesos(precioJarra)}.` : 'Si la piden después no se cobra.'}</p>
+        {esAdmin && <form className="fila" onSubmit={e => { e.preventDefault(); guardarPrecio(jarra, true) }}>
+          <input className="campo crece" inputMode="numeric" aria-label="Precio de la jarra extra" value={conPuntos(jarra ?? precioJarra)} onChange={e => setJarra(aNumero(e.target.value))} />
+          <button className="boton" disabled={jarra == null || guardando}>Guardar</button>
         </form>}
       </>}
     </div>

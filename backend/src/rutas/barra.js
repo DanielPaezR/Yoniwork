@@ -6,7 +6,7 @@ const { pool, transaccion } = require('../db');
 const { autenticar, puedeVerNegocio } = require('../middleware/auth');
 const { nuevaComanda } = require('../helpers/platos');
 
-const { cuadrarExtras } = require('../helpers/bebidaExtra');
+const { cuadrarExtras, bebidasPorNombre } = require('../helpers/bebidaExtra');
 
 const r = express.Router();
 r.use(autenticar);
@@ -60,7 +60,20 @@ r.get('/barra', async (req, res) => {
     `SELECT l.id, l.motivo, l.creado_en, m.nombre AS mesa, z.nombre AS zona
      FROM llamados l JOIN mesas m ON m.id = l.mesa_id LEFT JOIN zonas z ON z.id = m.zona_id
      WHERE l.negocio_id = $1 AND l.atendido_en IS NULL ORDER BY l.creado_en`, [negocioId]);
-  res.set('Cache-Control', 'no-store').json({ items, llamados });
+  // Bebidas que van con los platos y todavía no se han llevado, por mesa.
+  const { rows: mesas } = await pool.query(
+    `SELECT c.id, c.bebidas_llevadas AS llevadas, m.nombre AS mesa, c.nombre AS cuenta_nombre, c.tipo AS cuenta_tipo,
+            json_agg(json_build_object('opciones', i.opciones) ORDER BY i.id) AS items, MIN(i.creado_en) AS desde
+     FROM cuentas_mesa c
+     JOIN turnos_caja t ON t.id = c.turno_caja_id AND t.estado = 'abierto'
+     JOIN cuenta_items i ON i.cuenta_id = c.id AND i.opciones->>'bebida' IS NOT NULL AND i.estado IN ('pendiente', 'listo', 'entregado')
+     LEFT JOIN mesas m ON m.id = c.mesa_id
+     WHERE c.negocio_id = $1 AND c.estado = 'abierta' AND c.enviado_en IS NULL
+     GROUP BY c.id, m.nombre ORDER BY desde`, [negocioId]);
+  const bebidas = mesas.map(({ items: van, llevadas, ...c }) => ({
+    ...c, bebidas: Object.entries(bebidasPorNombre(van)).map(([nombre, total]) => ({ nombre, total, faltan: Math.max(0, total - (llevadas[nombre] || 0)) })).filter(b => b.faltan),
+  })).filter(c => c.bebidas.length);
+  res.set('Cache-Control', 'no-store').json({ items, llamados, bebidas });
 });
 
 // Confirmar o rechazar lo que pidió una mesa por QR.

@@ -241,18 +241,11 @@ export function textoOpciones(op) {
   ].filter(Boolean).join(' · ')
 }
 
-// 'sopa' o 'seco' si la línea es solo una de las dos (de las que se piden
-// sueltas); null si trae ambas o no es del menú del día.
-export function parteSuelta(i) {
-  const el = i.opciones?.elegidas || [], de = (g, sin) => el.some(e => e.grupo === g && e.nombre !== sin)
-  const sopa = de('Sopa del día', 'Sin sopa'), seco = de('Seco del día', 'Sin seco')
-  return sopa === seco || el.some(e => e.grupo === 'Plato del día') ? null : sopa ? 'sopa' : 'seco'
-}
 // Cuántas bebidas dice una etiqueta: "2× Jugo del día + Guandolo" → 3 (la jarra no cuenta).
 export const contarBebidas = t => (t ? t.split(' + ').reduce((a, x) => a + (esJarra(x) ? 0 : Number(x.match(/^(\d+)×/)?.[1] || 1)), 0) : 0)
 
 // Si de un plato quitan unidades, se van también sus bebidas (si no, la que
-// sobra se cobraría como extra). Las que ya eran de más se conservan.
+// sobra quedaría sin plato). Las que ya eran de más se conservan.
 export function recortarBebidas(etiqueta, antes, ahora) {
   const total = contarBebidas(etiqueta)
   let sobran = total - Math.max(total - (antes - ahora), ahora)
@@ -266,22 +259,33 @@ export function recortarBebidas(etiqueta, antes, ahora) {
   }).filter(Boolean).reverse().join(' + ') || null
 }
 
-// Cuántas bebidas vienen con lo pedido; las de más se cobran como "Jugo extra".
-// OJO: igual que backend/src/helpers/bebidaExtra.js.
-export const JUGO_EXTRA = 'Jugo extra'
-export const esJugoExtra = i => !i.menu_item_id && i.nombre === JUGO_EXTRA
-export function bebidasIncluidas(items) {
-  let n = 0
-  const sueltos = new Map()
-  for (const i of items) {
-    const parte = i.origen === 'qr' ? null : parteSuelta(i)
-    if (!parte) { n += i.cantidad; continue }
-    const k = i.puesto || 0
-    if (!sueltos.has(k)) sueltos.set(k, { sopa: 0, seco: 0 })
-    sueltos.get(k)[parte] += i.cantidad
+// Cuántas van de cada bebida: { 'Jugo del día': 4, 'Jarra de guandolo': 1 }.
+export function bebidasPorNombre(items) {
+  const m = {}
+  for (const i of items) for (const x of (i.opciones?.bebida || '').split(' + ').filter(Boolean)) {
+    const [, n, nombre] = x.match(/^(?:(\d+)× )?(.*)$/)
+    m[nombre] = (m[nombre] || 0) + Number(n || 1)
   }
-  for (const s of sueltos.values()) n += Math.max(s.sopa, s.seco)
-  return n
+  return m
+}
+
+export const JUGO_EXTRA = 'Jugo extra', JARRA_EXTRA = 'Jarra extra'
+export const esBebidaExtra = i => !i.menu_item_id && [JUGO_EXTRA, JARRA_EXTRA].includes(i.nombre)
+// OJO: igual que backend/src/helpers/bebidaExtra.js.
+// Bebidas anotadas después del pedido (adicionales) de un plato, sin pasar de
+// las que tiene: [{ nombre: 'Guandolo', n: 2, gratis: 0 }]. gratis = no se cobran.
+export function adicionalesDe(i) {
+  const van = bebidasPorNombre([i])
+  return Object.entries(i.opciones?.adicionales || {}).map(([nombre, a]) => {
+    const n = nombre === 'Jugo extra' ? a.n : Math.min(a.n, van[nombre] || 0)
+    return { nombre, n, gratis: Math.min(a.gratis || 0, n) }
+  }).filter(a => a.n > 0)
+}
+// Cuántos jugos y jarras adicionales se cobran.
+export function porCobrar(items) {
+  const r = { jugos: 0, jarras: 0 }
+  for (const i of items) for (const a of adicionalesDe(i)) r[/jarra de /i.test(a.nombre) ? 'jarras' : 'jugos'] += a.n - a.gratis
+  return r
 }
 
 // Dos líneas iguales (mismo plato, misma forma, mismas notas y puesto) se suman.

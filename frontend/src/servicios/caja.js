@@ -1,7 +1,7 @@
 // Estado de la caja con lo que está pendiente por enviar ya aplicado, para
 // que el encargado vea sus mesas al día aunque no tenga señal.
 import { useMemo } from 'react'
-import { bebidasIncluidas, contarBebidas, esJugoExtra, JUGO_EXTRA, recortarBebidas, sinOpciones } from './platos'
+import { porCobrar, JUGO_EXTRA, JARRA_EXTRA, recortarBebidas, sinOpciones } from './platos'
 import { useDatos, usePendientes, sesion } from './api'
 
 const vacioResumen = base => ({
@@ -28,17 +28,16 @@ export const refItem = i => i.client_uuid || String(i.id)
 export const totalDe = c => c.items.reduce((a, i) => a + i.precio * i.cantidad, 0)
 const coincide = (c, ref) => c.client_uuid === ref || String(c.id) === ref
 
-// Lo mismo que hace el servidor al cambiar el pedido: deja la línea "Jugo
-// extra" en las bebidas que pasan de las incluidas.
-function cuadrarExtras(cuenta, precio) {
-  const con = cuenta.items.filter(i => i.menu_item_id && i.estado !== 'anulado' && (i.trae_bebida || i.opciones?.bebida))
-  const deMas = Math.max(0, con.reduce((a, i) => a + contarBebidas(i.opciones?.bebida), 0) - bebidasIncluidas(con.filter(i => i.trae_bebida)))
-  cuenta.jugos_sin_cobrar = Math.min(cuenta.jugos_sin_cobrar || 0, deMas)
-  const extra = precio > 0 ? deMas - cuenta.jugos_sin_cobrar : 0
-  const linea = cuenta.items.find(esJugoExtra)
-  if (linea && extra) linea.cantidad = extra
-  else if (linea) cuenta.items = cuenta.items.filter(i => i !== linea)
-  else if (extra) cuenta.items.push({ id: null, menu_item_id: null, nombre: JUGO_EXTRA, precio, cantidad: extra, estado: 'entregado', pendiente: true })
+// Lo mismo que hace el servidor al cambiar el pedido: deja las líneas
+// "Jugo extra" y "Jarra extra" en las bebidas adicionales que se cobran.
+function cuadrarExtras(cuenta, { precio_bebida_extra: precio = 0, precio_jarra_extra: precioJarra = 0 }) {
+  const cobro = porCobrar(cuenta.items.filter(i => i.menu_item_id && !['anulado', 'por_confirmar'].includes(i.estado)))
+  for (const [nombre, extra, vale] of [[JUGO_EXTRA, precio > 0 ? cobro.jugos : 0, precio], [JARRA_EXTRA, precioJarra > 0 ? cobro.jarras : 0, precioJarra]]) {
+    const linea = cuenta.items.find(i => !i.menu_item_id && i.nombre === nombre)
+    if (linea && extra) linea.cantidad = extra
+    else if (linea) cuenta.items = cuenta.items.filter(i => i !== linea)
+    else if (extra) cuenta.items.push({ id: null, menu_item_id: null, nombre, precio: vale, cantidad: extra, estado: 'entregado', pendiente: true })
+  }
 }
 
 export function aplicarPendientes(estado, pendientes, negocioId) {
@@ -76,10 +75,10 @@ export function aplicarPendientes(estado, pendientes, negocioId) {
         for (const l of b.items || []) {
           if (cuenta.items.some(i => i.client_uuid === l.client_uuid)) continue
           cuenta.items.push({ id: null, client_uuid: l.client_uuid, menu_item_id: l.menu_item_id, nombre: l.nombre,
-            precio: Number(l.precio), cantidad: Number(l.cantidad) || 1, notas: l.notas || null, opciones: l.opciones || null,
+            precio: Number(l.precio), cantidad: Number(l.cantidad) || 1, notas: l.notas || null, opciones: l.adicionales ? { ...l.opciones, adicionales: l.adicionales } : l.opciones || null,
             puesto: l.puesto || null, destino: l.destino || 'cocina', trae_bebida: !!l.trae_bebida, estado: 'pendiente', creado_en: new Date(p.creado).toISOString(), pendiente: true })
         }
-        cuadrarExtras(cuenta, e.precio_bebida_extra)
+        cuadrarExtras(cuenta, e)
       } else if (m[2] === 'entregar') {
         for (const i of cuenta.items) {
           if (b.ids && !b.ids.includes(i.id)) continue
@@ -120,7 +119,7 @@ export function aplicarPendientes(estado, pendientes, negocioId) {
         if (b.mesas_unidas) c.mesas_unidas = b.mesas_unidas.filter(x => x !== c.mesa_id)
         for (const k of ['nombre', 'telefono', 'direccion', 'pago_previsto', 'para_llevar', 'para_cuando']) if (b[k] !== undefined) c[k] = b[k]
         if (b.para_llevar === false) c.para_cuando = null
-        if (b.jugos_sin_cobrar !== undefined) { c.jugos_sin_cobrar = b.jugos_sin_cobrar; cuadrarExtras(c, e.precio_bebida_extra) }
+        if (b.bebidas_llevadas) c.bebidas_llevadas = { ...c.bebidas_llevadas, ...b.bebidas_llevadas }
       }
     } else if (/^\/clientes\/\d+\/abonos$/.test(p.ruta) && esDeAqui(p) && !b.directo && e.resumen) {
       if (!e.resumen.abonos) { if (b.metodo === 'efectivo') moverEfectivo(e.resumen, Number(b.monto)) }
@@ -130,11 +129,12 @@ export function aplicarPendientes(estado, pendientes, negocioId) {
       for (const c of e.cuentas) {
         const item = c.items.find(i => coincide(i, ref))
         if (item) {
+          if ('adicionales' in b && !b.linea) item.opciones = { ...(item.opciones || {}), adicionales: b.adicionales || undefined }
           if ('bebida' in b && !b.linea) item.opciones = { ...(item.opciones || {}), bebida: b.bebida }
           if (b.cantidad > 0 && !b.linea && item.trae_bebida && item.opciones?.bebida) item.opciones = { ...item.opciones, bebida: recortarBebidas(item.opciones.bebida, item.cantidad, Number(b.cantidad)) }
           if (b.cantidad != null) item.cantidad = Number(b.cantidad)
           c.items = c.items.filter(i => i.cantidad > 0)
-          cuadrarExtras(c, e.precio_bebida_extra)
+          cuadrarExtras(c, e)
         }
       }
     } else if (p.ruta === '/caja/base' && esDeAqui(p)) {

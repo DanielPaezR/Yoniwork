@@ -155,7 +155,22 @@ export default function Barra() {
           ))}
         </div>
       )}
-      {datos && preparar.length === 0 && <p className="tenue centrado">Nada pendiente por aquí 🙌</p>}
+      {datos && preparar.length === 0 && !datos.bebidas?.length && <p className="tenue centrado">Nada pendiente por aquí 🙌</p>}
+      {datos?.bebidas?.length > 0 && (
+        <section className="tarjeta bebidas-llevar">
+          <strong>🥤 Bebidas por llevar</strong>
+          {datos.bebidas.map(c => (
+            <div key={c.id} className="llevar-fila">
+              <div className="crece">
+                <b>{c.cuenta_tipo === 'domicilio' ? `🛵 ${c.cuenta_nombre || 'Domicilio'}` : c.mesa ? (/^\d+$/.test(c.mesa) ? `Mesa ${c.mesa}` : c.mesa) : c.cuenta_nombre || 'Para llevar'}</b>
+                <small>{c.bebidas.map(b => `${b.faltan}× ${b.nombre}`).join(' · ')}</small>
+              </div>
+              <button className="boton chico exito" disabled={ocupado} aria-label={`Ya se llevaron: ${c.mesa || c.cuenta_nombre || ''}`}
+                onClick={() => accion(() => pedir('PATCH', `/caja/cuentas/${c.id}`, { bebidas_llevadas: Object.fromEntries(c.bebidas.map(b => [b.nombre, b.total])) }))}><Check size={13} /> Llevadas</button>
+            </div>
+          ))}
+        </section>
+      )}
       {preparar.map(i => (
         <div key={i.id} className={`preparar ${i.estado}`}>
           <div className="preparar-mesa">{i.cuenta_tipo === 'domicilio' ? '🛵' : i.mesa || i.cuenta_nombre || (esDisco ? 'Barra' : '—')}</div>

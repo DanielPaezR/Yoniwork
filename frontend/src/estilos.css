@@ -1932,7 +1932,7 @@ body:has(.carta-tema-noche) { --c-fondo-body: #110f1a; }
 .campo-fila { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .campo-fila .campo { width: 130px; text-align: right; }
 .chips.centro { justify-content: center; }
-.jugo-extra .chips { margin-top: 6px; }
+.jugo-extra .con-plato { padding: 6px 0 0; }
 .ya-van { display: block; padding: 4px 0; border: 0; background: none; color: var(--tenue); font-size: 13px; font-weight: 400; text-align: left; }
 
 .les-corresponden { margin: 6px 0 8px; font-size: 14px; }
@@ -2036,3 +2036,16 @@ button.fila-negocio { width: 100%; border-left: 0; border-right: 0; border-top: 
 
 .corregir-pago { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 0 14px 10px; }
 .corregir-pago small { width: 100%; }
+
+/* Recuento de bebidas: cuáles ya se llevaron a la mesa. */
+.llevar-fila { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid var(--borde); }
+.bebidas-llevar .fila-titulo, .bebidas-llevar > strong { display: flex; margin-bottom: 8px; }
+.llevar-fila small { display: block; color: var(--tenue); font-size: 13px; }
+.llevar-fila .boton { min-height: 40px; flex: none; }
+.llevar-fila.llevada b { color: var(--tenue); font-weight: 500; }
+.llevar-hecho { display: inline-flex; align-items: center; gap: 4px; min-height: 40px; border: 0; background: none; color: var(--positivo); font-size: 14px; }
+/* El nombre de la bebida arriba y los controles debajo: caben en cualquier celular. */
+.bebidas-pedido .bebida-fila { flex-wrap: wrap; gap: 6px 10px; }
+.bebida-fila > .crece { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; }
+.bebida-fila > .contador { margin-left: auto; }
+.bebidas-pedido.en-hoja { margin: 0; border: 0; }

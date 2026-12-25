@@ -151,6 +151,12 @@ export function usePendientes() {
 export async function escribir(ruta, cuerpo, { metodo = 'POST', descripcion } = {}) {
   const conId = { ...cuerpo, client_uuid: cuerpo.client_uuid || uuid() }
   try {
+    // Lo que quedó en cola va primero: si no, un cambio viejo llegaría después
+    // y pisaría este.
+    if (await hayEnCola()) {
+      await sincronizar()
+      if (await hayEnCola()) throw new ErrorRed('Sin conexión')
+    }
     const datos = await pedir(metodo, ruta, conId)
     return { datos, pendiente: false }
   } catch (e) {
@@ -162,10 +168,14 @@ export async function escribir(ruta, cuerpo, { metodo = 'POST', descripcion } = 
   }
 }
 
-let sincronizando = false
-export async function sincronizar() {
-  if (sincronizando || !sesion.token()) return
-  sincronizando = true
+const hayEnCola = async () => (await entries(colaStore)).some(([, v]) => !v.error)
+
+let sincronizando = null
+export function sincronizar() {
+  if (!sesion.token()) return Promise.resolve()
+  return (sincronizando ||= enviarCola().finally(() => { sincronizando = null }))
+}
+async function enviarCola() {
   let enviados = 0
   try {
     const lista = (await entries(colaStore)).map(([, v]) => v).sort((a, b) => a.creado - b.creado)
@@ -182,7 +192,6 @@ export async function sincronizar() {
       }
     }
   } finally {
-    sincronizando = false
     await refrescarPendientes()
     if (enviados) window.dispatchEvent(new Event('cola-enviada'))
   }

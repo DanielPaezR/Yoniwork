@@ -12,7 +12,7 @@ const { autenticar, requiereRol, puedeVerNegocio } = require('../middleware/auth
 const { avisar } = require('../helpers/notificaciones');
 const { clienteParaFiar } = require('../helpers/clientes');
 const { armarLinea, ErrorLinea, nuevaComanda, bebidasDeHoy, etiquetaBebidas } = require('../helpers/platos');
-const { cuadrarExtras, recortarBebidas, NOMBRE_EXTRA } = require('../helpers/bebidaExtra');
+const { cuadrarExtras, limpiarAdicionales, recortarBebidas, NOMBRES_EXTRA } = require('../helpers/bebidaExtra');
 const { cicloDe, textoDia, textoHoy, secoTrae } = require('./dia');
 const { lunesDe } = require('../helpers/fechas');
 
@@ -153,7 +153,7 @@ async function cuentasAbiertas(db, turnoId) {
     `SELECT c.id, c.client_uuid, c.mesa_id, c.nombre, c.abierta_en, c.descuento::float AS descuento,
             c.reserva_id, c.anticipo::float AS anticipo, c.consumo_minimo::float AS consumo_minimo,
             c.mesas_unidas, c.tipo, c.telefono, c.direccion, c.pago_previsto, c.enviado_en, c.origen,
-            c.barrio, c.referencia, c.paga_con::float AS paga_con, c.para_cuando, c.notas_domicilio, c.entrega, c.para_llevar, c.jugos_sin_cobrar,
+            c.barrio, c.referencia, c.paga_con::float AS paga_con, c.para_cuando, c.notas_domicilio, c.entrega, c.para_llevar, c.bebidas_llevadas,
             (SELECT u.nombre FROM usuarios u WHERE u.id = c.usuario_id) AS abierta_por,
             (SELECT u.nombre FROM comandas k2 JOIN usuarios u ON u.id = k2.usuario_id WHERE k2.cuenta_id = c.id ORDER BY k2.id DESC LIMIT 1) AS ultimo_por,
             (SELECT COUNT(*) FROM cuenta_items x WHERE x.cuenta_id = c.id AND x.estado = 'por_confirmar')::int AS por_confirmar,
@@ -234,7 +234,7 @@ r.get('/estado', h(async (req, res) => {
     `SELECT id, nombre, cobra_cover, cover::float AS cover FROM eventos
      WHERE negocio_id = $1 AND activo AND fecha = (now() AT TIME ZONE 'America/Bogota' - interval '6 hours')::date
      ORDER BY id LIMIT 1`, [negocioId]);
-  const { rows: [n] } = await pool.query('SELECT precio_bebida_extra::float AS precio FROM negocios WHERE id = $1', [negocioId]);
+  const { rows: [n] } = await pool.query('SELECT precio_bebida_extra::float AS precio, precio_jarra_extra::float AS jarra FROM negocios WHERE id = $1', [negocioId]);
   for (const c of cuentas.rows || cuentas) c.atienden = quienesEstan(c.id);
   // El mesero no ve plata del turno (ventas, efectivo, gastos). El encargado
   // tampoco ve ventas ni transferencias: solo cuánto efectivo debería tener en la
@@ -255,7 +255,7 @@ r.get('/estado', h(async (req, res) => {
       ...(req.usuario.rol === 'admin' ? { quedo: await loQueQuedo(pool, negocioId, turno.id) } : {}),
     },
     resumen: visible,
-    precio_bebida_extra: n.precio,
+    precio_bebida_extra: n.precio, precio_jarra_extra: n.jarra,
     cuentas, gastos: deMesero ? [] : gastos.rows, evento: evento || null, llamados,
   });
 }));
@@ -446,19 +446,27 @@ r.patch('/items/:ref', h(async (req, res) => {
   if (!item) throw new ErrorNegocio('Ese plato ya no está en la cuenta', 404);
   if (!puedeVerNegocio(req.usuario, item.negocio_id)) throw new ErrorNegocio('Sin acceso', 403);
   if (item.estado !== 'abierta') throw new ErrorNegocio('La cuenta ya está cerrada');
-  if (!item.menu_item_id && item.nombre === NOMBRE_EXTRA) throw new ErrorNegocio('El jugo extra sale solo de las bebidas anotadas: quita la bebida que sobra');
+  if (!item.menu_item_id && NOMBRES_EXTRA.includes(item.nombre)) throw new ErrorNegocio('Las bebidas extra salen solas de las bebidas anotadas: quita la bebida que sobra');
   const enCocina = ['pendiente', 'listo'].includes(item.estado_item);
   const responder = async datos => { await transaccion(db => cuadrarExtras(db, item.cuenta_id)); res.json(datos); };
   const antes = `Antes: ${resumenLinea(item)}`;
 
+  // Cobrar o no una bebida adicional (la cocina no se entera).
+  if ('adicionales' in req.body && !('bebida' in req.body) && !req.body.linea) {
+    const { adicionales: _, ...resto } = item.opciones || {};
+    const adicionales = limpiarAdicionales(req.body.adicionales);
+    await pool.query('UPDATE cuenta_items SET opciones = $2 WHERE id = $1', [item.id, JSON.stringify({ ...resto, ...(adicionales ? { adicionales } : {}) })]);
+    return responder({ ok: true });
+  }
   // Solo la bebida (el mesero la anota al final, aunque el plato ya
   // haya salido). Si el plato sigue en la cocina, la ve como cambio.
   if ('bebida' in req.body && !req.body.linea) {
     if (!item.menu_item_id || item.estado_item === 'anulado') throw new ErrorNegocio('A ese no se le puede poner bebida');
     const bebida = etiquetaBebidas(req.body.bebida, await bebidasDeHoy(pool, item.negocio_id));
     if (bebida === undefined) throw new ErrorNegocio('Esa bebida no está en las de hoy');
-    const { bebida: _, ...resto } = item.opciones || {};
-    const opciones = bebida ? { ...resto, bebida } : resto;
+    const { bebida: _, adicionales: habia, ...resto } = item.opciones || {};
+    const adicionales = 'adicionales' in req.body ? limpiarAdicionales(req.body.adicionales) : habia;
+    const opciones = bebida ? { ...resto, bebida, ...(adicionales ? { adicionales } : {}) } : resto;
     await pool.query(
       `UPDATE cuenta_items SET opciones = $2,
          cambiado_en = CASE WHEN $3 THEN now() ELSE cambiado_en END,
@@ -483,6 +491,7 @@ r.patch('/items/:ref', h(async (req, res) => {
       ...pedido, menu_item_id: Number(pedido.menu_item_id) || item.menu_item_id, puesto,
       cantidad: Math.floor(Number(req.body.cantidad)) || item.cantidad,
     });
+    if (item.opciones?.adicionales && l.opciones?.bebida) l.opciones.adicionales = item.opciones.adicionales;
     // Si ya estaba listo y cambió, vuelve a la cocina.
     await pool.query(
       `UPDATE cuenta_items SET menu_item_id = $2, nombre = $3, precio = $4, presentacion_id = $5, opciones = $6, notas = $7,
@@ -531,7 +540,11 @@ r.post('/cuentas/:ref/comanda', h(async (req, res) => {
     }
     if (cuenta.estado !== 'abierta') throw new ErrorNegocio('La cuenta ya está cerrada');
     const armadas = [];
-    for (const l of lineas) armadas.push({ ...(await armarLinea(db, cuenta.negocio_id, l)), uuid: UUID_RE.test(l.client_uuid || '') ? l.client_uuid : null });
+    for (const l of lineas) {
+      const a = await armarLinea(db, cuenta.negocio_id, l), adicionales = limpiarAdicionales(l.adicionales);
+      if (adicionales && a.opciones?.bebida) a.opciones.adicionales = adicionales; // bebida con platos que no la traen
+      armadas.push({ ...a, uuid: UUID_RE.test(l.client_uuid || '') ? l.client_uuid : null });
+    }
     const comanda = await nuevaComanda(db, { cuentaId: cuenta.id, turnoId: cuenta.turno_caja_id, usuarioId: req.usuario.id, uuid });
     for (const a of armadas) {
       await db.query(
@@ -842,13 +855,12 @@ r.patch('/cuentas/:ref', h(async (req, res) => {
      req.body.pago_previsto !== undefined, texto(req.body.pago_previsto, 15) ?? null,
      typeof req.body.para_llevar === 'boolean' ? req.body.para_llevar : null,
      req.body.para_cuando !== undefined, texto(req.body.para_cuando, 30) ?? null]);
-  // Jugos de más que vienen con el plato (no se cobran).
-  const gratis = req.body.jugos_sin_cobrar;
-  if (Number.isInteger(gratis) && gratis >= 0 && gratis <= 100) {
-    await transaccion(async db => {
-      await db.query('UPDATE cuentas_mesa SET jugos_sin_cobrar = $2 WHERE id = $1', [cuenta.id, gratis]);
-      await cuadrarExtras(db, cuenta.id);
-    });
+  // Bebidas que ya se llevaron a la mesa: { nombre: cuántas }. Solo cambia las que vienen.
+  const llevadas = req.body.bebidas_llevadas;
+  if (llevadas && typeof llevadas === 'object' && !Array.isArray(llevadas)) {
+    const buenas = Object.fromEntries(Object.entries(llevadas).slice(0, 30)
+      .filter(([k, n]) => k && k.length <= 120 && Number.isInteger(n) && n >= 0 && n <= 500));
+    await pool.query('UPDATE cuentas_mesa SET bebidas_llevadas = bebidas_llevadas || $2::jsonb WHERE id = $1', [cuenta.id, JSON.stringify(buenas)]);
   }
   // Cambió a "para llevar" (o al revés): la cocina lo ve en lo que tiene pendiente.
   if (typeof req.body.para_llevar === 'boolean' && req.body.para_llevar !== cuenta.para_llevar) {
@@ -911,12 +923,12 @@ r.get('/menu-dia', h(async (req, res) => {
   const { rows: [hoy] } = await pool.query(`SELECT texto, bebidas, actualizado_en FROM menu_dia WHERE negocio_id = $1 AND fecha = ${hoyBogota}`, [negocioId]);
   const { rows: [antes] } = hoy ? { rows: [] } : await pool.query(
     `SELECT texto, fecha FROM menu_dia WHERE negocio_id = $1 AND fecha < ${hoyBogota} AND texto <> '' ORDER BY fecha DESC LIMIT 1`, [negocioId]);
-  const { rows: [n] } = await pool.query('SELECT domicilio_token, bebidas_fijas, precio_bebida_extra::float AS precio_bebida_extra FROM negocios WHERE id = $1', [negocioId]);
+  const { rows: [n] } = await pool.query('SELECT domicilio_token, bebidas_fijas, precio_bebida_extra::float AS precio_bebida_extra, precio_jarra_extra::float AS precio_jarra_extra FROM negocios WHERE id = $1', [negocioId]);
   // El del ciclo para hoy (si hay ciclo y hoy le toca un día).
   const ciclo = await cicloDe(pool, negocioId);
   const delCiclo = ciclo?.dias.find(d => d.fecha === ciclo.hoy);
   res.set('Cache-Control', 'no-store').json({
-    texto: hoy?.texto || '', bebidas: hoy?.bebidas || [], bebidas_fijas: n?.bebidas_fijas || [], precio_bebida_extra: n?.precio_bebida_extra ?? 0, anterior: antes || null, domicilio_token: n?.domicilio_token || null,
+    texto: hoy?.texto || '', bebidas: hoy?.bebidas || [], bebidas_fijas: n?.bebidas_fijas || [], precio_bebida_extra: n?.precio_bebida_extra ?? 0, precio_jarra_extra: n?.precio_jarra_extra ?? 0, anterior: antes || null, domicilio_token: n?.domicilio_token || null,
     texto_platos: await textoHoy(negocioId),
     del_ciclo: delCiclo && delCiclo.platos.length ? { dia: delCiclo.dia, total: ciclo.dias.length, texto: textoDia(delCiclo.platos, await secoTrae(negocioId)) } : null,
     ciclo_fin: ciclo?.fin || null,
@@ -954,12 +966,12 @@ r.put('/menu-dia/bebidas-fijas', h(async (req, res) => {
   res.json({ bebidas });
 }));
 
-// Cuánto vale cada bebida de más (0 = no se cobra). Solo Yoni.
+// Cuánto vale cada bebida de más, o la jarra (0 = no se cobra). Solo Yoni.
 r.put('/menu-dia/bebida-extra', requiereRol('admin'), h(async (req, res) => {
   const negocioId = negocioPermitido(req);
   const precio = Math.round(Number(req.body.precio));
   if (!(precio >= 0 && precio <= 1000000)) throw new ErrorNegocio('Precio inválido');
-  await pool.query('UPDATE negocios SET precio_bebida_extra = $2 WHERE id = $1', [negocioId, precio]);
+  await pool.query(`UPDATE negocios SET ${req.body.jarra === true ? 'precio_jarra_extra' : 'precio_bebida_extra'} = $2 WHERE id = $1`, [negocioId, precio]);
   res.json({ precio });
 }));
 
