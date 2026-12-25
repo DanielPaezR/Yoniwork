@@ -2049,3 +2049,12 @@ button.fila-negocio { width: 100%; border-left: 0; border-right: 0; border-top: 
 .bebida-fila > .crece { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; }
 .bebida-fila > .contador { margin-left: auto; }
 .bebidas-pedido.en-hoja { margin: 0; border: 0; }
+
+/* Cambiar de mesa o juntar: primero se escoge cuál de las dos. */
+.opcion-mesa { display: flex; align-items: center; gap: 14px; width: 100%; padding: 16px 14px; margin-top: 10px; border: 2px solid #8fd3ff; border-radius: 16px; background: #eef8ff; color: #10202f; text-align: left; }
+.opcion-mesa svg { flex: none; }
+.opcion-mesa b { display: block; font-size: 17px; }
+.opcion-mesa small { display: block; margin-top: 2px; font-size: 13.5px; opacity: .75; }
+.mesa-destino { min-height: 46px; font-size: 16px; }
+.mesa-destino:disabled { opacity: .5; }
+.mesa-destino small { margin-left: 6px; font-size: 12px; }

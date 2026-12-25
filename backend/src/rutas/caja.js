@@ -822,34 +822,67 @@ r.post('/cuentas/:ref/anular', h(async (req, res) => {
   res.json({ ok: true });
 }));
 
+// Pasar la cuenta a otra mesa (mesa_id) o juntarle otras (mesas_unidas).
+// Al cambiarse, las mesas de antes quedan libres (por limpiar si ya les habían
+// servido), los llamados se van con ellos y la cocina ve el cambio.
+async function acomodarMesas(db, cuentaId, req) {
+  const destino = Number(req.body.mesa_id) || null;
+  const pedidas = Array.isArray(req.body.mesas_unidas) ? [...new Set(req.body.mesas_unidas.map(Number).filter(Boolean))].slice(0, 12) : null;
+  if (!destino && !pedidas) return;
+  const { rows: [c] } = await db.query('SELECT id, negocio_id, tipo, mesa_id, mesas_unidas, nombre FROM cuentas_mesa WHERE id = $1 FOR UPDATE', [cuentaId]);
+  if (c.tipo === 'domicilio') throw new ErrorNegocio('Un domicilio no va en una mesa');
+  const principal = destino || c.mesa_id, cambia = principal !== c.mesa_id;
+  if (!principal) throw new ErrorNegocio('Primero escoge la mesa');
+  const unidas = (pedidas || (cambia ? [] : c.mesas_unidas || [])).filter(id => id !== principal);
+  const ahora = [principal, ...unidas], antes = [c.mesa_id, ...(c.mesas_unidas || [])].filter(Boolean);
+  const { rows: mesas } = await db.query('SELECT id, nombre FROM mesas WHERE id = ANY($1::int[]) AND negocio_id = $2 ORDER BY id FOR UPDATE', [[...new Set([...ahora, ...antes])], c.negocio_id]);
+  const nombre = id => mesas.find(m => m.id === id)?.nombre;
+  if (ahora.some(id => !nombre(id))) throw new ErrorNegocio('Esa mesa ya no existe');
+  const { rows: otras } = await db.query(
+    `SELECT o.id, o.mesa_id, o.mesas_unidas, o.reserva_id, EXISTS (SELECT 1 FROM cuenta_items i WHERE i.cuenta_id = o.id AND i.estado <> 'anulado') AS con_pedido
+     FROM cuentas_mesa o WHERE o.estado = 'abierta' AND o.id <> $1 AND (o.mesa_id = ANY($2::int[]) OR o.mesas_unidas && $2::int[]) FOR UPDATE`, [c.id, ahora]);
+  for (const o of otras) {
+    const donde = nombre([o.mesa_id, ...(o.mesas_unidas || [])].find(id => ahora.includes(id)));
+    if (o.con_pedido || o.reserva_id) throw new ErrorNegocio(`La mesa ${donde} ya tiene una cuenta abierta`, 409);
+    const otro = quienesEstan(o.id).find(p => p.anotando && p.usuario_id !== req.usuario.id);
+    if (otro) throw new ErrorNegocio(`${otro.nombre} está anotando un pedido en ${donde}`, 409);
+    // Tocaron la mesa y quedó una cuenta sin nada: no estorba.
+    await db.query(`UPDATE cuentas_mesa SET estado = 'anulada', cerrada_en = now(), anulada_por = $2, motivo_anulacion = 'Estaba vacía: pasaron otra cuenta a esa mesa' WHERE id = $1`, [o.id, req.usuario.id]);
+  }
+  await db.query(`UPDATE cuentas_mesa SET mesa_id = $2, mesas_unidas = $3::int[], tipo = 'mesa' WHERE id = $1`, [c.id, principal, unidas]);
+  await db.query('UPDATE mesas SET por_limpiar = false WHERE id = ANY($1::int[])', [ahora]);
+  if (!cambia) return;
+  const quedan = antes.filter(id => !ahora.includes(id));
+  if (quedan.length) {
+    await db.query(
+      `UPDATE mesas SET por_limpiar = true WHERE id = ANY($1::int[])
+         AND EXISTS (SELECT 1 FROM cuenta_items WHERE cuenta_id = $2 AND estado = 'entregado' AND menu_item_id IS NOT NULL)`, [quedan, c.id]);
+    await db.query('UPDATE llamados SET mesa_id = $2 WHERE mesa_id = ANY($1::int[]) AND atendido_en IS NULL', [quedan, principal]);
+  }
+  await db.query(
+    `UPDATE cuenta_items SET cambiado_en = now(),
+       -- Se suma a otro cambio que la cocina deba ver, sin repetir mudanzas.
+       cambio = left(concat_ws(' · ', $2::text, NULLIF(regexp_replace(COALESCE(cambio, ''), '^Cambio de mesa: [^·]*( · )?', ''), '')), 200)
+     WHERE cuenta_id = $1 AND estado IN ('pendiente', 'listo') AND menu_item_id IS NOT NULL`,
+    [c.id, `Cambio de mesa: ${nombre(c.mesa_id) || c.nombre || 'Para llevar'} → ${nombre(principal)}`.slice(0, 190)]);
+}
+
 // Mover la cuenta a otra mesa, cambiarle el nombre o pasarla a "para llevar".
 r.patch('/cuentas/:ref', h(async (req, res) => {
   const cuenta = await buscarCuenta(pool, req, req.params.ref);
   if (cuenta.estado !== 'abierta') throw new ErrorNegocio('La cuenta ya está cerrada');
-  // Cambiar de mesa y/o juntarle otras (grupo grande).
-  const unidas = Array.isArray(req.body.mesas_unidas) ? [...new Set(req.body.mesas_unidas.map(Number).filter(Boolean))].slice(0, 12) : null;
-  const principal = Number(req.body.mesa_id) || cuenta.mesa_id;
-  const revisar = [...(req.body.mesa_id ? [principal] : []), ...(unidas || [])];
-  if (revisar.length) {
-    const { rows } = await pool.query(
-      `SELECT m.nombre FROM mesas m WHERE m.id = ANY($1::int[]) AND (m.negocio_id <> $3 OR EXISTS (
-         SELECT 1 FROM cuentas_mesa c WHERE c.estado = 'abierta' AND c.id <> $2 AND (c.mesa_id = m.id OR m.id = ANY(c.mesas_unidas))))`,
-      [revisar, cuenta.id, cuenta.negocio_id]);
-    if (rows[0]) throw new ErrorNegocio(`La mesa ${rows[0].nombre} ya tiene una cuenta abierta`, 409);
-  }
+  await transaccion(db => acomodarMesas(db, cuenta.id, req));
   const texto = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) || null : undefined);
   await pool.query(
-    `UPDATE cuentas_mesa SET mesa_id = COALESCE($2, mesa_id), nombre = COALESCE($3, nombre),
-       mesas_unidas = COALESCE($4::int[], mesas_unidas),
-       telefono = CASE WHEN $5::boolean THEN $6 ELSE telefono END,
-       direccion = CASE WHEN $7::boolean THEN $8 ELSE direccion END,
-       pago_previsto = CASE WHEN $9::boolean THEN $10 ELSE pago_previsto END,
-       para_llevar = COALESCE($11, para_llevar),
+    `UPDATE cuentas_mesa SET nombre = COALESCE($2, nombre),
+       telefono = CASE WHEN $3::boolean THEN $4 ELSE telefono END,
+       direccion = CASE WHEN $5::boolean THEN $6 ELSE direccion END,
+       pago_previsto = CASE WHEN $7::boolean THEN $8 ELSE pago_previsto END,
+       para_llevar = COALESCE($9, para_llevar),
        -- La hora es de los pedidos para llevar: si lo comen aquí, se quita.
-       para_cuando = CASE WHEN tipo <> 'domicilio' AND NOT COALESCE($11, para_llevar) THEN NULL WHEN $12::boolean THEN $13 ELSE para_cuando END
+       para_cuando = CASE WHEN tipo <> 'domicilio' AND NOT COALESCE($9, para_llevar) THEN NULL WHEN $10::boolean THEN $11 ELSE para_cuando END
      WHERE id = $1`,
-    [cuenta.id, req.body.mesa_id || null, req.body.nombre?.trim() || null,
-     unidas ? unidas.filter(id => id !== principal) : null,
+    [cuenta.id, req.body.nombre?.trim() || null,
      req.body.telefono !== undefined, texto(req.body.telefono, 30) ?? null,
      req.body.direccion !== undefined, texto(req.body.direccion, 200) ?? null,
      req.body.pago_previsto !== undefined, texto(req.body.pago_previsto, 15) ?? null,
@@ -867,9 +900,6 @@ r.patch('/cuentas/:ref', h(async (req, res) => {
     await pool.query(
       `UPDATE cuenta_items SET cambiado_en = now(), cambio = $2 WHERE cuenta_id = $1 AND estado IN ('pendiente', 'listo') AND menu_item_id IS NOT NULL`,
       [cuenta.id, req.body.para_llevar ? 'Ahora es TODO PARA LLEVAR' : 'Ya no es para llevar: lo comen aquí']);
-  }
-  if (req.body.mesa_id || unidas) {
-    await pool.query('UPDATE mesas SET por_limpiar = false WHERE id = ANY($1::int[])', [[principal, ...(unidas || [])]]);
   }
   res.json({ ok: true });
 }));

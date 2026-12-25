@@ -115,8 +115,14 @@ export function aplicarPendientes(estado, pendientes, negocioId) {
     } else if (/^\/caja\/cuentas\/[^/]+$/.test(p.ruta) && p.metodo === 'PATCH') {
       const c = e.cuentas.find(x => coincide(x, p.ruta.split('/')[3]))
       if (c) {
-        if (b.mesa_id) c.mesa_id = b.mesa_id
-        if (b.mesas_unidas) c.mesas_unidas = b.mesas_unidas.filter(x => x !== c.mesa_id)
+        if (b.mesa_id || b.mesas_unidas) {
+          if (b.mesas_unidas || (b.mesa_id && b.mesa_id !== c.mesa_id)) c.mesas_unidas = b.mesas_unidas || []
+          if (b.mesa_id) { c.mesa_id = b.mesa_id; c.tipo = 'mesa' }
+          c.mesas_unidas = (c.mesas_unidas || []).filter(x => x !== c.mesa_id)
+          // La cuenta vacía que hubiera en esa mesa se va.
+          const suyas = [c.mesa_id, ...c.mesas_unidas]
+          e.cuentas = e.cuentas.filter(o => o === c || o.items.length || !suyas.some(x => x === o.mesa_id || (o.mesas_unidas || []).includes(x)))
+        }
         for (const k of ['nombre', 'telefono', 'direccion', 'pago_previsto', 'para_llevar', 'para_cuando']) if (b[k] !== undefined) c[k] = b[k]
         if (b.para_llevar === false) c.para_cuando = null
         if (b.bebidas_llevadas) c.bebidas_llevadas = { ...c.bebidas_llevadas, ...b.bebidas_llevadas }

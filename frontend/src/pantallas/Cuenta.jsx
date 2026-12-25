@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import Cabecera from '../componentes/Cabecera'
 import { useNavigate, useParams, useSearchParams, Link } from 'react-router-dom'
-import { Minus, Plus, Search, Clock, Trash2, Wallet, CalendarHeart, QrCode, ChefHat, Send, Check, Maximize2, X, Pencil, ShoppingCart, UtensilsCrossed, ChevronDown, Combine, Bike, Bell, Receipt, Lock } from 'lucide-react'
+import { Minus, Plus, Search, Clock, Trash2, Wallet, CalendarHeart, QrCode, ChefHat, Send, Check, Maximize2, X, Pencil, ShoppingCart, UtensilsCrossed, ChevronDown, ArrowLeftRight, Bike, Bell, Receipt, Lock } from 'lucide-react'
 import { escribir, uuid, pedir, sesion, useDatos } from '../servicios/api'
 import { useCaja, refCuenta, refItem, totalDe } from '../servicios/caja'
 import { tieneOpciones, textoOpciones, claveLinea, generalesDe, sinPrecio, eleccionDe, armar, gruposDe, tituloPlato, jarraDe, precioPartes, bebidasPorNombre, adicionalesDe, esJarra, esBebidaExtra, completoDe, nombreMenu } from '../servicios/platos'
@@ -650,7 +650,7 @@ export default function Cuenta() {
   return (
     <>
       <Cabecera titulo={titulo} ayuda="cuenta" alVolver={() => navegar('/caja')}>
-        {cuenta.mesa_id && <button className="icono" onClick={() => setHojaMesa(true)} aria-label="Juntar o cambiar de mesa"><Combine size={20} /></button>}
+        {!esDomicilio && (caja.mesas?.mesas || []).length > 0 && <button className="icono" onClick={() => setHojaMesa(true)} aria-label="Cambiar de mesa o juntar"><ArrowLeftRight size={20} /></button>}
         <button className="icono" onClick={anular} aria-label="Anular cuenta"><Trash2 size={20} /></button>
       </Cabecera>
 
@@ -947,7 +947,7 @@ export default function Cuenta() {
           }} />
       )}
 
-      {hojaMesa && <JuntarMesas cuenta={cuenta} caja={caja} refC={refC} alCerrar={() => setHojaMesa(false)} />}
+      {hojaMesa && <CambiarMesa cuenta={cuenta} caja={caja} refC={refC} titulo={titulo} alCerrar={() => setHojaMesa(false)} />}
 
       {enviada && <ComandaEnviada comanda={enviada} titulo={titulo} alCerrar={() => setEnviada(null)} />}
 
@@ -1046,36 +1046,47 @@ function ComandaEnviada({ comanda, titulo, alCerrar }) {
 }
 
 // Grupo grande: se juntan mesas a esta cuenta, o se pasa la cuenta a otra mesa.
-function JuntarMesas({ cuenta, caja, refC, alCerrar }) {
+function CambiarMesa({ cuenta, caja, refC, titulo, alCerrar }) {
+  const [modo, setModo] = useState(cuenta.mesa_id ? null : 'cambiar') // 'cambiar' | 'juntar'
   const [unidas, setUnidas] = useState(cuenta.mesas_unidas || [])
   const [guardando, setGuardando] = useState(false)
-  const ocupadas = new Set((caja.estado?.cuentas || []).filter(c => c !== cuenta).flatMap(c => [c.mesa_id, ...(c.mesas_unidas || [])]))
-  const mesas = (caja.mesas?.mesas || []).filter(m => m.id !== cuenta.mesa_id)
-  const libres = mesas.filter(m => !ocupadas.has(m.id))
+  const todas = caja.mesas?.mesas || []
+  const mesas = todas.filter(m => m.id !== cuenta.mesa_id)
+  const nombre = id => todas.find(m => m.id === id)?.nombre
+  // Una mesa con cuenta pero sin nada pedido se puede usar: esa cuenta vacía se borra sola.
+  const ocupada = m => (caja.estado?.cuentas || []).some(c => c !== cuenta && (c.items.length > 0 || c.por_confirmar > 0 || c.reserva_id) && [c.mesa_id, ...(c.mesas_unidas || [])].includes(m.id))
   const alterna = id => setUnidas(u => (u.includes(id) ? u.filter(x => x !== id) : [...u, id]))
   async function guardar(cuerpo, texto) {
     setGuardando(true)
     try { await escribir(`/caja/cuentas/${refC}`, cuerpo, { metodo: 'PATCH', descripcion: texto }); caja.recargar(); alCerrar() }
-    catch (e) { alert(e.message); setGuardando(false) }
+    catch (e) { alert(e.message); setGuardando(false); caja.recargar() }
   }
+  const platos = cuenta.items.filter(i => i.menu_item_id)
+  function pasar(m) {
+    const n = platos.reduce((a, i) => a + i.cantidad, 0)
+    const antes = [cuenta.mesa_id, ...(cuenta.mesas_unidas || [])].filter(x => x && x !== m.id).map(nombre).filter(Boolean)
+    const queda = !antes.length ? '' : `\n\n${antes.join(' y ')} ${antes.length > 1 ? 'quedan' : 'queda'} ${platos.some(i => i.estado === 'entregado') ? 'por limpiar' : antes.length > 1 ? 'libres' : 'libre'}.`
+    if (confirm(`¿Pasar ${titulo} a ${m.nombre}?\n\nSe va todo${n ? `: ${n} cosa${n === 1 ? '' : 's'} pedida${n === 1 ? '' : 's'}, ${pesos(totalDe(cuenta))}` : ''}.${queda}`)) guardar({ mesa_id: m.id, mesas_unidas: [] }, `${titulo} pasa a ${m.nombre}`)
+  }
+  const chip = (m, activo, tocar) => (
+    <button key={m.id} className={`chip mesa-destino ${activo ? 'activo' : ''}`} disabled={guardando || ocupada(m)} onClick={tocar}>{activo && '✓ '}{m.nombre}{ocupada(m) && <small>ocupada</small>}</button>
+  )
+  const juntas = [cuenta.mesa_id, ...unidas].map(nombre).filter(Boolean)
   return (
-    <Hoja titulo="Juntar o cambiar de mesa" alCerrar={alCerrar}>
-      <h3>Juntar con (grupo grande)</h3>
-      <p className="tenue pequeño">Las mesas juntadas quedan con esta misma cuenta y se ven unidas en el plano.</p>
-      <div className="chips">
-        {mesas.filter(m => !ocupadas.has(m.id) || unidas.includes(m.id)).map(m => (
-          <button key={m.id} className={`chip ${unidas.includes(m.id) ? 'activo' : ''}`} onClick={() => alterna(m.id)}>{m.nombre}</button>
-        ))}
-      </div>
-      <button className="boton primario grande" disabled={guardando} onClick={() => guardar({ mesas_unidas: unidas }, 'Juntar mesas')}>Guardar</button>
-      <h3>Pasar la cuenta a otra mesa</h3>
-      <p className="tenue pequeño">Si se cambiaron de mesa.</p>
-      <div className="chips">
-        {libres.filter(m => !unidas.includes(m.id)).map(m => (
-          <button key={m.id} className="chip" disabled={guardando}
-            onClick={() => confirm(`¿Pasar la cuenta a ${m.nombre}?`) && guardar({ mesa_id: m.id }, `Pasar a ${m.nombre}`)}>{m.nombre}</button>
-        ))}
-      </div>
+    <Hoja titulo={modo === 'cambiar' ? '¿A qué mesa se pasaron?' : modo === 'juntar' ? '¿Qué mesas se juntan?' : titulo} alCerrar={alCerrar}>
+      {!modo && <>
+        <button className="opcion-mesa" onClick={() => setModo('cambiar')}><ArrowLeftRight size={22} /><span><b>Se cambiaron de mesa</b><small>Se va todo lo pedido y esta mesa se desocupa</small></span></button>
+        <button className="opcion-mesa" onClick={() => setModo('juntar')}><Plus size={22} /><span><b>{cuenta.mesas_unidas?.length ? 'Juntar o separar mesas' : 'Juntar otra mesa'}</b><small>Grupo grande: siguen aquí y usan más mesas, con una sola cuenta</small></span></button>
+      </>}
+      {modo === 'cambiar' && <>
+        <p className="tenue pequeño">Se va todo lo pedido con su cuenta. La cocina ve la mesa nueva.</p>
+        <div className="chips">{mesas.map(m => chip(m, false, () => pasar(m)))}</div>
+      </>}
+      {modo === 'juntar' && <>
+        <p className="tenue pequeño">Toca las mesas que se suman a {nombre(cuenta.mesa_id)}. Tócalas otra vez para separarlas.</p>
+        <div className="chips">{mesas.map(m => chip(m, unidas.includes(m.id), () => alterna(m.id)))}</div>
+        <button className="boton primario grande" disabled={guardando} onClick={() => guardar({ mesas_unidas: unidas }, `Mesas juntas: ${juntas.join(' + ')}`)}>{juntas.length > 1 ? `Juntar ${juntas.join(' + ')}` : `Dejar solo ${juntas[0]}`}</button>
+      </>}
     </Hoja>
   )
 }
