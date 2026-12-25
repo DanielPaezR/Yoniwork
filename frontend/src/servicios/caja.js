@@ -1,7 +1,7 @@
 // Estado de la caja con lo que está pendiente por enviar ya aplicado, para
 // que el encargado vea sus mesas al día aunque no tenga señal.
 import { useMemo } from 'react'
-import { bebidasIncluidas, contarBebidas, esJugoExtra, JUGO_EXTRA, recortarBebidas } from './platos'
+import { bebidasIncluidas, contarBebidas, esJugoExtra, JUGO_EXTRA, recortarBebidas, sinOpciones } from './platos'
 import { useDatos, usePendientes, sesion } from './api'
 
 const vacioResumen = base => ({
@@ -171,13 +171,15 @@ export function useCaja(negocioId) {
   const estado = useDatos(negocioId ? `/caja/estado?negocio_id=${negocioId}` : null)
   const mesas = useDatos(negocioId ? `/mesas?negocio_id=${negocioId}` : null)
   const menu = useDatos(negocioId ? `/menu?negocio_id=${negocioId}` : null)
+  // Si se acabaron todas las carnes de un plato, el plato está agotado.
+  const carta = useMemo(() => menu.datos && { ...menu.datos, items: menu.datos.items.map(i => (i.disponible && sinOpciones(i) ? { ...i, disponible: false } : i)) }, [menu.datos])
   const pendientes = usePendientes()
   const combinado = useMemo(
     () => aplicarPendientes(estado.datos, pendientes, negocioId),
     [estado.datos, pendientes, negocioId]
   )
   return {
-    estado: combinado, mesas: mesas.datos, menu: menu.datos,
+    estado: combinado, mesas: mesas.datos, menu: carta,
     cargando: estado.cargando && !estado.datos, desdeCache: estado.desdeCache, en: estado.en,
     error: estado.error,
     recargar: () => { estado.recargar(); mesas.recargar(); menu.recargar() },

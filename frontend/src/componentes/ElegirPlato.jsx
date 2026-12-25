@@ -59,7 +59,7 @@ export default function ElegirPlato({ plato: platoCarta, inicial = {}, generales
   // único grupo de opciones (sabor de la gaseosa…).
   const objetivo = !repartir ? null
     : bebidas.length ? { tipo: 'bebida', titulo: publico ? '¿Qué bebidas quieren?' : 'Bebidas del día', opciones: bebidas.map(b => ({ k: b, nombre: b })) }
-    : grupos.length === 1 ? { tipo: 'grupo', titulo: grupos[0].grupo, grupo: grupos[0], opciones: grupos[0].opciones.map(o => ({ k: o.id, nombre: o.nombre, precio: o.precio })) }
+    : grupos.length === 1 ? { tipo: 'grupo', titulo: grupos[0].grupo, grupo: grupos[0], opciones: grupos[0].opciones.filter(o => !o.agotado).map(o => ({ k: o.id, nombre: o.nombre, precio: o.precio })) }
     : null
   const [reparto, setReparto] = useState({})
   const enReparto = !!objetivo && cantidad > 1
@@ -145,8 +145,8 @@ export default function ElegirPlato({ plato: platoCarta, inicial = {}, generales
         {presentaciones.length > 1 && (
           <div className="ep-presentaciones">
             {presentaciones.map(p => (
-              <button key={p.id} className={`ep-pres ${p.id === presId ? 'activo' : ''}`} onClick={() => setPresId(p.id)}>
-                <strong>{p.nombre}</strong><small>{p.precio > 0 ? pesos(p.precio) : 'Falta precio'}</small>
+              <button key={p.id} disabled={p.agotado && p.id !== inicial.presentacion_id} className={`ep-pres ${p.id === presId ? 'activo' : ''}`} onClick={() => setPresId(p.id)}>
+                <strong>{p.nombre}</strong><small>{p.agotado ? 'Agotado' : p.precio > 0 ? pesos(p.precio) : 'Falta precio'}</small>
               </button>
             ))}
           </div>
@@ -235,8 +235,8 @@ export default function ElegirPlato({ plato: platoCarta, inicial = {}, generales
               <h3>{publico ? `¿${g.grupo}?` : g.grupo} <small className="ep-requerido">{hecho ? '✓' : 'Elige una'}</small></h3>
               <div className="ep-ingredientes">
                 {g.opciones.map(o => (
-                  <button key={o.id} className={`ep-ing elegir ${elegidas.includes(o.id) ? 'activo' : ''}`} onClick={() => elegir(g, o.id)}>
-                    {o.nombre}{o.precio > 0 && <small> + {pesos(o.precio)}</small>}
+                  <button key={o.id} disabled={o.agotado && !(inicial.elegidas || []).includes(o.id)} className={`ep-ing elegir ${elegidas.includes(o.id) ? 'activo' : ''}`} onClick={() => elegir(g, o.id)}>
+                    {o.nombre}{o.agotado ? <small> · agotado</small> : o.precio > 0 && <small> + {pesos(o.precio)}</small>}
                   </button>
                 ))}
               </div>

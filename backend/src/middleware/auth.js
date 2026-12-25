@@ -96,7 +96,7 @@ const RUTAS_MESERO = [
   ['PATCH', /^\/api\/tareas\/[^/]+$/],
   ['POST', /^\/api\/tareas\/[^/]+\/quitar$/],
   // Agotados: la ruta solo le deja cambiar "disponible".
-  ['PUT', /^\/api\/menu\/items\/\d+$/],
+  ['PUT', /^\/api\/menu\/items\/\d+(\/agotado)?$/],
   // Reservas (sin eventos ni anticipos).
   ['GET', /^\/api\/(eventos|reservas)$/],
   ['POST', /^\/api\/reservas$/],

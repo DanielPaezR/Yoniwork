@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import Cabecera from '../componentes/Cabecera'
 import { useNavigate } from 'react-router-dom'
 import { Plus, X, QrCode, Camera, ImageOff, Trash2, ChefHat, Sparkles, ChevronDown } from 'lucide-react'
+import { Hoja } from '../componentes/InventarioHojas'
 import { ingredientesDeTexto } from '../servicios/platos'
 import EnlaceCocina from '../componentes/EnlaceCocina'
 import { achicarFoto } from '../servicios/fotos'
@@ -24,7 +25,6 @@ export default function MenuMesas({ usuario }) {
   if (usuario?.rol === 'mesero') return (
     <>
       <Cabecera titulo="Agotados" ayuda="menu" alVolver={() => navegar('/mas')} />
-      <p className="tenue pequeño" style={{ margin: '0 4px 10px' }}>Toca un plato para marcarlo agotado o disponible otra vez. Así nadie lo pide (ni en la carta).</p>
       {id && <EditorMenu negocioId={id} soloAgotados key={'m' + id} />}
     </>
   )
@@ -38,16 +38,17 @@ export default function MenuMesas({ usuario }) {
             onClick={() => setNegocioId(n.id)}>{n.nombre}</button>
         ))}
       </div>}
-      <div className="segmentos dos">
+      <div className="segmentos">
         <button className={`segmento ${pestana === 'menu' ? 'activo' : ''}`} onClick={() => setPestana('menu')}>Menú</button>
-        <button className={`segmento ${pestana === 'mesas' ? 'activo' : ''}`} onClick={() => setPestana('mesas')}>{esAdmin || esDisco ? 'Mesas y zonas' : 'Mesas'}</button>
+        <button className={`segmento ${pestana === 'agotados' ? 'activo' : ''}`} onClick={() => setPestana('agotados')}>Agotados</button>
+        <button className={`segmento ${pestana === 'mesas' ? 'activo' : ''}`} onClick={() => setPestana('mesas')}>Mesas</button>
       </div>
-      {esAdmin && <div className="fila menu-accesos">
+      {esAdmin && pestana !== 'agotados' && <div className="fila menu-accesos">
         <button className="boton crece qr-acceso" onClick={() => navegar(`/menu/qr?negocio=${id}`)}><QrCode size={16} /> Códigos QR</button>
         <button className="boton crece qr-acceso" onClick={() => setCocina(true)}><ChefHat size={16} /> Pantalla de cocina</button>
       </div>}
       {cocina && id && <EnlaceCocina negocio={(negocios || []).find(n => n.id === id)} alCerrar={() => setCocina(false)} />}
-      {id && (pestana === 'menu' ? <EditorMenu negocioId={id} key={'m' + id} /> : <EditorMesas negocioId={id} key={'t' + id} conZonas={esAdmin || esDisco} />)}
+      {id && (pestana !== 'mesas' ? <EditorMenu negocioId={id} soloAgotados={pestana === 'agotados'} key={pestana + id} /> : <EditorMesas negocioId={id} key={'t' + id} conZonas={esAdmin || esDisco} />)}
     </>
   )
 }
@@ -56,6 +57,7 @@ const avisar = e => alert(e.message === 'Sin conexión' ? 'Necesitas señal para
 
 function EditorMenu({ negocioId, soloAgotados }) {
   const { datos, recargar } = useDatos(`/menu?negocio_id=${negocioId}`)
+  const [agotando, setAgotando] = useState(null) // id del plato con carnes o sabores
   const [editando, setEditando] = useState(null) // plato o { nuevo: true, categoria_id }
 
   async function cambiarAgotado(i) {
@@ -90,8 +92,12 @@ function EditorMenu({ negocioId, soloAgotados }) {
     { cat: null, items: datos.items.filter(i => !datos.categorias.some(c => c.id === i.categoria_id)) },
   ].filter(g => g.cat || g.items.length)
 
+  const elAgotado = agotando && datos.items.find(i => i.id === agotando)
+
   return (
     <>
+      {soloAgotados && <p className="tenue pequeño" style={{ margin: '0 4px 10px' }}>Toca un plato para marcar lo que se acabó o lo que volvió. En las bandejas escoges cuáles carnes.</p>}
+      {elAgotado && <Agotar plato={elAgotado} recargar={recargar} alCerrar={() => setAgotando(null)} />}
       {grupos.map(g => (
         <section key={g.cat?.id || 'sin'} className="tarjeta">
           <div className="fila-titulo">
@@ -104,14 +110,15 @@ function EditorMenu({ negocioId, soloAgotados }) {
             {!soloAgotados && g.cat && <button className="icono" onClick={() => quitarCategoria(g.cat)} aria-label="Quitar categoría"><X size={16} /></button>}
           </div>
           {g.items.map(i => (
-            <button key={i.id} className={`movimiento ${i.disponible ? '' : 'anulado-suave'}`} onClick={() => soloAgotados ? cambiarAgotado(i) : setEditando(i)}>
+            <button key={i.id} className={`movimiento ${i.disponible ? '' : 'anulado-suave'}`} onClick={() => soloAgotados ? (opcionesQueSeAcaban(i).length ? setAgotando(i.id) : cambiarAgotado(i)) : setEditando(i)}>
               {i.foto_url ? <img className="miniatura" src={i.foto_url} alt="" loading="lazy" /> : <span className="miniatura vacia"><Camera size={16} /></span>}
               <div className="crece"><strong>{i.nombre}</strong>
-                <small>{[!i.disponible && 'Agotado',
+                <small>{[!i.disponible && 'Agotado', seAcabo(i),
+                  ...(soloAgotados ? [] : [
                   i.presentaciones?.length > 1 && i.presentaciones.map(p => p.nombre).join(' / '),
                   ...[...new Set((i.ingredientes || []).filter(g => g.tipo === 'opcion').map(g => g.grupo || 'Opción'))]
                     .map(gr => `${gr}: ${i.ingredientes.filter(g => g.tipo === 'opcion' && (g.grupo || 'Opción') === gr).length}`),
-                  i.ingredientes?.some(g => g.tipo !== 'opcion') && `${i.ingredientes.filter(g => g.tipo !== 'opcion').length} ingrediente${i.ingredientes.filter(g => g.tipo !== 'opcion').length === 1 ? '' : 's'}`].filter(Boolean).join(' · ')}</small></div>
+                  i.ingredientes?.some(g => g.tipo !== 'opcion') && `${i.ingredientes.filter(g => g.tipo !== 'opcion').length} ingrediente${i.ingredientes.filter(g => g.tipo !== 'opcion').length === 1 ? '' : 's'}`])].filter(Boolean).join(' · ')}</small></div>
               <span className={i.precio > 0 ? '' : 'falta-precio'}>{i.precio > 0 ? pesos(i.precio) : 'Falta precio'}</span>
             </button>
           ))}
@@ -126,6 +133,39 @@ function EditorMenu({ negocioId, soloAgotados }) {
           alCerrar={() => setEditando(null)} alGuardar={() => { setEditando(null); recargar() }} />
       )}
     </>
+  )
+}
+
+// Lo que se puede acabar por separado: carnes, sabores, tamaños. "Con leche /
+// sin leche" o "con aliños / normal" no se acaban.
+function opcionesQueSeAcaban(p) {
+  const pres = p.presentaciones || [], ops = (p.ingredientes || []).filter(g => g.tipo === 'opcion' && !/^(con |sin |normal$)/i.test(g.nombre.trim()))
+  return [...(pres.length > 1 ? pres.map(x => ({ ...x, cual: { presentacion_id: x.id } })) : []), ...ops.map(x => ({ ...x, cual: { opcion_id: x.id } }))]
+}
+const seAcabo = p => {
+  const l = opcionesQueSeAcaban(p).filter(x => x.agotado).map(x => x.nombre.replace(/^con (carne de )?/i, '').toLowerCase())
+  return p.disponible && l.length > 0 && `Se acabó: ${l.join(', ')}`
+}
+
+// Marcar qué carnes o sabores hay hoy. Cada toque se guarda de una.
+function Agotar({ plato, recargar, alCerrar }) {
+  const [ocupado, setOcupado] = useState(false)
+  const enviar = async (ruta, cuerpo) => {
+    setOcupado(true)
+    await pedir('PUT', `/menu/items/${plato.id}${ruta}`, cuerpo).then(recargar).catch(avisar)
+    setOcupado(false)
+  }
+  return (
+    <Hoja titulo={plato.nombre} alCerrar={alCerrar}>
+      <p className="tenue pequeño">{plato.disponible ? 'Apaga lo que se acabó. No sale al tomar pedidos y en la carta no se puede pedir.' : 'Todo el plato está agotado.'}</p>
+      {plato.disponible && opcionesQueSeAcaban(plato).map(x => (
+        <label key={`${x.cual.presentacion_id || 'o'}${x.id}`} className={`interruptor agotar ${x.agotado ? 'no-hay' : ''}`}>
+          <input type="checkbox" checked={!x.agotado} disabled={ocupado} onChange={() => enviar('/agotado', { ...x.cual, agotado: !x.agotado })} />
+          <span>{x.nombre}</span>{x.agotado && <small>Agotado</small>}
+        </label>
+      ))}
+      <button className="boton grande" disabled={ocupado} onClick={() => enviar('', { disponible: !plato.disponible })}>{plato.disponible ? 'Se acabó todo el plato' : 'Volvió: ponerlo disponible'}</button>
+    </Hoja>
   )
 }
 

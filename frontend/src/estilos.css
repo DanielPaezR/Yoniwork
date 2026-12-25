@@ -2028,3 +2028,8 @@ button.fila-negocio { width: 100%; border-left: 0; border-right: 0; border-top: 
 .ciclo-agregar { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; padding: 6px 2px; border: 0; background: none; color: var(--primario-texto); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
 .hoy-trae { display: block; margin: 0 0 6px; color: var(--tenue); }
 .cambiar-seco { max-width: 140px; }
+
+/* Agotados: carnes y sabores uno por uno */
+.interruptor.agotar small { margin-left: auto; color: var(--negativo); font-weight: 600; }
+.interruptor.agotar.no-hay span { color: var(--tenue); text-decoration: line-through; }
+.ep-pres:disabled, .ep-ing:disabled { opacity: .45; }

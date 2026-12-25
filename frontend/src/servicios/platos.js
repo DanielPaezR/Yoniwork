@@ -102,12 +102,17 @@ export function generalesDe(p, menu) {
     const [g] = gruposDe(i)
     // Cómo va el huevo (con aliños o normal) solo se pregunta en los desayunos.
     if (!g || (/^huevos?\b/i.test(g.grupo) && !/desayuno/i.test(cat.nombre))) { lista.push(i); continue }
-    for (const o of g.opciones) lista.push({ ...i, id: `${i.id}:${o.id}`, nombre: seUne(o.nombre) ? nombreElegida(i.nombre, o.nombre) : `${i.nombre} (${o.nombre})`, precio: i.precio + o.precio })
+    for (const o of g.opciones) if (!o.agotado) lista.push({ ...i, id: `${i.id}:${o.id}`, nombre: seUne(o.nombre) ? nombreElegida(i.nombre, o.nombre) : `${i.nombre} (${o.nombre})`, precio: i.precio + o.precio })
   }
   return lista
 }
 
-export const presentacionDe = (p, id) => (p.presentaciones?.length ? p.presentaciones.find(x => x.id === id) || p.presentaciones[0] : null)
+export const presentacionDe = (p, id) => (p.presentaciones?.length ? p.presentaciones.find(x => x.id === id) || p.presentaciones.find(x => !x.agotado) || p.presentaciones[0] : null)
+
+// Se acabó todo lo que se puede escoger (todas las carnes): el plato entero
+// queda agotado (igual que el servidor).
+export const sinOpciones = p => ((p.presentaciones?.length || 0) > 0 && p.presentaciones.every(x => x.agotado))
+  || gruposDe({ ingredientes: (p.ingredientes || []).filter(g => !g.presentaciones?.length) }).some(g => g.opciones.every(o => o.agotado))
 
 // Ingredientes que aplican a la presentación elegida.
 export function ingredientesDe(p, presId) {

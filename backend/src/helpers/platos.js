@@ -154,10 +154,10 @@ async function conOpciones(db, items) {
   const deFijos = new Map(fijos.map(x => [x.id, { fijo_dia_tipo: tipoDia(x.nombre, x.fijo_dia_tipo), precio_solo_sopa: x.solo }]));
   const [pres, ings] = await Promise.all([
     db.query(
-      `SELECT id, item_id, nombre, precio::float AS precio FROM menu_presentaciones
+      `SELECT id, item_id, nombre, precio::float AS precio, agotado FROM menu_presentaciones
        WHERE item_id = ANY($1::int[]) AND activo ORDER BY orden, id`, [ids]),
     db.query(
-      `SELECT id, item_id, nombre, tipo, precio::float AS precio, presentaciones, grupo FROM menu_ingredientes
+      `SELECT id, item_id, nombre, tipo, precio::float AS precio, presentaciones, grupo, agotado FROM menu_ingredientes
        WHERE item_id = ANY($1::int[]) AND activo ORDER BY tipo DESC, orden, id`, [ids]),
   ]);
   return items.map(i => ({
@@ -173,6 +173,14 @@ async function conOpciones(db, items) {
   }));
 }
 
+// Se acabó todo lo que se puede escoger (todas las carnes): el plato entero
+// queda agotado (igual que el frontend).
+function sinOpciones(i) {
+  const pres = i.presentaciones || [];
+  return (pres.length > 0 && pres.every(p => p.agotado))
+    || gruposDe(i.ingredientes || [], g => !g.presentaciones?.length).some(g => g.opciones.every(o => o.agotado));
+}
+
 // Precio 0 = a ese plato (o presentación, o adición) aún no le ponen precio:
 // no se vende ni sale en la carta pública.
 function soloConPrecio(items) {
@@ -180,7 +188,8 @@ function soloConPrecio(items) {
     ...i,
     presentaciones: (i.presentaciones || []).filter(p => p.precio > 0),
     ingredientes: (i.ingredientes || []).filter(g => g.tipo !== 'extra' || g.precio > 0), // las opciones pueden no tener recargo
-  })).filter(i => (i.presentaciones.length ? true : i.precio > 0));
+  })).filter(i => (i.presentaciones.length ? true : i.precio > 0))
+    .map(i => ({ ...i, disponible: i.disponible && !sinOpciones(i) }));
 }
 
 class ErrorLinea extends Error {}
@@ -230,6 +239,7 @@ async function armarLinea(db, negocioId, linea, { publico = false } = {}) {
   if (completo.presentaciones.length) {
     presentacion = completo.presentaciones.find(p => p.id === Number(linea.presentacion_id)) || (completo.presentaciones.length === 1 ? completo.presentaciones[0] : null);
     if (!presentacion) throw new ErrorLinea(`Falta escoger cuál ${plato.nombre}: ${completo.presentaciones.map(p => p.nombre).join(', ')}`);
+    if (publico && presentacion.agotado) throw new ErrorLinea(`Se acabó ${plato.nombre} ${presentacion.nombre.toLowerCase()}. Escoge otra opción`);
     precio = presentacion.precio;
   }
   if (!(precio > 0)) throw new ErrorLinea(`A ${plato.nombre}${presentacion && completo.presentaciones.length > 1 ? ` (${presentacion.nombre})` : ''} aún no le han puesto precio`);
@@ -255,6 +265,7 @@ async function armarLinea(db, negocioId, linea, { publico = false } = {}) {
         if (!grupos.length || (!op && /^huevos?\b/i.test(grupos[0].grupo))) { extras.push({ nombre: a.nombre, precio: a.precio }); continue; }
         const [e] = elegirDeGrupos(grupos.slice(0, 1), new Set([op]), a.nombre);
         const o = grupos[0].opciones.find(x => x.id === op);
+        if (publico && o.agotado) throw new ErrorLinea(`Se acabó ${o.nombre.toLowerCase()} de ${a.nombre}`);
         extras.push({ nombre: seUne(o.nombre) ? nombreElegida(a.nombre, o.nombre) : `${a.nombre} (${e.nombre})`, precio: a.precio + e.precio });
       }
     }
@@ -263,6 +274,10 @@ async function armarLinea(db, negocioId, linea, { publico = false } = {}) {
   // Un grupo que se llama como algo que quitaron (Chocolate) ya no aplica.
   const quitados = new Set(sin.map(g => g.nombre.trim().toLowerCase()));
   const elegidas = elegirDeGrupos(gruposDe(completo.ingredientes, g => aplica(g) && !quitados.has((g.grupo || '').trim().toLowerCase())), ids(linea.elegidas), plato.nombre);
+  if (publico) {
+    const op = ids(linea.elegidas), no = completo.ingredientes.find(g => g.tipo === 'opcion' && g.agotado && op.has(g.id));
+    if (no) throw new ErrorLinea(`Se acabó ${no.nombre.toLowerCase()} de ${plato.nombre}. Escoge otra opción`);
+  }
   // Menú del día: cuál de los platos de hoy (si hay uno solo, ese) y su seco.
   const pedido = String(linea.plato_dia || '').trim();
   if (completo.es_menu_dia && linea.dia && typeof linea.dia === 'object') {

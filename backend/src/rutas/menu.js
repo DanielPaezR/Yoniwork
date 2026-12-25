@@ -156,6 +156,15 @@ r.delete('/menu/items/:id/foto', delMenu('menu_items'), async (req, res) => {
   rows[0] ? res.json(rows[0]) : res.status(404).json({ error: 'No existe' });
 });
 
+// Se acabó (o volvió) una sola opción del plato: { presentacion_id | opcion_id, agotado }
+r.put('/menu/items/:id/agotado', delMenu('menu_items', true), async (req, res) => {
+  const b = req.body || {}, pres = Number(b.presentacion_id) || 0, op = Number(b.opcion_id) || 0;
+  const { rowCount } = pres
+    ? await pool.query('UPDATE menu_presentaciones SET agotado = $3 WHERE id = $1 AND item_id = $2 AND activo', [pres, req.params.id, b.agotado === true])
+    : await pool.query("UPDATE menu_ingredientes SET agotado = $3 WHERE id = $1 AND item_id = $2 AND activo AND tipo = 'opcion'", [op, req.params.id, b.agotado === true]);
+  rowCount ? res.json({ ok: true }) : res.status(404).json({ error: 'Esa opción ya no está en el plato' });
+});
+
 // ---------- presentaciones e ingredientes ----------
 // Reemplaza todas las opciones del plato de una vez:
 // { presentaciones: [{ id?, nombre, precio }], ingredientes: [{ id?, nombre, tipo, precio, presentaciones: [indices o ids] }] }
@@ -190,15 +199,18 @@ r.put('/menu/items/:id/opciones', delMenu('menu_items'), async (req, res) => {
     // El precio del plato queda como el de la primera presentación (lo usa la carta).
     if (ids.length) await db.query('UPDATE menu_items SET precio = $2 WHERE id = $1', [itemId, Number(pres[0].precio)]);
 
-    await db.query('UPDATE menu_ingredientes SET activo = false WHERE item_id = $1 AND activo', [itemId]);
+    // Lo que estaba agotado sigue agotado aunque se edite el plato.
+    const clave = g => `${String(g.grupo || '').trim()}|${g.nombre.trim()}`.toLowerCase();
+    const { rows: acabados } = await db.query("UPDATE menu_ingredientes SET activo = false WHERE item_id = $1 AND activo RETURNING nombre, grupo, tipo, agotado", [itemId]);
+    const agotados = new Set(acabados.filter(g => g.agotado && g.tipo === 'opcion').map(clave));
     for (const [k, g] of ings.entries()) {
       const en = Array.isArray(g.presentaciones) ? g.presentaciones.map(Number).filter(i => ids[i]).map(i => ids[i]) : [];
       const tipo = ['extra', 'opcion'].includes(g.tipo) ? g.tipo : 'quitar';
       await db.query(
-        `INSERT INTO menu_ingredientes (item_id, nombre, tipo, precio, presentaciones, orden, grupo) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        `INSERT INTO menu_ingredientes (item_id, nombre, tipo, precio, presentaciones, orden, grupo, agotado) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
         [itemId, g.nombre.trim().slice(0, 60), tipo, tipo !== 'quitar' ? Math.max(0, Number(g.precio) || 0) : 0,
          en.length && en.length < ids.length ? en : null, k,
-         tipo === 'opcion' ? String(g.grupo || '').trim().slice(0, 40) || 'Opción' : null]);
+         tipo === 'opcion' ? String(g.grupo || '').trim().slice(0, 40) || 'Opción' : null, tipo === 'opcion' && agotados.has(clave(g))]);
     }
     await db.query('SELECT poner_huevo($1)', [itemId]); // si lleva huevo, se pregunta cómo
     const { rows: [fila] } = await db.query(`SELECT ${SELECT_ITEM} FROM menu_items WHERE id = $1`, [itemId]);

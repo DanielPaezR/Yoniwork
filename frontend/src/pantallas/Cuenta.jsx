@@ -133,8 +133,8 @@ export default function Cuenta() {
       const botones = p.partes_dia ? null : p.platos_dia?.length
         ? p.platos_dia.map(x => ({ k: `d${x.nombre}`, tipo: x.tipo, nombre: x.nombre, detalle: x.incluye, eleccion: { plato_dia: x.nombre, nombre: x.nombre }, es: l => l.plato_dia === x.nombre }))
         : (p.presentaciones?.length || 0) > 1
-        ? p.presentaciones.filter(x => x.precio > 0).map(x => ({ k: `p${x.id}`, nombre: corto(x.nombre), eleccion: { presentacion_id: x.id, nombre: x.nombre }, es: l => l.presentacion_id === x.id }))
-        : g ? g.opciones.map(o => ({ k: `o${o.id}`, nombre: o.nombre, extra: o.precio, eleccion: { opcion_id: o.id, nombre: o.nombre }, es: l => (l.elegidas || []).includes(o.id) }))
+        ? p.presentaciones.filter(x => x.precio > 0 && !x.agotado).map(x => ({ k: `p${x.id}`, nombre: corto(x.nombre), eleccion: { presentacion_id: x.id, nombre: x.nombre }, es: l => l.presentacion_id === x.id }))
+        : g ? g.opciones.filter(o => !o.agotado).map(o => ({ k: `o${o.id}`, nombre: o.nombre, extra: o.precio, eleccion: { opcion_id: o.id, nombre: o.nombre }, es: l => (l.elegidas || []).includes(o.id) }))
         : null
       return { plato: p, botones }
     }), [caja.menu])
@@ -376,14 +376,14 @@ export default function Cuenta() {
   function porDefinir(l) {
     const p = platoDe(l.menu_item_id)
     if (!p || !faltaDe(l).length) return []
-    if ((p.presentaciones?.length || 0) > 1 && !l.presentacion_id) return [{ titulo: '¿Cuál?', opciones: p.presentaciones.filter(x => x.precio > 0).map(x => ({ nombre: x.nombre, cambio: { presentacion_id: x.id } })) }]
+    if ((p.presentaciones?.length || 0) > 1 && !l.presentacion_id) return [{ titulo: '¿Cuál?', opciones: p.presentaciones.filter(x => x.precio > 0 && !x.agotado).map(x => ({ nombre: x.nombre, cambio: { presentacion_id: x.id } })) }]
     const lista = []
     if (p.partes_dia && !l.dia?.sopa && !l.dia?.seco) lista.push({ titulo: '¿Qué pidieron?', opciones: [
       ...p.partes_dia.sopas.map(x => ({ nombre: x.nombre, cambio: { dia: { sopa: x.nombre, seco: '' } } })),
       ...p.partes_dia.secos.map(x => ({ nombre: x.nombre, cambio: { dia: { sopa: '', seco: x.nombre } } }))] })
     for (const g of gruposDe(p, l.presentacion_id, l.sin || [])) {
       if (g.opciones.some(o => (l.elegidas || []).includes(o.id))) continue
-      lista.push({ titulo: g.grupo, opciones: g.opciones.map(o => ({ nombre: o.nombre, precio: o.precio, cambio: { elegidas: [...(l.elegidas || []), o.id] } })) })
+      lista.push({ titulo: g.grupo, opciones: g.opciones.filter(o => !o.agotado).map(o => ({ nombre: o.nombre, precio: o.precio, cambio: { elegidas: [...(l.elegidas || []), o.id] } })) })
     }
     return lista.slice(0, 1)
   }
@@ -630,7 +630,7 @@ export default function Cuenta() {
       <div className="platos">
         {platos.map(p => {
           const n = (usados[p.id] || 0) + borrador.filter(l => l.menu_item_id === p.id).reduce((a, l) => a + l.cantidad, 0)
-          const conPrecio = (p.presentaciones || []).filter(x => x.precio > 0)
+          const conPrecio = (p.presentaciones || []).filter(x => x.precio > 0 && (!x.agotado || !p.disponible))
           const precios = sinPrecio(p) ? 'Falta precio' : p.presentaciones?.length > 1 ? `desde ${pesosCorto(Math.min(...conPrecio.map(x => x.precio)))}` : pesos(p.precio)
           return (
             <button key={p.id} className={`plato ${p.disponible && !sinPrecio(p) ? "" : "agotado"} dest-${destinoDe(p)}`} onClick={() => tocarPlato(p)}>
@@ -648,9 +648,9 @@ export default function Cuenta() {
   const nCarta = suma(borrador.filter(l => deLaCarta.some(p => p.id === l.menu_item_id)))
   // Las que tienen sabores o tamaños van con un botón por cada uno.
   const botonesBebida = p => {
-    const de = l => l.menu_item_id === p.id, g = gruposDe(p)[0], tamanos = (p.presentaciones || []).filter(x => x.precio > 0)
-    if (tamanos.length > 1) return tamanos.map(x => ({ k: `${p.id}p${x.id}`, p, nombre: `${p.nombre} ${x.nombre}`, detalle: pesos(x.precio), eleccion: { presentacion_id: x.id, nombre: x.nombre }, es: l => de(l) && l.presentacion_id === x.id }))
-    if (g) return g.opciones.map(o => ({ k: `${p.id}o${o.id}`, p, nombre: o.nombre, detalle: `${p.nombre} · ${pesos((tamanos[0]?.precio || p.precio) + (o.precio || 0))}`, eleccion: { opcion_id: o.id, nombre: o.nombre }, es: l => de(l) && (l.elegidas || []).includes(o.id) }))
+    const de = l => l.menu_item_id === p.id, g = gruposDe(p)[0], tamanos = (p.presentaciones || []).filter(x => x.precio > 0 && !x.agotado), varios = (p.presentaciones?.length || 0) > 1
+    if (varios) return tamanos.map(x => ({ k: `${p.id}p${x.id}`, p, nombre: `${p.nombre} ${x.nombre}`, detalle: pesos(x.precio), eleccion: { presentacion_id: x.id, nombre: x.nombre }, es: l => de(l) && l.presentacion_id === x.id }))
+    if (g) return g.opciones.filter(o => !o.agotado).map(o => ({ k: `${p.id}o${o.id}`, p, nombre: o.nombre, detalle: `${p.nombre} · ${pesos((tamanos[0]?.precio || p.precio) + (o.precio || 0))}`, eleccion: { opcion_id: o.id, nombre: o.nombre }, es: l => de(l) && (l.elegidas || []).includes(o.id) }))
     return [{ k: p.id, p, nombre: p.nombre, detalle: pesos(tamanos[0]?.precio || p.precio), eleccion: {}, es: de }]
   }
   const bebidasCarta = deLaCarta.length > 0 && (

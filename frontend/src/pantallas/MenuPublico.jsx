@@ -103,7 +103,8 @@ export default function MenuPublico() {
     setAviso(`${l.dia?.sopa || l.dia?.seco || l.plato_dia || l.nombre} agregado al pedido`)
   }
   const enCarrito = i => lineas.filter(x => x.item.id === i.id).reduce((a, x) => a + x.cantidad, 0)
-  const precioDe = i => (i.presentaciones?.length > 1 ? `desde ${pesos(Math.min(...i.presentaciones.map(p => p.precio)))}` : pesos(i.precio))
+  const hayDe = i => (i.presentaciones || []).filter(p => !p.agotado)
+  const precioDe = i => (i.presentaciones?.length > 1 && hayDe(i).length ? `${hayDe(i).length > 1 ? 'desde ' : ''}${pesos(Math.min(...hayDe(i).map(p => p.precio)))}` : pesos(i.precio))
   const grupos = datos.categorias
     .map(c => ({ ...c, items: datos.items.filter(i => i.categoria_id === c.id) }))
   const sinCategoria = datos.items.filter(i => !datos.categorias.some(c => c.id === i.categoria_id))
@@ -145,12 +146,12 @@ export default function MenuPublico() {
     const lista = []
     const pres = i.presentaciones || []
     if (pres.length > 1) {
-      const distintos = new Set(pres.map(p => p.precio)).size > 1
-      lista.push({ titulo: 'Elige', opciones: pres.map(p => (distintos ? `${p.nombre} ${pesos(p.precio)}` : p.nombre)) })
+      const distintos = new Set(hayDe(i).map(p => p.precio)).size > 1
+      lista.push({ titulo: 'Elige', opciones: hayDe(i).map(p => (distintos ? `${p.nombre} ${pesos(p.precio)}` : p.nombre)) })
     }
     const grupos = new Map()
     for (const g of i.ingredientes || []) {
-      if (g.tipo !== 'opcion') continue
+      if (g.tipo !== 'opcion' || g.agotado) continue
       const k = (g.grupo || 'Opción').trim()
       if (!grupos.has(k)) grupos.set(k, [])
       grupos.get(k).push(g.precio > 0 ? `${g.nombre} (+${pesos(g.precio)})` : g.nombre)
