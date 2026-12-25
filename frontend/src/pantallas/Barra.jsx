@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Check, X, Bell, Receipt, ChefHat, Wine, CheckCheck, QrCode, ArrowUp, ArrowDown, ArrowUpDown } from 'lucide-react'
+import { Check, X, Bell, Receipt, ChefHat, Wine, QrCode, ArrowUp, ArrowDown, ArrowUpDown } from 'lucide-react'
 import { Hoja } from '../componentes/InventarioHojas'
 import Cabecera from '../componentes/Cabecera'
 import { useDatos, pedir, sesion } from '../servicios/api'
@@ -127,15 +127,7 @@ export default function Barra() {
         </section>
       ))}
 
-      <div className="fila-titulo titulo-seccion">
-        <h3>Por preparar y entregar</h3>
-        {preparar.length > 0 && (
-          <button className="boton chico" disabled={ocupado}
-            onClick={() => confirm('¿Marcar todo como entregado?') && accion(() => pedir('POST', '/barra/entregar-todo', { negocio_id: id, destino: !esDisco || destino === 'todo' ? null : destino }))}>
-            <CheckCheck size={14} /> Todo entregado
-          </button>
-        )}
-      </div>
+      <h3 className="titulo-seccion">Por preparar y entregar</h3>
       {enCocina.length > 1 && <button className="boton grande" onClick={() => setOrdenando(true)}><ArrowUpDown size={16} /> Cambiar el orden de la cocina</button>}
       {ordenando && (
         <Hoja titulo="Orden de la cocina" alCerrar={() => setOrdenando(false)}>

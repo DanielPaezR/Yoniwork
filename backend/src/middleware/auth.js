@@ -78,7 +78,7 @@ const RUTAS_MESERO = [
   // confirmar lo que piden por QR y cambiar el orden de la cocina.
   ['GET', /^\/api\/barra$/],
   ['PATCH', /^\/api\/barra\/items\/\d+$/],
-  ['POST', /^\/api\/barra\/(entregar-todo|confirmar|orden)$/],
+  ['POST', /^\/api\/barra\/(confirmar|orden)$/],
   // Menú del día (lo que hay hoy, bebidas, enlace de domicilios) y su ciclo.
   ['GET', /^\/api\/caja\/menu-dia$/],
   ['PUT', /^\/api\/caja\/menu-dia(\/bebidas|\/bebidas-fijas)?$/],

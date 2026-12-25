@@ -123,19 +123,6 @@ r.post('/barra/orden', async (req, res) => {
   });
 });
 
-// Marcar todo como entregado (para limpiar el tablero).
-r.post('/barra/entregar-todo', async (req, res) => {
-  const negocioId = negocioDe(req);
-  if (!negocioId) return res.status(400).json({ error: 'Elige el negocio' });
-  const destino = ['barra', 'cocina'].includes(req.body.destino) ? req.body.destino : null;
-  const { rowCount } = await pool.query(
-    `UPDATE cuenta_items i SET estado = 'entregado'
-     FROM cuentas_mesa c, menu_items mi LEFT JOIN menu_categorias mc ON mc.id = mi.categoria_id
-     WHERE c.id = i.cuenta_id AND mi.id = i.menu_item_id AND c.negocio_id = $1
-       AND i.estado IN ('pendiente', 'listo') AND ($2::text IS NULL OR COALESCE(mc.destino, 'barra') = $2)`, [negocioId, destino]);
-  res.json({ entregados: rowCount });
-});
-
 r.post('/barra/llamados/:id/atender', async (req, res) => {
   if (!/^\d+$/.test(req.params.id)) return res.status(404).json({ error: 'No existe' });
   const { rows: [l] } = await pool.query('SELECT negocio_id FROM llamados WHERE id = $1', [req.params.id]);
