@@ -2033,3 +2033,6 @@ button.fila-negocio { width: 100%; border-left: 0; border-right: 0; border-top: 
 .interruptor.agotar small { margin-left: auto; color: var(--negativo); font-weight: 600; }
 .interruptor.agotar.no-hay span { color: var(--tenue); text-decoration: line-through; }
 .ep-pres:disabled, .ep-ing:disabled { opacity: .45; }
+
+.corregir-pago { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 0 14px 10px; }
+.corregir-pago small { width: 100%; }

@@ -179,7 +179,7 @@ export default function Finanzas() {
       </div>
       {nuevo && <NuevoMovimiento tipoInicial={nuevo} alCerrar={() => setNuevo(null)} alGuardar={recargar} />}
       {editar && <NuevoMovimiento movimiento={editar} alCerrar={() => setEditar(null)} alGuardar={recargar} />}
-      {cierre && <DetalleTurno id={cierre} alCerrar={() => setCierre(null)} />}
+      {cierre && <DetalleTurno id={cierre} alCerrar={() => setCierre(null)} alCambiar={recargar} />}
       {detalle && <Detalle m={detalle} nombre={nombre} alCerrar={() => setDetalle(null)} alAnular={() => anular(detalle)} alCorregir={() => { setEditar(detalle); setDetalle(null) }} />}
     </>
   )

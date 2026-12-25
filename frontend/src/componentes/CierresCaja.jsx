@@ -8,7 +8,7 @@ import Transferencias from './Transferencias'
 // Lo que le debieron entregar a Yoni en cada cierre. Es solo para mirar: al
 // cerrar la caja todo queda registrado en Finanzas. En Inicio salen los
 // cierres de ayer y hoy; en Caja, los últimos de ese negocio.
-export default function CierresCaja({ negocioId = null }) {
+export default function CierresCaja({ negocioId = null, alCambiar }) {
   const { datos, recargar } = useDatos(negocioId ? `/caja/turnos?cerrados=1&negocio_id=${negocioId}` : '/caja/turnos?cerrados=1&recientes=1')
   const [abierto, setAbierto] = useState(null)
   const [todos, setTodos] = useState(false)
@@ -34,13 +34,13 @@ export default function CierresCaja({ negocioId = null }) {
         })}
         {negocioId && !todos && datos.length > 1 && <button className="chip" onClick={() => setTodos(true)}>Ver cierres anteriores</button>}
       </section>
-      {abierto && <DetalleTurno id={abierto} alCerrar={() => setAbierto(null)} alQuitar={() => { setAbierto(null); recargar() }} />}
+      {abierto && <DetalleTurno id={abierto} alCerrar={() => setAbierto(null)} alCambiar={() => { recargar(); alCambiar?.() }} alQuitar={() => { setAbierto(null); recargar() }} />}
     </>
   )
 }
 
-export function DetalleTurno({ id, alCerrar, alQuitar = alCerrar }) {
-  const { datos } = useDatos(`/caja/turnos/${id}`)
+export function DetalleTurno({ id, alCerrar, alQuitar = alCerrar, alCambiar }) {
+  const { datos, recargar } = useDatos(`/caja/turnos/${id}`)
   const { datos: cuentas } = useDatos('/cuentas')
   const nombreCuenta = cid => cuentas?.find(c => c.id === cid)?.nombre || 'Transferencia'
 
@@ -99,7 +99,7 @@ export function DetalleTurno({ id, alCerrar, alQuitar = alCerrar }) {
             {r.cuentas_pagadas > 0 && (
               <details className="descuento">
                 <summary>Ver cada cuenta con sus platos</summary>
-                <Vendido negocioId={t.negocio_id} turnoId={t.id} />
+                <Vendido negocioId={t.negocio_id} turnoId={t.id} alCambiar={() => { recargar(); alCambiar?.() }} />
               </details>
             )}
             {(r.por_metodo.transferencia > 0 || r.abonos?.transferencia > 0 || r.propinas.transferencias.length > 0) && (

@@ -33,6 +33,8 @@ export default function Caja({ usuario }) {
   const { datos: cuentasDinero } = useDatos(esAdmin ? '/cuentas' : null)
   const cuentaDe = cuentasDinero?.find(c => c.negocio_id === id && (c.tipo === 'nequi' || c.tipo === 'banco'))
   const [hojaAbierta, setHoja] = useState(null)
+  const [correcciones, setCorrecciones] = useState(0) // al corregir un pago cambian los totales
+  const alCorregirPago = () => { caja.recargar(); setCorrecciones(n => n + 1) }
   const [nuevoLlevar, setNuevoLlevar] = useState(null) // { nombre, para_cuando } del pedido que se está creando
   const [porLimpiar, setPorLimpiar] = useState(null)
   const navegar = useNavigate()
@@ -111,8 +113,8 @@ export default function Caja({ usuario }) {
                 onClick={() => elegirNegocio(n.id)}>{n.nombre}</button>
             ))}
           </div>
-          {id && <CierresCaja key={`c${id}`} negocioId={id} />}
-          {id && <TotalTransferencias key={id} negocioId={id} cuenta={cuentaDe?.nombre} alAbrir={() => setHoja('transferencias')} />}
+          {id && <CierresCaja key={`c${id}`} negocioId={id} alCambiar={alCorregirPago} />}
+          {id && <TotalTransferencias key={`${id}-${correcciones}`} negocioId={id} cuenta={cuentaDe?.nombre} alAbrir={() => setHoja('transferencias')} />}
         </>
       )}
 
@@ -222,7 +224,7 @@ export default function Caja({ usuario }) {
 
       {hojaAbierta === 'transferencias' && <Hoja titulo="Transferencias" alCerrar={() => setHoja(null)}><Transferencias key={id} negocioId={id} /></Hoja>}
 
-      {hojaAbierta === 'vendido' && e?.turno && <Hoja titulo="Vendido en este turno" alCerrar={() => setHoja(null)}><Vendido negocioId={id} turnoId={e.turno.id} /></Hoja>}
+      {hojaAbierta === 'vendido' && e?.turno && <Hoja titulo="Vendido en este turno" alCerrar={() => setHoja(null)}><Vendido negocioId={id} turnoId={e.turno.id} alCambiar={alCorregirPago} /></Hoja>}
       {hojaAbierta === 'abiertas' && e?.turno && <Hoja titulo="Abierto en mesas" alCerrar={() => setHoja(null)}><CuentasAbiertas cuentas={e.cuentas} mesas={caja.mesas?.mesas || []} /></Hoja>}
 
       {nuevoLlevar && (
