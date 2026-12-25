@@ -185,7 +185,11 @@ export function eleccionDe(item, p, generales = []) {
     if (propia) extras.push(propia.id)
     else { const g = generales.find(x => igual(x.nombre, e.nombre)); if (g) adiciones.push(g.id) }
   }
-  const elegidas = (item.opciones?.elegidas || []).map(e => gruposDe(p, presentacion_id, sin).find(g => igual(g.grupo, e.grupo))?.opciones.find(o => igual(o.nombre, e.nombre) || igual(nombreElegida(g.grupo, o.nombre), e.nombre))?.id).filter(Boolean)
+  const grupos = gruposDe(p, presentacion_id, sin)
+  const elegidas = (item.opciones?.elegidas || []).map(e => {
+    const g = grupos.find(x => igual(x.grupo, e.grupo))
+    return g?.opciones.find(o => igual(o.nombre, e.nombre) || igual(nombreElegida(g.grupo, o.nombre), e.nombre))?.id
+  }).filter(Boolean)
   const plato_dia = (item.opciones?.elegidas || []).find(e => e.grupo === 'Plato del día')?.nombre || null
   const secoTexto = (item.opciones?.elegidas || []).find(e => e.grupo === 'Seco del día')?.nombre || null
   const seco = secoTexto && ((p.platos_dia || []).find(x => x.nombre === plato_dia)?.secos?.find(s => igual(nombreSeco(s), secoTexto)) || secoTexto)
