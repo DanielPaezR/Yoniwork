@@ -634,11 +634,14 @@ export default function Cuenta() {
     if (g) return g.opciones.filter(o => !o.agotado).map(o => ({ k: `${p.id}o${o.id}`, p, nombre: o.nombre, detalle: `${p.nombre} · ${pesos((tamanos[0]?.precio || p.precio) + (o.precio || 0))}`, eleccion: { opcion_id: o.id, nombre: o.nombre }, es: l => de(l) && (l.elegidas || []).includes(o.id) }))
     return [{ k: p.id, p, nombre: p.nombre, detalle: pesos(tamanos[0]?.precio || p.precio), eleccion: {}, es: de }]
   }
-  const bebidasCarta = deLaCarta.length > 0 && (
+  // El jugo del día y el guandolo ya se escogen arriba con los platos: no se repiten aquí.
+  const yaArriba = new Set(bebidasHoy.length ? ['jugo del día', ...bebidasHoy.map(b => b.toLowerCase())] : [])
+  const otrasBebidas = deLaCarta.filter(p => !yaArriba.has(p.nombre.trim().toLowerCase()))
+  const bebidasCarta = otrasBebidas.length > 0 && (
     <details className="bebidas-carta">
       <summary>Gaseosas y otras bebidas{nCarta > 0 && <b> · {nCarta}</b>}</summary>
       <div className="hoy-botones">
-        {deLaCarta.flatMap(botonesBebida).map(x => (
+        {otrasBebidas.flatMap(botonesBebida).map(x => (
           <BotonPlato key={x.k} nombre={x.nombre} n={suma(borrador.filter(x.es))} detalle={x.detalle}
             alPoner={() => anotarRapido(x.p, x.eleccion)} alQuitar={() => quitarUno(x.es)} />
         ))}
