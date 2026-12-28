@@ -10,7 +10,7 @@ r.get('/negocios', async (req, res) => {
   const { rows } = await pool.query('SELECT * FROM negocios WHERE activo = true ORDER BY id');
   res.json(req.usuario.rol === 'admin' || !req.usuario.negocio_id
     ? rows
-    : rows.filter(n => n.id === Number(req.usuario.negocio_id)));
+    : rows.filter(n => n.id === Number(req.usuario.negocio_id)).map(({ metas, ...n }) => n)); // las metas son solo de Yoni
 });
 
 r.post('/negocios', requiereRol('admin'), async (req, res) => {

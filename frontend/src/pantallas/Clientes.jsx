@@ -1,13 +1,13 @@
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Search, UserPlus, ChevronRight, MessageCircle, Pencil, HandCoins, Plus, X, ChevronDown } from 'lucide-react'
+import SelectorNegocio, { useNegocio } from '../componentes/SelectorNegocio'
 import Cabecera from '../componentes/Cabecera'
 import BotonesFoto from '../componentes/BotonesFoto'
 import { Hoja } from '../componentes/InventarioHojas'
 import { DetalleCuenta } from '../componentes/DetalleCuenta'
 import { buscarClientes } from '../componentes/ElegirCliente'
 import { useDatos, usePendientes, pedir, escribir, uuid, sesion } from '../servicios/api'
-import { negocioCaja } from '../servicios/caja'
 import { pesos, aNumero, conPuntos, fechaHora } from '../utils/formato'
 
 const FORMA = { efectivo: 'en efectivo', transferencia: 'por transferencia', tarjeta: 'con tarjeta' }
@@ -16,10 +16,8 @@ const sinSenal = e => alert(e.message === 'Sin conexión' ? 'Necesitas señal pa
 // Clientes y fiados: quién debe, cuánto, sus abonos y su historia.
 export default function Clientes() {
   const esAdmin = sesion.usuario()?.rol === 'admin'
-  const { datos: negocios } = useDatos('/negocios')
-  const [negocioId, setNegocioId] = useState(negocioCaja())
-  const id = negocioId || negocios?.[0]?.id || null
-  const negocio = negocios?.find(n => n.id === id)
+  const sel = useNegocio()
+  const { id, negocio } = sel
   const { datos, error, recargar } = useDatos(id ? `/clientes?negocio_id=${id}` : null)
   const [params, setParams] = useSearchParams()
   const abierto = params.get('c')
@@ -42,14 +40,7 @@ export default function Clientes() {
   return (
     <>
       <Cabecera titulo="Clientes y fiados" ayuda="clientes" />
-      {esAdmin && (
-        <div className="chips desplazable">
-          {(negocios || []).map(n => (
-            <button key={n.id} className={`chip cuenta ${id === n.id ? 'activo' : ''}`} style={{ '--color': n.color }}
-              onClick={() => { localStorage.setItem('negocio_caja', n.id); setNegocioId(n.id) }}>{n.nombre}</button>
-          ))}
-        </div>
-      )}
+      <SelectorNegocio de={sel} />
       <section className="tarjeta total-fiado">
         <small className="tenue">Les deben en total</small>
         <strong>{pesos(deben.reduce((a, c) => a + c.saldo, 0))}</strong>

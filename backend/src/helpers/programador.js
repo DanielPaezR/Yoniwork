@@ -1,11 +1,13 @@
 // Avisos programados: revisa cada 5 minutos si toca mandar alguno.
 // - 8 a. m.: resumen del día para Yoni (pagos, proveedores…).
+// - Lunes 8 a. m.: cómo le fue la semana que pasó.
 // - 4 p. m.: reservas del día para el encargado del negocio.
 // - Caja abierta hace más de 16 horas: a Yoni y al encargado.
 // - Agenda: recordatorio de cada compromiso el tiempo antes que se eligió.
 // avisos_enviados evita repetirlos aunque el servidor se reinicie.
 const { pool } = require('../db');
 const { enviar, unaVez } = require('./notificaciones');
+const { resumenSemana } = require('./estadisticas');
 
 const CADA_MS = 5 * 60000;
 const EMOJI_AGENDA = { reunion: '🤝', evento: '🎉', pago: '💸', pendiente: '✅', otro: '📌' };
@@ -31,6 +33,10 @@ async function revisar() {
     const { rows: admins } = await pool.query(
       `SELECT DISTINCT u.id, u.rol, u.negocio_id, u.nombre FROM usuarios u JOIN push_suscripciones s ON s.usuario_id = u.id
        WHERE u.activo AND u.rol = 'admin'`);
+    if (ahora.getUTCDay() === 1 && admins.length && (await unaVez(`semana-${fecha}`))) {
+      const semana = await resumenSemana(pool, fecha);
+      if (semana) await enviar({ usuarios: admins.map(u => u.id) }, { ...semana, etiqueta: 'semana', ttl: 12 * 3600 });
+    }
     for (const u of admins) {
       if (!(await unaVez(`resumen-${fecha}-${u.id}`))) continue;
       const avisos = await avisosPara(u);

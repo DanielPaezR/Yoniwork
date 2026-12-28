@@ -8,6 +8,7 @@ export const rolTutorial = () => ({ admin: 'yoni', mesero: 'mesero' })[sesion.us
 
 const PASOS = {
   inicio: { yoni: 'inicio' },
+  estadisticas: { yoni: 'estadisticas' },
   agenda: { yoni: 'agenda' },
   caja: { yoni: 'caja-transferencias', enc: 'caja', mesero: 'm-caja' },
   cuenta: { yoni: 'toma', enc: 'toma', mesero: 'toma' },

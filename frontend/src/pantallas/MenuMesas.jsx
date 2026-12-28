@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import SelectorNegocio, { useNegocio } from '../componentes/SelectorNegocio'
 import Cabecera from '../componentes/Cabecera'
 import { useNavigate } from 'react-router-dom'
 import { Plus, X, QrCode, Camera, ImageOff, Trash2, ChefHat, Sparkles, ChevronDown } from 'lucide-react'
@@ -14,13 +15,11 @@ import { pesos, aNumero, conPuntos } from '../utils/formato'
 export default function MenuMesas({ usuario }) {
   const navegar = useNavigate()
   const esAdmin = usuario?.rol === 'admin'
-  const { datos: todos } = useDatos('/negocios')
-  const negocios = esAdmin ? todos : (todos || []).filter(n => n.id === usuario?.negocio_id)
-  const [negocioId, setNegocioId] = useState(null)
+  const sel = useNegocio()
+  const { id } = sel
   const [pestana, setPestana] = useState('menu')
   const [cocina, setCocina] = useState(false)
-  const id = esAdmin ? negocioId || negocios?.[0]?.id : usuario?.negocio_id
-  const esDisco = (todos || []).find(n => n.id === id)?.tipo === 'discoteca'
+  const esDisco = sel.negocio?.tipo === 'discoteca'
   // El mesero solo marca lo que se acabó (y lo que volvió): no cambia precios, platos ni mesas.
   if (usuario?.rol === 'mesero') return (
     <>
@@ -32,12 +31,7 @@ export default function MenuMesas({ usuario }) {
   return (
     <>
       <Cabecera titulo="Menú y mesas" ayuda="menu" alVolver={() => navegar('/mas')} />
-      {esAdmin && <div className="chips desplazable">
-        {(negocios || []).map(n => (
-          <button key={n.id} className={`chip cuenta ${id === n.id ? 'activo' : ''}`} style={{ '--color': n.color }}
-            onClick={() => setNegocioId(n.id)}>{n.nombre}</button>
-        ))}
-      </div>}
+      <SelectorNegocio de={sel} />
       <div className="segmentos">
         <button className={`segmento ${pestana === 'menu' ? 'activo' : ''}`} onClick={() => setPestana('menu')}>Menú</button>
         <button className={`segmento ${pestana === 'agotados' ? 'activo' : ''}`} onClick={() => setPestana('agotados')}>Agotados</button>
@@ -47,7 +41,7 @@ export default function MenuMesas({ usuario }) {
         <button className="boton crece qr-acceso" onClick={() => navegar(`/menu/qr?negocio=${id}`)}><QrCode size={16} /> Códigos QR</button>
         <button className="boton crece qr-acceso" onClick={() => setCocina(true)}><ChefHat size={16} /> Pantalla de cocina</button>
       </div>}
-      {cocina && id && <EnlaceCocina negocio={(negocios || []).find(n => n.id === id)} alCerrar={() => setCocina(false)} />}
+      {cocina && id && <EnlaceCocina negocio={sel.negocio} alCerrar={() => setCocina(false)} />}
       {id && (pestana !== 'mesas' ? <EditorMenu negocioId={id} soloAgotados={pestana === 'agotados'} key={pestana + id} /> : <EditorMesas negocioId={id} key={'t' + id} conZonas={esAdmin || esDisco} />)}
     </>
   )

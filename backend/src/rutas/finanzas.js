@@ -166,6 +166,7 @@ r.get('/movimientos', async (req, res) => {
             m.cuenta_id, m.cuenta_destino_id, m.negocio_id, m.categoria_id, m.client_uuid,
             m.turno_caja_id, m.pedido_proveedor_id, m.pago_empleado_id, t.abierto_en AS turno_abierto_en,
             EXISTS (SELECT 1 FROM cliente_movimientos cm WHERE cm.movimiento_id = m.id) AS de_cliente,
+            EXISTS (SELECT 1 FROM compras_negocio cn WHERE cn.movimiento_id = m.id) AS de_compras,
             u.nombre AS usuario
      FROM movimientos m LEFT JOIN usuarios u ON u.id = m.usuario_id
      LEFT JOIN turnos_caja t ON t.id = m.turno_caja_id
@@ -222,6 +223,7 @@ r.patch('/movimientos/:id', async (req, res) => {
   const { rows } = await pool.query(
     `UPDATE movimientos m SET tipo = $2, monto = $3, fecha = $4, cuenta_id = $5, cuenta_destino_id = $6, negocio_id = $7, categoria_id = $8, descripcion = $9
      WHERE id = $1 AND NOT anulado AND turno_caja_id IS NULL AND pedido_proveedor_id IS NULL AND pago_empleado_id IS NULL
+       AND NOT EXISTS (SELECT 1 FROM compras_negocio cn WHERE cn.movimiento_id = m.id)
        AND NOT EXISTS (SELECT 1 FROM cliente_movimientos cm WHERE cm.movimiento_id = m.id) RETURNING id`, [Number(req.params.id) || 0, ...valores]);
   if (!rows[0]) return res.status(409).json({ error: 'Este movimiento no se puede corregir aquí' });
   res.json({ ok: true });

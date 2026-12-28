@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react'
-import { ArrowDownLeft, ArrowUpRight, ArrowLeftRight, Clock, TrendingUp, TrendingDown, HandCoins, ChevronDown } from 'lucide-react'
+import { ArrowDownLeft, ArrowUpRight, ArrowLeftRight, Clock, TrendingUp, TrendingDown, HandCoins, ChevronDown, ChartColumn } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import Cabecera from '../componentes/Cabecera'
+import SelectorNegocio, { useNegocio } from '../componentes/SelectorNegocio'
 import NuevoMovimiento from '../componentes/NuevoMovimiento'
 import { DetalleTurno } from '../componentes/CierresCaja'
 import { Hoja } from '../componentes/InventarioHojas'
@@ -27,9 +29,11 @@ const ICONO_TIPO = { ingreso: ArrowDownLeft, egreso: ArrowUpRight, traslado: Arr
 
 export default function Finanzas() {
   const [periodo, setPeriodo] = useState('mes')
-  const [negocio, setNegocio] = useState('')
+  const sel = useNegocio({ conTodos: true })
+  const [general, setGeneral] = useState(false) // lo que no es de ningún negocio
+  const negocio = general ? 'general' : sel.id || ''
+  const negocios = sel.negocios
   const [cuenta, setCuenta] = useState(null) // tocar un saldo muestra solo sus movimientos
-  const [vista, setVista] = useState('movs')
   const [nuevo, setNuevo] = useState(null)
   const [detalle, setDetalle] = useState(null)
   const [editar, setEditar] = useState(null)
@@ -39,7 +43,6 @@ export default function Finanzas() {
 
   const resumen = useDatos(`/finanzas/resumen?${q}`)
   const movs = useDatos(`/finanzas/movimientos?${q}${cuenta ? '&cuenta_id=' + cuenta : ''}&limite=400`)
-  const { datos: negocios } = useDatos('/negocios')
   const { datos: cuentas } = useDatos('/cuentas')
   const { datos: categorias } = useDatos('/categorias')
   const pendientes = usePendientes().filter(p => p.ruta === '/finanzas/movimientos')
@@ -72,7 +75,7 @@ export default function Finanzas() {
           <strong>{r ? pesos(r.total_disponible) : '—'}</strong>
         </div>
         {r?.saldos.map(s => (
-          <button key={s.id} className={`saldo ${cuenta === s.id ? 'activo' : ''}`} style={{ '--color': s.color }} onClick={() => { setCuenta(cuenta === s.id ? null : s.id); setVista('movs') }}>
+          <button key={s.id} className={`saldo ${cuenta === s.id ? 'activo' : ''}`} style={{ '--color': s.color }} onClick={() => { setCuenta(cuenta === s.id ? null : s.id) }}>
             <small>{s.nombre}</small>
             <strong className={s.saldo < 0 ? 'negativo' : ''}>{pesosCorto(s.saldo)}</strong>
           </button>
@@ -85,14 +88,7 @@ export default function Finanzas() {
           <button key={id} className={`chip ${periodo === id ? 'activo' : ''}`} onClick={() => setPeriodo(id)}>{txt}</button>
         ))}
       </div>
-      <div className="chips desplazable">
-        <button className={`chip ${negocio === '' ? 'activo' : ''}`} onClick={() => setNegocio('')}>Todos</button>
-        {(negocios || []).map(n => (
-          <button key={n.id} className={`chip cuenta ${negocio === String(n.id) ? 'activo' : ''}`} style={{ '--color': n.color }}
-            onClick={() => setNegocio(String(n.id))}>{n.nombre}</button>
-        ))}
-        <button className={`chip ${negocio === 'general' ? 'activo' : ''}`} onClick={() => setNegocio('general')}>General</button>
-      </div>
+      <SelectorNegocio de={sel} antes={() => setGeneral(false)} extra={{ nombre: 'General', activo: general, alTocar: () => setGeneral(true) }} />
 
       {r && (
         <>
@@ -115,54 +111,11 @@ export default function Finanzas() {
             </div>
           </section>
 
-          <div className="segmentos dos">
-            <button className={`segmento ${vista === 'movs' ? 'activo' : ''}`} onClick={() => setVista('movs')}>Movimientos</button>
-            <button className={`segmento ${vista === 'analisis' ? 'activo' : ''}`} onClick={() => setVista('analisis')}>En qué se va</button>
-          </div>
+          <Link to="/estadisticas?ver=ganancia" className="chip enlace-estadisticas"><ChartColumn size={15} /> Ver en qué se va la plata</Link>
         </>
       )}
 
-      {r && vista === 'analisis' && (
-        <>
-          {/* Datos de interés */}
-          <DatosInteres r={r} />
-
-          {/* Por negocio */}
-          {!negocio && r.por_negocio.length > 0 && (
-            <section className="tarjeta">
-              <h3>Por negocio</h3>
-              {r.por_negocio.map(n => (
-                <div key={n.negocio_id ?? 'g'} className="fila-negocio">
-                  <span className="punto" style={{ background: n.color }} />
-                  <span className="crece">{n.nombre}</span>
-                  <span className="positivo">+{pesosCorto(n.ingresos)}</span>
-                  <span className="negativo">−{pesosCorto(n.egresos)}</span>
-                </div>
-              ))}
-            </section>
-          )}
-
-          {/* Gastos por categoría */}
-          <Barras titulo="¿En qué se va la plata?" filas={r.por_categoria.filter(c => c.tipo === 'egreso')} clase="egreso" />
-          <Barras titulo="¿De dónde entra?" filas={r.por_categoria.filter(c => c.tipo === 'ingreso')} clase="ingreso" />
-
-          {/* Por cuenta */}
-          {r.por_cuenta.length > 0 && (
-            <section className="tarjeta">
-              <h3>Movimiento por cuenta</h3>
-              {r.por_cuenta.map(c => (
-                <div key={c.cuenta_id} className="fila-negocio">
-                  <span className="crece">{nombre.cuenta(c.cuenta_id)}</span>
-                  <span className="positivo">+{pesosCorto(c.ingresos)}</span>
-                  <span className="negativo">−{pesosCorto(c.egresos)}</span>
-                </div>
-              ))}
-            </section>
-          )}
-        </>
-      )}
-
-      {vista === 'movs' && <section className="tarjeta">
+      <section className="tarjeta">
         <h3>{cuenta ? `Movimientos de ${nombre.cuenta(cuenta)}` : 'Movimientos'}</h3>
         {cuenta && <button className="chip" onClick={() => setCuenta(null)}>Ver de todas las cuentas</button>}
         {pendientes.map(p => <Fila key={p.id} m={p.cuerpo} nombre={nombre} pendiente />)}
@@ -170,7 +123,7 @@ export default function Finanzas() {
         {agrupar(movs.datos || []).map(g => (g.cierre
           ? <Cierre key={`c${g.cierre}`} g={g} nombre={nombre} alVer={() => setCierre(g.cierre)} alTocar={setDetalle} />
           : <Fila key={g.id} m={g} nombre={nombre} alTocar={setDetalle} />))}
-      </section>}
+      </section>
 
       <div className="fin-anotar">
         <button className="boton primario" onClick={() => setNuevo('egreso')}><ArrowUpRight size={18} /> Gasto</button>
@@ -242,7 +195,7 @@ function Fila({ m, nombre, pendiente = false, alTocar }) {
 }
 
 function Detalle({ m, nombre, alCerrar, alAnular, alCorregir }) {
-  const origen = m.turno_caja_id ? 'Viene de un cierre de caja' : m.pedido_proveedor_id ? 'Viene de un pedido a proveedor' : m.pago_empleado_id ? 'Viene de un pago de personal' : m.de_cliente ? 'Viene de un abono de cliente' : null
+  const origen = m.turno_caja_id ? 'Viene de un cierre de caja' : m.pedido_proveedor_id ? 'Viene de un pedido a proveedor' : m.pago_empleado_id ? 'Viene de un pago de personal' : m.de_compras ? 'Viene de lo que se trajo y se pagó' : m.de_cliente ? 'Viene de un abono de cliente' : null
   return (
     <Hoja titulo={{ ingreso: 'Ingreso', egreso: 'Gasto', traslado: 'Traslado' }[m.tipo]} alCerrar={alCerrar}>
       <div className="total-cobro"><strong>{pesos(m.monto)}</strong><small>{m.descripcion || nombre.categoria(m.categoria_id)}</small></div>
@@ -267,43 +220,4 @@ function Variacion({ valor, buenoSiSube = false }) {
   const bueno = buenoSiSube ? sube : !sube
   const Icono = sube ? TrendingUp : TrendingDown
   return <em className={bueno ? 'positivo' : 'negativo'}><Icono size={12} /> {Math.abs(valor)}% vs. antes</em>
-}
-
-function DatosInteres({ r }) {
-  const datos = []
-  if (r.datos.gasto_mayor_categoria) {
-    const g = r.datos.gasto_mayor_categoria
-    const pct = r.periodo.egresos ? Math.round((g.total / r.periodo.egresos) * 100) : 0
-    datos.push(`El ${pct}% de los gastos fue en ${g.nombre.toLowerCase()}`)
-  }
-  if (r.datos.promedio_ingreso_dia > 0 && r.por_dia.length > 1) datos.push(`Entran en promedio ${pesosCorto(r.datos.promedio_ingreso_dia)} por día con movimiento`)
-  const negativa = r.saldos.find(s => s.saldo < 0)
-  if (negativa) datos.push(`${negativa.nombre} está en negativo: falta registrar un ingreso o un traslado`)
-  const mejorDia = [...r.por_dia].sort((a, b) => b.ingresos - a.ingresos)[0]
-  if (mejorDia?.ingresos > 0 && r.por_dia.length > 2) {
-    const d = new Date(mejorDia.dia + 'T12:00:00Z').toLocaleDateString('es-CO', { timeZone: 'UTC', weekday: 'long', day: 'numeric' })
-    datos.push(`El mejor día fue el ${d}: ${pesosCorto(mejorDia.ingresos)}`)
-  }
-  if (!datos.length) return null
-  return (
-    <section className="datos-interes">
-      {datos.map(d => <p key={d}>{d}</p>)}
-    </section>
-  )
-}
-
-function Barras({ titulo, filas, clase }) {
-  if (!filas.length) return null
-  const max = Math.max(...filas.map(f => f.total))
-  return (
-    <section className="tarjeta">
-      <h3>{titulo}</h3>
-      {filas.slice(0, 8).map(f => (
-        <div key={f.categoria_id ?? f.nombre} className="barra-fila">
-          <div className="barra-texto"><span>{f.nombre}</span><strong>{pesosCorto(f.total)}</strong></div>
-          <div className="barra"><div className={`barra-lleno ${clase}`} style={{ width: `${(f.total / max) * 100}%` }} /></div>
-        </div>
-      ))}
-    </section>
-  )
 }

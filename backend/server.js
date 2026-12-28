@@ -33,6 +33,7 @@ app.use('/api', require('./src/rutas/personal'));
 app.use('/api', require('./src/rutas/barra'));
 app.use('/api', require('./src/rutas/reservas'));
 app.use('/api', require('./src/rutas/inicio'));
+app.use('/api', require('./src/rutas/estadisticas'));
 app.use('/api', require('./src/rutas/ayuda'));
 app.use('/api', require('./src/rutas/agenda'));
 app.use('/api', require('./src/rutas/listas'));

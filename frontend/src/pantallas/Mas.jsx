@@ -1,10 +1,17 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { Link } from 'react-router-dom'
 import CambiarClave from '../componentes/CambiarClave'
-import { Truck, UtensilsCrossed, CalendarHeart, LogOut, ChevronRight, UserCog, Users, BellRing, Bell, GraduationCap, KeyRound, NotebookPen, ListChecks, CalendarRange, BookOpen } from 'lucide-react'
+import { Truck, UtensilsCrossed, CalendarHeart, LogOut, CalendarDays, ChevronRight, UserCog, Users, BellRing, Bell, GraduationCap, KeyRound, NotebookPen, ListChecks, CalendarRange, BookOpen } from 'lucide-react'
 import { desactivar } from '../servicios/notificaciones'
 import Cabecera from '../componentes/Cabecera'
 import { sesion, useDatos } from '../servicios/api'
+
+const GRUPOS = [
+  ['Operación', ['/barra', '/reservas', '/dia', '/agenda']],
+  ['Carta', ['/menu-ciclo', '/menu', '/carta']],
+  ['Gente y compras', ['/personal', '/clientes', '/proveedores']],
+  ['Ajustes', ['/usuarios', '/avisos', '/ayuda']],
+]
 
 export default function Mas({ usuario }) {
   const esAdmin = usuario.rol === 'admin'
@@ -13,6 +20,7 @@ export default function Mas({ usuario }) {
   const esDisco = negocios?.find(n => n.id === usuario.negocio_id)?.tipo === 'discoteca'
   const [clave, setClave] = useState(false)
   const opciones = [
+    esAdmin && { a: '/agenda', icono: CalendarDays, titulo: 'Agenda', sub: 'Compromisos, pagos, listas y recordatorios' },
     esAdmin && { a: '/dia', icono: ListChecks, titulo: 'Día de los encargados', sub: 'Tareas hechas y lo que se trajo (legumbres, tienda…)' },
     !esDisco && { a: '/menu-ciclo', icono: CalendarRange, titulo: 'Menú del día', sub: 'Las sopas y los secos de cada día' },
     esMesero && { a: '/menu', icono: UtensilsCrossed, titulo: 'Agotados', sub: 'Marcar lo que se acabó y lo que volvió' },
@@ -27,16 +35,23 @@ export default function Mas({ usuario }) {
     { a: '/ayuda', icono: GraduationCap, titulo: 'Cómo se usa', sub: esAdmin ? 'El tutorial con todas las pantallas (el tuyo y el de los encargados)' : 'El tutorial con todas las pantallas' },
     esAdmin && { a: '/usuarios', icono: UserCog, titulo: 'Usuarios', sub: 'Accesos de los encargados y contraseñas' },
   ].filter(Boolean).filter(o => !esMesero || ['/menu-ciclo', '/menu', '/carta', '/reservas', '/ayuda'].includes(o.a))
+  // Yoni tiene muchas pantallas: van por grupos. Los demás, una sola lista corta.
+  const grupos = esAdmin ? GRUPOS : [[null, null]]
   return (
     <>
       <Cabecera titulo="Más" ayuda="mas" />
       <div className="lista-opciones">
-        {opciones.map(o => (
-          <Link key={o.a} to={o.a} className="opcion">
-            <o.icono size={22} />
-            <div><strong>{o.titulo}</strong><small>{o.sub}</small></div>
-            <ChevronRight size={18} className="tenue" />
-          </Link>
+        {grupos.map(([nombre, rutas]) => (
+          <Fragment key={nombre || 'todo'}>
+            {nombre && <h2 className="titulo-seccion">{nombre}</h2>}
+            {(rutas ? rutas.map(a => opciones.find(o => o.a === a)).filter(Boolean) : opciones).map(o => (
+              <Link key={o.a} to={o.a} className="opcion">
+                <o.icono size={22} />
+                <div><strong>{o.titulo}</strong><small>{o.sub}</small></div>
+                <ChevronRight size={18} className="tenue" />
+              </Link>
+            ))}
+          </Fragment>
         ))}
         <button className="opcion" onClick={() => setClave(true)}>
           <KeyRound size={22} />

@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Plus, PartyPopper, Pencil, Users, Phone, MessageCircle, DoorOpen, Wallet, Sparkles } from 'lucide-react'
+import SelectorNegocio, { useNegocio } from '../componentes/SelectorNegocio'
 import Cabecera from '../componentes/Cabecera'
 import { Hoja, Campo } from '../componentes/InventarioHojas'
 import { useDatos, pedir, sesion } from '../servicios/api'
-import { negocioCaja } from '../servicios/caja'
 import { pesos, pesosCorto, aNumero, conPuntos, hoy, sumarDias, hace } from '../utils/formato'
 import { DIAS, DIAS_LARGOS, diaSemana, diaDelMes, nombreMes, horaCorta } from '../servicios/personal'
 
@@ -20,12 +20,8 @@ const numeroWhatsapp = tel => { const d = String(tel || '').replace(/\D/g, ''); 
 export default function Reservas() {
   const esAdmin = sesion.usuario()?.rol === 'admin'
   const esMesero = sesion.usuario()?.rol === 'mesero' // anota reservas; eventos y anticipos los maneja el encargado
-  const { datos: negocios } = useDatos('/negocios')
-  const [negocioId, setNegocioId] = useState(() => {
-    try { return Number(localStorage.getItem('negocio_reservas')) || negocioCaja() } catch { return negocioCaja() }
-  })
-  const id = negocioId || negocios?.find(n => n.tipo === 'discoteca')?.id || negocios?.[0]?.id || null
-  const negocio = negocios?.find(n => n.id === id)
+  const sel = useNegocio()
+  const { id, negocio } = sel
   const h = hoy()
   const [fecha, setFecha] = useState(h)
   const { datos, recargar, desdeCache, en } = useDatos(id ? `/reservas?negocio_id=${id}&fecha=${fecha}` : null)
@@ -39,7 +35,6 @@ export default function Reservas() {
   const activas = reservas.filter(activa)
   const porMesa = new Map(activas.filter(r => r.mesa_id).map(r => [r.mesa_id, r]))
   const sinMesa = activas.filter(r => !r.mesa_id)
-  const elegirNegocio = nid => { try { localStorage.setItem('negocio_reservas', nid) } catch {} setNegocioId(nid) }
   const cerrar = () => setHoja(null)
   const guardado = () => { setHoja(null); recargar() }
 
@@ -52,14 +47,7 @@ export default function Reservas() {
   return (
     <>
       <Cabecera titulo="Eventos y reservas" ayuda="reservas" />
-      {esAdmin && (
-        <div className="chips desplazable">
-          {(negocios || []).map(n => (
-            <button key={n.id} className={`chip cuenta ${id === n.id ? 'activo' : ''}`} style={{ '--color': n.color }}
-              onClick={() => elegirNegocio(n.id)}>{n.nombre}</button>
-          ))}
-        </div>
-      )}
+      <SelectorNegocio de={sel} />
 
       <div className="tira-dias">
         {dias.map(f => {

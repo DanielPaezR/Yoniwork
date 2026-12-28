@@ -5,11 +5,11 @@
 import { useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { Check, Plus, Pencil, Trash2, Sunrise, Sun, Moon, ShoppingBasket, Store, Package, CircleDollarSign, Coffee, ChevronLeft, ChevronRight, CalendarRange, X } from 'lucide-react'
+import SelectorNegocio, { useNegocio } from '../componentes/SelectorNegocio'
 import Cabecera from '../componentes/Cabecera'
 import { AvisoClave } from '../componentes/CambiarClave'
 import { Hoja } from '../componentes/InventarioHojas'
 import { useDatos, escribir, pedir, uuid, sesion } from '../servicios/api'
-import { negocioCaja } from '../servicios/caja'
 import { pesos, aNumero, conPuntos, hoy, sumarDias, fechaLarga } from '../utils/formato'
 
 const MOMENTOS = [
@@ -30,10 +30,8 @@ export default function MiDia() {
   const usuario = sesion.usuario()
   const esAdmin = usuario?.rol === 'admin'
   const esMesero = usuario?.rol === 'mesero' // ve y marca las tareas; lo de plata no
-  const { datos: negocios } = useDatos('/negocios')
-  const [elegido, setElegido] = useState(null)
-  const negocioId = usuario?.negocio_id || elegido || Number(negocioCaja()) || negocios?.[0]?.id || null
-  const negocio = negocios?.find(n => n.id === negocioId)
+  const sel = useNegocio()
+  const { id: negocioId, negocio } = sel
   const [fecha, setFecha] = useState(hoy())
   const esHoy = fecha === hoy()
   const q = negocioId ? `negocio_id=${negocioId}&fecha=${fecha}` : null
@@ -46,6 +44,7 @@ export default function MiDia() {
   const [texto, setTexto] = useState('')
   const [editando, setEditando] = useState(false)
   const [comprando, setComprando] = useState(null)
+  const [pagando, setPagando] = useState(null) // { concepto, total, sin_anotar }
 
   async function marcarRutina(t) {
     const hecho = !(marcas['r' + t.id] ?? t.hecho)
@@ -89,14 +88,7 @@ export default function MiDia() {
   return (
     <>
       <Cabecera titulo={esAdmin ? 'Día de los encargados' : 'Mi día'} ayuda="midia" alVolver={esAdmin ? () => navegar(-1) : undefined} />
-      {!usuario?.negocio_id && (negocios || []).length > 1 && (
-        <div className="chips">
-          {negocios.map(n => (
-            <button key={n.id} className={`chip cuenta ${n.id === negocioId ? 'activo' : ''}`} style={{ '--color': n.color }}
-              onClick={() => { setElegido(n.id); setMarcas({}); setNuevas([]) }}>{n.nombre}</button>
-          ))}
-        </div>
-      )}
+      <SelectorNegocio de={sel} antes={() => { setMarcas({}); setNuevas([]) }} />
       <AvisoClave />
       <div className="dia-navegar">
         <button className="icono" onClick={() => { setFecha(f => sumarDias(f, -1)); setMarcas({}) }} aria-label="Día anterior"><ChevronLeft size={20} /></button>
@@ -204,11 +196,21 @@ export default function MiDia() {
                   <span>{CONCEPTOS.find(x => x.id === k.concepto)?.nombre} <small className="tenue">· desde {fechaLarga(k.desde, { dia: false })}</small></span>
                   <strong>{pesos(k.total)}</strong>
                   {esAdmin && (
-                    <button className="boton chico" onClick={async () => {
-                      if (!confirm(`¿Ya pagaste ${pesos(k.total)} de ${CONCEPTOS.find(x => x.id === k.concepto)?.nombre}?`)) return
-                      try { await pedir('POST', '/compras/pagar', { negocio_id: negocioId, concepto: k.concepto }); compras.recargar() } catch (e) { alert(e.message) }
-                    }}><Check size={14} /> Pagué</button>
+                    <button className="boton chico" onClick={() => setPagando(k)}><Check size={14} /> Pagué</button>
                   )}
+                </div>
+              ))}
+            </div>
+          )}
+          {c?.sin_anotar?.total > 0 && (
+            <div className="por-pagar">
+              <h4>Pagado, pero sin anotar en Finanzas</h4>
+              <p className="tenue pequeño">Mientras no se anote, no se resta de la ganancia.</p>
+              {c.sin_anotar.conceptos.map(k => (
+                <div key={k.concepto} className="fila-total">
+                  <span>{CONCEPTOS.find(x => x.id === k.concepto)?.nombre} <small className="tenue">· desde {fechaLarga(k.desde, { dia: false })}</small></span>
+                  <strong>{pesos(k.total)}</strong>
+                  <button className="boton chico" onClick={() => setPagando({ ...k, sin_anotar: true })}>Anotar</button>
                 </div>
               ))}
             </div>
@@ -218,8 +220,38 @@ export default function MiDia() {
       )}
 
       {editando && <EditarRutina negocioId={negocioId} rutina={rutina} alCerrar={() => setEditando(false)} alGuardar={() => { setEditando(false); tareas.recargar() }} />}
+      {pagando && <PagarCompras negocioId={negocioId} de={pagando} alCerrar={() => setPagando(null)} alGuardar={() => { setPagando(null); compras.recargar() }} />}
       {comprando && <NuevaCompra negocioId={negocioId} fecha={fecha} concepto={comprando} alCerrar={() => setComprando(null)} alGuardar={() => { setComprando(null); compras.recargar() }} />}
     </>
+  )
+}
+
+// Yoni pagó: de qué cuenta salió, para que quede como gasto en Finanzas.
+function PagarCompras({ negocioId, de, alCerrar, alGuardar }) {
+  const { datos: cuentas } = useDatos('/cuentas')
+  const [cuenta, setCuenta] = useState(null)
+  const [enviando, setEnviando] = useState(false)
+  const nombre = CONCEPTOS.find(x => x.id === de.concepto)?.nombre
+  async function pagar(resto) {
+    setEnviando(true)
+    try {
+      await pedir('POST', '/compras/pagar', { negocio_id: negocioId, concepto: de.concepto, total: de.total, sin_anotar: !!de.sin_anotar, ...resto })
+      alGuardar()
+    } catch (e) { alert(e.message === 'Sin conexión' ? 'Necesitas señal para pagar.' : e.message); setEnviando(false) }
+  }
+  return (
+    <Hoja titulo={`${de.sin_anotar ? 'Anotar' : 'Pagar'}: ${nombre}`} alCerrar={alCerrar}>
+      <div className="total-cobro"><small>Total</small><strong>{pesos(de.total)}</strong></div>
+      <h3>¿De dónde salió la plata?</h3>
+      <div className="chips">
+        {(cuentas || []).map(c => (
+          <button key={c.id} className={`chip cuenta ${cuenta === c.id ? 'activo' : ''}`} style={{ '--color': c.color }} onClick={() => setCuenta(c.id)}>{c.nombre}</button>
+        ))}
+      </div>
+      <button className="boton exito grande" disabled={!cuenta || enviando} onClick={() => pagar({ cuenta_id: cuenta })}>{de.sin_anotar ? 'Anotar el gasto' : `Ya pagué ${pesos(de.total)}`}</button>
+      <button className="boton grande" disabled={enviando} onClick={() => pagar({ ya_anotado: true })}>Ya anoté este gasto en otra parte</button>
+      <p className="tenue centrado">Queda en Finanzas como gasto del negocio. Si ya lo habías puesto a mano o salió de la caja, usa el segundo botón para no contarlo dos veces.</p>
+    </Hoja>
   )
 }
 

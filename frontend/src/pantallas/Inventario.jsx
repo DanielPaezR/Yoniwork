@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Plus, Phone, Truck, ClipboardList, PackageCheck, AlertTriangle, Clock, ChevronRight } from 'lucide-react'
+import SelectorNegocio, { useNegocio } from '../componentes/SelectorNegocio'
 import Cabecera from '../componentes/Cabecera'
 import { EditarProveedor, EditarInsumo, RecibirPedido, PagarPedido } from '../componentes/InventarioHojas'
 import { useDatos, pedir, sesion } from '../servicios/api'
-import { negocioCaja } from '../servicios/caja'
 import { pesos, pesosCorto, cantidad, fechaCorta, hace } from '../utils/formato'
 
 const PESTANAS = [['proveedores', 'Proveedores'], ['inventario', 'Inventario'], ['pedidos', 'Pedidos']]
@@ -14,26 +14,13 @@ export default function Inventario() {
   const esAdmin = usuario?.rol === 'admin'
   const [params, setParams] = useSearchParams()
   const pestana = params.get('ver') || 'proveedores'
-  const { datos: negocios } = useDatos('/negocios')
-  const [negocioId, setNegocioId] = useState(negocioCaja())
-  const id = negocioId || negocios?.[0]?.id || null
-
-  function elegir(nid) {
-    localStorage.setItem('negocio_caja', nid)
-    setNegocioId(nid)
-  }
+  const sel = useNegocio()
+  const { id } = sel
 
   return (
     <>
       <Cabecera titulo="Proveedores e inventario" ayuda="proveedores" />
-      {esAdmin && (
-        <div className="chips desplazable">
-          {(negocios || []).map(n => (
-            <button key={n.id} className={`chip cuenta ${id === n.id ? 'activo' : ''}`} style={{ '--color': n.color }}
-              onClick={() => elegir(n.id)}>{n.nombre}</button>
-          ))}
-        </div>
-      )}
+      <SelectorNegocio de={sel} />
       <div className="segmentos">
         {PESTANAS.map(([k, t]) => (
           <button key={k} className={`segmento ${pestana === k ? 'activo' : ''}`} onClick={() => setParams({ ver: k }, { replace: true })}>{t}</button>

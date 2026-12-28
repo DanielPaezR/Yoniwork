@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Check, X, Bell, Receipt, ChefHat, Wine, QrCode, ArrowUp, ArrowDown, ArrowUpDown } from 'lucide-react'
 import { Hoja } from '../componentes/InventarioHojas'
+import SelectorNegocio, { useNegocio } from '../componentes/SelectorNegocio'
 import Cabecera from '../componentes/Cabecera'
 import { useDatos, pedir, sesion } from '../servicios/api'
-import { negocioCaja } from '../servicios/caja'
 import { useSondeo, avisarNuevo } from '../servicios/barra'
 import { pesos } from '../utils/formato'
 import { textoOpciones, tituloPlato } from '../servicios/platos'
@@ -17,10 +17,9 @@ const haceMin = f => {
 // preparar en barra o cocina, y las mesas que llaman.
 export default function Barra() {
   const esAdmin = sesion.usuario()?.rol === 'admin'
-  const { datos: negocios } = useDatos('/negocios')
-  const [negocioId, setNegocioId] = useState(negocioCaja())
-  const id = negocioId || negocios?.[0]?.id || null
-  const esDisco = negocios?.find(n => n.id === id)?.tipo === 'discoteca'
+  const sel = useNegocio()
+  const { id } = sel
+  const esDisco = sel.negocio?.tipo === 'discoteca'
   const { datos, recargar } = useSondeo(id ? `/barra?negocio_id=${id}` : null, 6000)
   const [destino, setDestino] = useState(() => { try { return localStorage.getItem('barra_destino') || 'todo' } catch { return 'todo' } })
   const [ocupado, setOcupado] = useState(false)
@@ -72,14 +71,7 @@ export default function Barra() {
   return (
     <>
       <Cabecera titulo="Pedidos" ayuda="barra" />
-      {esAdmin && (
-        <div className="chips desplazable">
-          {(negocios || []).map(n => (
-            <button key={n.id} className={`chip cuenta ${id === n.id ? 'activo' : ''}`} style={{ '--color': n.color }}
-              onClick={() => { localStorage.setItem('negocio_caja', n.id); setNegocioId(n.id) }}>{n.nombre}</button>
-          ))}
-        </div>
-      )}
+      <SelectorNegocio de={sel} />
       {!datos && <p className="tenue">Cargando…</p>}
 
       {datos?.llamados.map(l => (

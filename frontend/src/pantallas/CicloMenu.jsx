@@ -4,11 +4,11 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Plus, Trash2, Repeat, ChevronDown, ChevronUp, Check, CloudOff, RefreshCw, Pencil } from 'lucide-react'
+import SelectorNegocio, { useNegocio } from '../componentes/SelectorNegocio'
 import Cabecera from '../componentes/Cabecera'
 import PlatosDeHoy from '../componentes/PlatosDeHoy'
 import { useDatos, useEnLinea, sesion } from '../servicios/api'
 import { useBorrador, cuandoGuarde, escribirDia, guardarDias, guardarDomingo, cerrarPendientes, descartarBorrador, leFalta, rutaMenu, guardarSecoTrae } from '../servicios/menuDia'
-import { negocioCaja } from '../servicios/caja'
 import { fechaLarga, hoy } from '../utils/formato'
 
 const platoVacio = tipo => ({ nombre: '', incluye: '', tipo })
@@ -41,10 +41,8 @@ export default function CicloMenu() {
   const navegar = useNavigate()
   const usuario = sesion.usuario()
   const enLinea = useEnLinea()
-  const { datos: negocios } = useDatos('/negocios')
-  const restaurantes = (negocios || []).filter(n => n.tipo !== 'discoteca')
-  const [elegido, setElegido] = useState(null)
-  const negocioId = usuario?.negocio_id || elegido || Number(negocioCaja()) || restaurantes[0]?.id || null
+  const sel = useNegocio({ solo: n => n.tipo !== 'discoteca' })
+  const negocioId = sel.id
   const { datos: leidos, recargar } = useDatos(negocioId ? rutaMenu(negocioId) : null)
   const [datos, setDatos] = useState(null)
   const borrador = useBorrador(negocioId)
@@ -135,14 +133,7 @@ export default function CicloMenu() {
   return (
     <>
       <Cabecera titulo="Menú del día" ayuda="ciclo" alVolver={() => { if (cerrar()) navegar(-1) }} />
-      {!usuario?.negocio_id && restaurantes.length > 1 && (
-        <div className="chips">
-          {restaurantes.map(n => (
-            <button key={n.id} className={`chip cuenta ${n.id === negocioId ? 'activo' : ''}`} style={{ '--color': n.color }}
-              onClick={() => { if (cerrar()) { setElegido(n.id); setDatos(null) } }}>{n.nombre}</button>
-          ))}
-        </div>
-      )}
+      <SelectorNegocio de={sel} antes={() => { if (!cerrar()) return false; setDatos(null) }} />
       {!datos && <p className="tenue">Cargando…</p>}
       {datos && (
         <>

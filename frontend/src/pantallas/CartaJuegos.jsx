@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Eye, Copy, Share2, Camera, Trash2, Gamepad2, ImagePlus, Check } from 'lucide-react'
+import SelectorNegocio, { useNegocio } from '../componentes/SelectorNegocio'
 import Cabecera from '../componentes/Cabecera'
 import { useDatos, pedir } from '../servicios/api'
 import { achicarFoto } from '../servicios/fotos'
@@ -29,9 +30,8 @@ export default function CartaJuegos({ usuario }) {
   const esAdmin = usuario.rol === 'admin'
   const esMesero = usuario.rol === 'mesero' // comparte la carta y canjea premios; el diseño lo cambia el encargado
   const navegar = useNavigate()
-  const { datos: negocios } = useDatos('/negocios')
-  const [elegido, setElegido] = useState(null)
-  const id = esAdmin ? elegido || negocios?.[0]?.id : usuario.negocio_id
+  const sel = useNegocio()
+  const { id } = sel
   const [info, setInfo] = useState(null)
   const [form, setForm] = useState({})
   const [aviso, setAviso] = useState('')
@@ -84,13 +84,7 @@ export default function CartaJuegos({ usuario }) {
   return (
     <>
       <Cabecera titulo="Carta y juegos" alVolver={() => navegar('/mas')} />
-      {esAdmin && (
-        <div className="chips desplazable">
-          {(negocios || []).map(n => (
-            <button key={n.id} className={`chip cuenta ${id === n.id ? 'activo' : ''}`} style={{ '--color': n.color }} onClick={() => setElegido(n.id)}>{n.nombre}</button>
-          ))}
-        </div>
-      )}
+      <SelectorNegocio de={sel} />
       {!info ? <p className="tenue centrado">Cargando…</p> : (
         <div className="carta-admin">
           <section className="tarjeta">

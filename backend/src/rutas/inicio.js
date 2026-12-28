@@ -32,7 +32,7 @@ r.get('/inicio', requiereRol('admin'), async (req, res) => {
   const hoy = diaNegocio();
   const lunes = lunesDe(hoy);
   const desde = masDias(hoy, -13); // cubre también la semana pasada completa hasta hoy − 7
-  const [ventas, ultimos, cierres, platos, eventos, reservas] = await Promise.all([
+  const [ventas, ultimos, cierres, eventos, reservas] = await Promise.all([
     pool.query(
       `SELECT c.negocio_id, ${DIA} AS dia, SUM(p.monto)::float AS ventas, COUNT(DISTINCT c.id)::int AS cuentas
        FROM cuenta_pagos p JOIN cuentas_mesa c ON c.id = p.cuenta_id JOIN turnos_caja t ON t.id = c.turno_caja_id
@@ -45,15 +45,6 @@ r.get('/inicio', requiereRol('admin'), async (req, res) => {
       `SELECT DISTINCT ON (t.negocio_id) t.negocio_id, t.estado, ${DIA} AS dia, t.efectivo_entregado::float AS entregado,
               (t.efectivo_contado - t.efectivo_esperado)::float AS diferencia
        FROM turnos_caja t WHERE t.negocio_id = ANY($1) AND t.estado <> 'abierto' AND NOT t.descartado ORDER BY t.negocio_id, t.cerrado_en DESC`, [ids]),
-    pool.query(
-      `SELECT c.negocio_id, i.nombre,
-              COALESCE(SUM(i.cantidad) FILTER (WHERE ${DIA} >= $2), 0)::int AS semana,
-              COALESCE(SUM(i.cantidad) FILTER (WHERE ${DIA} < $2), 0)::int AS antes
-       FROM cuenta_items i JOIN cuentas_mesa c ON c.id = i.cuenta_id JOIN turnos_caja t ON t.id = c.turno_caja_id
-       WHERE c.estado = 'pagada' AND c.negocio_id = ANY($1) AND i.menu_item_id IS NOT NULL
-         AND i.estado NOT IN ('anulado', 'por_confirmar')
-         AND ${DIA} BETWEEN $2::date - 7 AND $3::date AND (${DIA} >= $2 OR ${DIA} <= $3::date - 7)
-       GROUP BY 1, 2`, [ids, lunes, hoy]),
     pool.query(
       `SELECT negocio_id, nombre, cobra_cover, cover::float AS cover FROM eventos WHERE activo AND fecha = $1 AND negocio_id = ANY($2)`, [hoy, ids]),
     pool.query(
@@ -86,9 +77,6 @@ r.get('/inicio', requiereRol('admin'), async (req, res) => {
       caja = { estado: 'cerrada', ventas: v.ventas, cuentas: v.cuentas };
     }
     const cierre = cierres.rows.find(x => x.negocio_id === n.id) || null;
-    const mios = platos.rows.filter(p => p.negocio_id === n.id && p.semana > 0)
-      .sort((a, b) => b.semana - a.semana || a.nombre.localeCompare(b.nombre)).slice(0, 5)
-      .map(({ nombre, semana, antes }) => ({ nombre, semana, antes }));
     resultado.push({
       ...n,
       caja,
@@ -98,7 +86,7 @@ r.get('/inicio', requiereRol('admin'), async (req, res) => {
       ultimo_cierre: cierre && { dia: cierre.dia, estado: cierre.estado, entregado: cierre.entregado, diferencia: cierre.diferencia },
       evento: eventos.rows.find(e => e.negocio_id === n.id) || null,
       reservas: reservas.rows.find(x => x.negocio_id === n.id) || null,
-      platos: mios,
+      platos: [], // las versiones viejas de la app todavía lo leen
     });
   }
   res.set('Cache-Control', 'no-store').json({ hoy, lunes, negocios: resultado });

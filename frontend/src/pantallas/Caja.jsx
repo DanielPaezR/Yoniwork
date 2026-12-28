@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Link } from 'react-router-dom'
 import { Plus, Receipt, Lock, ShoppingBag, Clock, Ticket, QrCode, NotebookPen } from 'lucide-react'
+import SelectorNegocio, { useNegocio } from '../componentes/SelectorNegocio'
 import Cabecera from '../componentes/Cabecera'
 import { useDatos, escribir, uuid, pedir } from '../servicios/api'
-import { useCaja, refCuenta, totalDe, negocioCaja, esDeAntes } from '../servicios/caja'
+import { useCaja, refCuenta, totalDe, esDeAntes } from '../servicios/caja'
 import { pesos, pesosCorto, aNumero, conPuntos, hace, fechaHora, diaDe } from '../utils/formato'
 import GastoCaja from '../componentes/GastoCaja'
 import NuevoMovimiento from '../componentes/NuevoMovimiento'
@@ -25,10 +26,8 @@ import { AvisoClave } from '../componentes/CambiarClave'
 export default function Caja({ usuario }) {
   const esAdmin = usuario.rol === 'admin'
   const esMesero = usuario.rol === 'mesero'
-  const { datos: negocios } = useDatos('/negocios')
-  const [negocioId, setNegocioId] = useState(negocioCaja() || null)
-  const id = negocioId || negocios?.[0]?.id || null
-  const negocio = negocios?.find(n => n.id === id)
+  const sel = useNegocio()
+  const { id, negocio } = sel
   const caja = useCaja(id)
   const { datos: cuentasDinero } = useDatos(esAdmin ? '/cuentas' : null)
   const cuentaDe = cuentasDinero?.find(c => c.negocio_id === id && (c.tipo === 'nequi' || c.tipo === 'banco'))
@@ -44,11 +43,6 @@ export default function Caja({ usuario }) {
     const t = setInterval(() => { if (document.visibilityState === 'visible') caja.recargar() }, 15000)
     return () => clearInterval(t)
   }, [id]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  function elegirNegocio(nid) {
-    localStorage.setItem('negocio_caja', nid)
-    setNegocioId(nid)
-  }
 
   const e = caja.estado
 
@@ -107,12 +101,7 @@ export default function Caja({ usuario }) {
 
       {esAdmin && (
         <>
-          <div className="chips desplazable">
-            {(negocios || []).map(n => (
-              <button key={n.id} className={`chip cuenta ${id === n.id ? 'activo' : ''}`} style={{ '--color': n.color }}
-                onClick={() => elegirNegocio(n.id)}>{n.nombre}</button>
-            ))}
-          </div>
+          <SelectorNegocio de={sel} />
           {id && <CierresCaja key={`c${id}`} negocioId={id} alCambiar={alCorregirPago} />}
           {id && <TotalTransferencias key={`${id}-${correcciones}`} negocioId={id} cuenta={cuentaDe?.nombre} alAbrir={() => setHoja('transferencias')} />}
         </>

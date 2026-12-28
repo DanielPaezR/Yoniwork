@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowDownLeft, ArrowUpRight, NotebookPen, Truck, Users, CalendarHeart, Bell, PenLine, Mic } from 'lucide-react'
+import { ArrowDownLeft, ArrowUpRight, Bell, PenLine, Mic } from 'lucide-react'
 import Cabecera from '../componentes/Cabecera'
 import NuevoMovimiento from '../componentes/NuevoMovimiento'
 import CierresCaja from '../componentes/CierresCaja'
@@ -104,19 +104,12 @@ export default function Inicio({ usuario }) {
             </section>
           )}
 
-          {inicio.datos?.negocios.map(n => <ResumenNegocio key={n.id} n={n} hoy={inicio.datos.hoy} lunes={inicio.datos.lunes} />)}
+          <AvisosNomina />
+          <AvisosProveedores soloDeudas alPagar={recargar} />
+
+          {inicio.datos?.negocios.map(n => <ResumenNegocio key={n.id} n={n} />)}
         </>
       )}
-
-      {esAdmin && <AvisosNomina />}
-      {esAdmin && <AvisosProveedores soloDeudas alPagar={recargar} />}
-
-      <section className="atajos">
-        <Link to="/proveedores"><Truck /> Proveedores</Link>
-        <Link to="/clientes"><NotebookPen /> Clientes y fiados</Link>
-        {esAdmin && <Link to="/personal"><Users /> Personal</Link>}
-        <Link to="/reservas"><CalendarHeart /> Reservas</Link>
-      </section>
 
       {anotar && <AnotarRapido enviar={enviar} listas={listas} alCerrar={() => setAnotar(false)} alGuardado={setListo} />}
       {listo && <div key={listo} className="aviso-listo" onAnimationEnd={() => setListo(null)}>✓ {listo}</div>}

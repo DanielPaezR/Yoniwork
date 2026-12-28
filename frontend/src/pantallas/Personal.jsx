@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Plus, Users, Wallet, ChevronRight, Undo2 } from 'lucide-react'
+import SelectorNegocio, { useNegocio } from '../componentes/SelectorNegocio'
 import Cabecera from '../componentes/Cabecera'
 import Cronograma from '../componentes/Cronograma'
 import { EditarEmpleado, PagarNomina, resumenHorario } from '../componentes/PersonalHojas'
 import { useDatos, pedir, sesion } from '../servicios/api'
-import { negocioCaja } from '../servicios/caja'
 import { pesos, pesosCorto, fechaCorta, hace } from '../utils/formato'
 import { FORMAS_PAGO } from '../servicios/personal'
 
@@ -15,27 +15,13 @@ export default function Personal() {
   const [params, setParams] = useSearchParams()
   const pestanas = [['cronograma', 'Cronograma'], ['nomina', 'Pagos'], ...(esAdmin ? [['equipo', 'Equipo']] : [])]
   const pestana = params.get('ver') || 'cronograma'
-  const { datos: negocios } = useDatos('/negocios')
-  const [negocioId, setNegocioId] = useState(negocioCaja())
-  const id = negocioId || negocios?.[0]?.id || null
-  const negocio = negocios?.find(n => n.id === id)
-
-  function elegir(nid) {
-    try { localStorage.setItem('negocio_caja', nid) } catch {}
-    setNegocioId(nid)
-  }
+  const sel = useNegocio()
+  const { id, negocio } = sel
 
   return (
     <>
       <Cabecera titulo="Personal" ayuda="personal" />
-      {esAdmin && (
-        <div className="chips desplazable">
-          {(negocios || []).map(n => (
-            <button key={n.id} className={`chip cuenta ${id === n.id ? 'activo' : ''}`} style={{ '--color': n.color }}
-              onClick={() => elegir(n.id)}>{n.nombre}</button>
-          ))}
-        </div>
-      )}
+      <SelectorNegocio de={sel} />
       <div className={`segmentos ${pestanas.length === 2 ? 'dos' : ''}`}>
         {pestanas.map(([k, t]) => (
           <button key={k} className={`segmento ${pestana === k ? 'activo' : ''}`} onClick={() => setParams({ ver: k }, { replace: true })}>{t}</button>

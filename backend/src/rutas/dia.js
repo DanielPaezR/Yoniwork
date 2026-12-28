@@ -2,7 +2,7 @@
 // días y las que surgen) y las compras que paga Yoni (legumbres, la tienda
 // de al lado, mercancía…), más lo que se vende y se compra afuera (café).
 const express = require('express');
-const { pool } = require('../db');
+const { pool, transaccion } = require('../db');
 const { autenticar, requiereRol, puedeVerNegocio } = require('../middleware/auth');
 const { hoyColombia, masDias, diaSemana } = require('../helpers/fechas');
 const { tipoDia, TIPOS_LISTA } = require('../helpers/tipoDia');
@@ -531,17 +531,23 @@ r.post('/tareas/:ref/quitar', autenticar, async (req, res) => {
 
 // ==================== compras que paga Yoni ====================
 const CONCEPTOS = ['legumbres', 'tienda', 'mercancia', 'otro'];
+const NOMBRE_CONCEPTO = { legumbres: 'Legumbres', tienda: 'Tienda de al lado', mercancia: 'Mercancía', otro: 'Otras compras' };
+const { SIN_ANOTAR } = require('../helpers/estadisticas');
 const COLS_COMPRA = `c.id, c.client_uuid, to_char(c.fecha, 'YYYY-MM-DD') AS fecha, c.concepto, c.detalle, c.valor::float AS valor,
   c.pagado, (SELECT split_part(nombre, ' ', 1) FROM usuarios WHERE id = c.registrado_por) AS registrado_por, c.creado_en`;
 
 r.get('/compras', autenticar, async (req, res) => {
   const negocioId = negocioDe(req, res); if (!negocioId) return;
   const fecha = fechaDe(req.query.fecha);
-  const [hoy, pendiente, afuera] = await Promise.all([
+  const [hoy, pendiente, sinAnotar, afuera] = await Promise.all([
     pool.query(`SELECT ${COLS_COMPRA} FROM compras_negocio c WHERE c.negocio_id = $1 AND c.fecha = $2 AND c.activo ORDER BY c.id`, [negocioId, fecha]),
     pool.query(
       `SELECT concepto, SUM(valor)::float AS total, COUNT(*)::int AS n, to_char(MIN(fecha), 'YYYY-MM-DD') AS desde
        FROM compras_negocio WHERE negocio_id = $1 AND activo AND NOT pagado GROUP BY concepto ORDER BY 2 DESC`, [negocioId]),
+    // Pagadas que no quedaron como gasto en Finanzas (solo le toca a Yoni).
+    req.usuario.rol !== 'admin' ? { rows: [] } : pool.query(
+      `SELECT c.concepto, SUM(c.valor)::float AS total, COUNT(*)::int AS n, to_char(MIN(c.fecha), 'YYYY-MM-DD') AS desde
+       FROM compras_negocio c WHERE c.negocio_id = $1 AND ${SIN_ANOTAR} GROUP BY c.concepto ORDER BY 2 DESC`, [negocioId]),
     // Lo que se vendió y hay que pagar afuera (café): cantidad × lo que cuesta allá.
     pool.query(
       `SELECT m.id, m.nombre, m.costo_afuera::float AS costo, SUM(ci.cantidad)::int AS cantidad,
@@ -555,6 +561,7 @@ r.get('/compras', autenticar, async (req, res) => {
   res.set('Cache-Control', 'no-store').json({
     fecha, compras: hoy.rows,
     por_pagar: { total: suma(pendiente.rows), conceptos: pendiente.rows },
+    sin_anotar: { total: suma(sinAnotar.rows), conceptos: sinAnotar.rows },
     afuera: { items: afuera.rows, total: suma(afuera.rows) },
   });
 });
@@ -579,21 +586,68 @@ r.post('/compras', autenticar, async (req, res) => {
 // Quitar una compra mal anotada (si ya se pagó, solo Yoni).
 r.post('/compras/:ref/quitar', autenticar, async (req, res) => {
   const [col, val] = porRef(req.params.ref);
-  const { rows: [c] } = await pool.query(`SELECT id, negocio_id, pagado FROM compras_negocio WHERE ${col} = $1 AND activo`, [val]);
+  const { rows: [c] } = await pool.query(`SELECT id, negocio_id, pagado, valor::float AS valor, movimiento_id FROM compras_negocio WHERE ${col} = $1 AND activo`, [val]);
   if (!c || !puedeVerNegocio(req.usuario, c.negocio_id)) return res.json({ ok: true });
   if (c.pagado && req.usuario.rol !== 'admin') return res.status(403).json({ error: 'Ya se pagó; solo Yoni la puede quitar' });
-  await pool.query('UPDATE compras_negocio SET activo = false WHERE id = $1', [c.id]);
+  await transaccion(async db => {
+    const { rowCount } = await db.query('UPDATE compras_negocio SET activo = false WHERE id = $1 AND activo', [c.id]);
+    // Si ya era un gasto en Finanzas, se le descuenta lo que se quitó.
+    if (rowCount && c.movimiento_id) {
+      await db.query(
+        `UPDATE movimientos SET monto = CASE WHEN monto > $2 THEN monto - $2 ELSE monto END, anulado = anulado OR monto <= $2 WHERE id = $1`,
+        [c.movimiento_id, c.valor]);
+    }
+  });
   res.json({ ok: true });
 });
 
-// Yoni pagó: { negocio_id, concepto } marca todo lo pendiente de ese concepto.
+// Yoni pagó: { negocio_id, concepto, cuenta_id, total } marca lo pendiente de
+// ese concepto y lo deja como gasto en Finanzas. ya_anotado: el gasto ya
+// estaba puesto a mano. sin_anotar: lo que se pagó antes sin quedar en Finanzas.
 r.post('/compras/pagar', autenticar, requiereRol('admin'), async (req, res) => {
   const negocioId = negocioDe(req, res); if (!negocioId) return;
-  if (!CONCEPTOS.includes(req.body?.concepto)) return res.status(400).json({ error: 'Elige qué se pagó' });
-  const { rowCount } = await pool.query(
-    `UPDATE compras_negocio SET pagado = true, pagado_en = now()
-     WHERE negocio_id = $1 AND concepto = $2 AND activo AND NOT pagado`, [negocioId, req.body.concepto]);
-  res.json({ ok: true, pagadas: rowCount });
+  const b = req.body || {};
+  if (!CONCEPTOS.includes(b.concepto)) return res.status(400).json({ error: 'Elige qué se pagó' });
+  const error = (estado, mensaje) => Object.assign(new Error(mensaje), { estado });
+  try {
+    const pagadas = await transaccion(async db => {
+      const { rows } = await db.query(
+        `SELECT c.id, c.valor::float AS valor, to_char(c.fecha, 'YYYY-MM-DD') AS fecha, c.pagado_en,
+                to_char(c.pagado_en AT TIME ZONE 'America/Bogota', 'YYYY-MM-DD') AS dia_pago
+         FROM compras_negocio c WHERE c.negocio_id = $1 AND c.concepto = $2
+           AND ${b.sin_anotar ? SIN_ANOTAR : 'c.activo AND NOT c.pagado'} ORDER BY c.fecha, c.id FOR UPDATE OF c`, [negocioId, b.concepto]);
+      if (!rows.length) return 0;
+      const total = rows.reduce((t, c) => t + c.valor, 0);
+      if (b.total !== undefined && Math.abs(Number(b.total) - total) > 0.5) throw error(409, 'Acaban de anotar otra compra: revisa el total y vuelve a intentar');
+      const ids = rows.map(c => c.id);
+      if (!b.cuenta_id) {
+        await db.query('UPDATE compras_negocio SET pagado = true, pagado_en = COALESCE(pagado_en, now()), ya_anotado = $2 WHERE id = ANY($1)', [ids, b.ya_anotado === true]);
+        return rows.length;
+      }
+      const { rows: [cuenta] } = await db.query('SELECT id FROM cuentas_dinero WHERE id = $1 AND activo', [Number(b.cuenta_id) || 0]);
+      if (!cuenta) throw error(400, 'Elige de qué cuenta salió la plata');
+      const { rows: [cat] } = await db.query(`SELECT id FROM categorias_movimiento WHERE nombre = $1 AND tipo = 'egreso'`, [b.concepto === 'otro' ? 'Otro gasto' : 'Proveedores']);
+      // Un gasto por cada día en que se pagó (hoy, si se está pagando ahora).
+      const grupos = new Map();
+      for (const c of rows) grupos.set(c.dia_pago || '', [...(grupos.get(c.dia_pago || '') || []), c]);
+      for (const g of grupos.values()) {
+        const corta = f => new Date(f + 'T12:00:00Z').toLocaleDateString('es-CO', { timeZone: 'UTC', day: 'numeric', month: 'short' });
+        const [d1, d2] = [g[0].fecha, g[g.length - 1].fecha];
+        const { rows: [m] } = await db.query(
+          `INSERT INTO movimientos (tipo, monto, fecha, cuenta_id, negocio_id, categoria_id, descripcion, usuario_id)
+           VALUES ('egreso', $1, COALESCE($2, now()), $3, $4, $5, $6, $7) RETURNING id`,
+          [g.reduce((t, c) => t + c.valor, 0), g[0].pagado_en, cuenta.id, negocioId, cat?.id || null,
+            `${NOMBRE_CONCEPTO[b.concepto]} (${d1 === d2 ? corta(d1) : `${corta(d1)} a ${corta(d2)}`})`, req.usuario.id]);
+        await db.query('UPDATE compras_negocio SET pagado = true, pagado_en = COALESCE(pagado_en, now()), movimiento_id = $2, ya_anotado = false WHERE id = ANY($1)',
+          [g.map(c => c.id), m.id]);
+      }
+      return rows.length;
+    });
+    res.json({ ok: true, pagadas });
+  } catch (e) {
+    if (!e.estado) throw e;
+    res.status(e.estado).json({ error: e.message });
+  }
 });
 
 module.exports = r;
