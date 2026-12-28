@@ -79,9 +79,9 @@ function Resumen({ e, recargar }) {
   return (
     <>
       <section className="tarjeta periodo">
-        <div><small>Vendió</small><strong>{pesosCorto(e.total.actual.ventas)}</strong></div>
-        <div><small>Gastó</small><strong className="negativo">{pesosCorto(e.total.actual.gastos)}</strong></div>
-        <div><small>{e.total.actual.ganancia < 0 ? 'Faltó' : 'Le quedó'}</small><strong className={e.total.actual.ganancia < 0 ? 'negativo' : 'positivo'}>{pesosCorto(e.total.actual.ganancia)}</strong></div>
+        <div><small>Vendió</small><strong>{pesos(e.total.actual.ventas)}</strong></div>
+        <div><small>Gastó</small><strong className="negativo">{pesos(e.total.actual.gastos)}</strong></div>
+        <div><small>{e.total.actual.ganancia < 0 ? 'Faltó' : 'Le quedó'}</small><strong className={e.total.actual.ganancia < 0 ? 'negativo' : 'positivo'}>{pesos(e.total.actual.ganancia)}</strong></div>
       </section>
 
       <section className="tarjeta frases">

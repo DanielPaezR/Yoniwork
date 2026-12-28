@@ -7,7 +7,7 @@ import NuevoMovimiento from '../componentes/NuevoMovimiento'
 import { DetalleTurno } from '../componentes/CierresCaja'
 import { Hoja } from '../componentes/InventarioHojas'
 import { useDatos, usePendientes, pedir } from '../servicios/api'
-import { pesos, pesosCorto, hoy, sumarDias, fechaHora, hace, diaDe } from '../utils/formato'
+import { pesos, hoy, sumarDias, fechaHora, hace, diaDe } from '../utils/formato'
 
 function rangoDe(periodo) {
   const h = hoy()
@@ -77,7 +77,7 @@ export default function Finanzas() {
         {r?.saldos.map(s => (
           <button key={s.id} className={`saldo ${cuenta === s.id ? 'activo' : ''}`} style={{ '--color': s.color }} onClick={() => { setCuenta(cuenta === s.id ? null : s.id) }}>
             <small>{s.nombre}</small>
-            <strong className={s.saldo < 0 ? 'negativo' : ''}>{pesosCorto(s.saldo)}</strong>
+            <strong className={s.saldo < 0 ? 'negativo' : ''}>{pesos(s.saldo)}</strong>
           </button>
         ))}
       </section>
@@ -96,17 +96,17 @@ export default function Finanzas() {
           <section className="tarjeta periodo">
             <div>
               <small>Entró</small>
-              <strong className="positivo">{pesosCorto(r.periodo.ingresos)}</strong>
+              <strong className="positivo">{pesos(r.periodo.ingresos)}</strong>
               <Variacion valor={r.datos.variacion_ingresos} buenoSiSube />
             </div>
             <div>
               <small>Salió</small>
-              <strong className="negativo">{pesosCorto(r.periodo.egresos)}</strong>
+              <strong className="negativo">{pesos(r.periodo.egresos)}</strong>
               <Variacion valor={r.datos.variacion_egresos} />
             </div>
             <div>
               <small>Quedó</small>
-              <strong className={r.periodo.neto < 0 ? 'negativo' : ''}>{pesosCorto(r.periodo.neto)}</strong>
+              <strong className={r.periodo.neto < 0 ? 'negativo' : ''}>{pesos(r.periodo.neto)}</strong>
               {r.datos.margen !== null && <em className="tenue">{r.datos.margen}% de lo que entró</em>}
             </div>
           </section>
@@ -163,7 +163,7 @@ function Cierre({ g, nombre, alVer, alTocar }) {
         <span className="icono-mov cierre"><HandCoins size={16} /></span>
         <div className="crece">
           <strong>Cierre {nombre.negocio(g.negocio_id)}</strong>
-          <small>{diaDe(g.abierto_en)}{g.salio > 0 ? ` · entró ${pesosCorto(g.entro)}, salió ${pesosCorto(g.salio)}` : ''} <ChevronDown size={12} className={abierto ? 'girado' : ''} /></small>
+          <small>{diaDe(g.abierto_en)}{g.salio > 0 ? ` · entró ${pesos(g.entro)}, salió ${pesos(g.salio)}` : ''} <ChevronDown size={12} className={abierto ? 'girado' : ''} /></small>
         </div>
         <span className={g.entro >= g.salio ? 'positivo' : 'negativo'}>{g.entro >= g.salio ? '+' : '−'}{pesos(Math.abs(g.entro - g.salio))}</span>
       </button>

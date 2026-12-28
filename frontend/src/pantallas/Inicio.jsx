@@ -14,7 +14,7 @@ import SugerenciaInstalar from '../componentes/SugerenciaInstalar'
 import { FilaAviso } from './Avisos'
 import { useDatos, usePendientes, escribir, uuid } from '../servicios/api'
 import { aplicarListas } from '../servicios/listas'
-import { pesos, pesosCorto, hoy } from '../utils/formato'
+import { pesos, hoy } from '../utils/formato'
 
 function saludo() {
   const h = Number(new Date().toLocaleString('en-US', { timeZone: 'America/Bogota', hour: 'numeric', hour12: false }))
@@ -74,7 +74,7 @@ export default function Inicio({ usuario }) {
             <strong className="cifra-grande">{m ? pesos(m.total_disponible) : '—'}</strong>
             <div className="mini-saldos">
               {m?.saldos.map(s => (
-                <span key={s.id} style={{ '--color': s.color }}>{s.nombre} <b>{pesosCorto(s.saldo)}</b></span>
+                <span key={s.id} style={{ '--color': s.color }}>{s.nombre} <b>{pesos(s.saldo)}</b></span>
               ))}
             </div>
           </Link>

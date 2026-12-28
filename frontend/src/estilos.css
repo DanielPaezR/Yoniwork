@@ -2084,3 +2084,8 @@ button.fila-negocio { width: 100%; border-left: 0; border-right: 0; border-top: 
 .est-vistas { display: flex; justify-content: space-between; margin: 8px 0 12px; border-bottom: 1px solid var(--borde); }
 .est-vistas button { border: 0; background: none; font: inherit; font-size: 14px; color: var(--tenue); padding: 10px 2px; min-height: 44px; border-bottom: 3px solid transparent; margin-bottom: -1px; white-space: nowrap; }
 .est-vistas button.activo { color: var(--primario-oscuro); font-weight: 700; border-bottom-color: var(--primario-oscuro); }
+/* La plata va completa: la letra se achica en pantallas angostas para que quepa. */
+.periodo { grid-template-columns: repeat(3, auto); justify-content: space-between; }
+.periodo strong { font-size: clamp(13px, 3.7vw, 18px); white-space: nowrap; }
+.tt-cifras { grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 8px; }
+.tt-cifras strong, .tt-cifras span:first-child strong { font-size: clamp(14px, 4vw, 19px); white-space: nowrap; }

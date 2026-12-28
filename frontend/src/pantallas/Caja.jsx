@@ -6,7 +6,7 @@ import SelectorNegocio, { useNegocio } from '../componentes/SelectorNegocio'
 import Cabecera from '../componentes/Cabecera'
 import { useDatos, escribir, uuid, pedir } from '../servicios/api'
 import { useCaja, refCuenta, totalDe, esDeAntes } from '../servicios/caja'
-import { pesos, pesosCorto, aNumero, conPuntos, hace, fechaHora, diaDe } from '../utils/formato'
+import { pesos, aNumero, conPuntos, hace, fechaHora, diaDe } from '../utils/formato'
 import GastoCaja from '../componentes/GastoCaja'
 import NuevoMovimiento from '../componentes/NuevoMovimiento'
 import CerrarCaja from '../componentes/CerrarCaja'
@@ -143,19 +143,19 @@ export default function Caja({ usuario }) {
             </section>
           )}
           {esAdmin && <><section className="tarjeta periodo">
-            <button onClick={() => setHoja('vendido')}><small>Vendido ›</small><strong>{pesosCorto(e.resumen.ventas_total)}</strong>
+            <button onClick={() => setHoja('vendido')}><small>Vendido ›</small><strong>{pesos(e.resumen.ventas_total)}</strong>
               <em className="tenue">{e.resumen.cuentas_pagadas} cuenta{e.resumen.cuentas_pagadas === 1 ? '' : 's'}</em></button>
-            <button onClick={() => setHoja('abiertas')}><small>Abierto en mesas ›</small><strong>{pesosCorto(e.resumen.cuentas_abiertas_total)}</strong>
+            <button onClick={() => setHoja('abiertas')}><small>Abierto en mesas ›</small><strong>{pesos(e.resumen.cuentas_abiertas_total)}</strong>
               <em className="tenue">{e.resumen.cuentas_abiertas} abierta{e.resumen.cuentas_abiertas === 1 ? '' : 's'}</em></button>
-            <button onClick={() => setHoja('base')}><small>Efectivo en caja</small><strong>{pesosCorto(e.resumen.efectivo_esperado)}</strong>
-              <em className="tenue">base {pesosCorto(e.resumen.base)} ›</em></button>
+            <button onClick={() => setHoja('base')}><small>Efectivo en caja</small><strong>{pesos(e.resumen.efectivo_esperado)}</strong>
+              <em className="tenue">base {pesos(e.resumen.base)} ›</em></button>
           </section>
-          {e.resumen.propinas?.total > 0 && <p className="propinas-hoy">💛 Propinas del turno: <b>{pesosCorto(e.resumen.propinas.total)}</b>{e.resumen.propinas.efectivo > 0 ? ` · ${pesosCorto(e.resumen.propinas.efectivo)} en efectivo para repartir` : ''}</p>}</>}
+          {e.resumen.propinas?.total > 0 && <p className="propinas-hoy">💛 Propinas del turno: <b>{pesos(e.resumen.propinas.total)}</b>{e.resumen.propinas.efectivo > 0 ? ` · ${pesos(e.resumen.propinas.efectivo)} en efectivo para repartir` : ''}</p>}</>}
 
           {porConfirmar > 0 && (
             <Link to="/barra" className="aviso aviso-link"><QrCode size={15} /> {porConfirmar} pedido{porConfirmar === 1 ? '' : 's'} {porConfirmar === 1 ? 'nuevo' : 'nuevos'} por confirmar</Link>
           )}
-          {e.evento && <p className="evento-hoy">🎉 Hoy: <b>{e.evento.nombre}</b>{e.evento.cobra_cover ? ` · cover ${pesosCorto(e.evento.cover)}` : ''}</p>}
+          {e.evento && <p className="evento-hoy">🎉 Hoy: <b>{e.evento.nombre}</b>{e.evento.cobra_cover ? ` · cover ${pesos(e.evento.cover)}` : ''}</p>}
 
           <PlanoMesas key={id} negocioId={id} mesas={caja.mesas} cuentas={e.cuentas} llamados={e.llamados} alTocar={abrirCuenta} alGuardar={caja.recargar} esDisco={negocio?.tipo === 'discoteca'} puedeAcomodar={!esMesero} />
 

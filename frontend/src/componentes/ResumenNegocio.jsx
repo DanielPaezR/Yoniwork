@@ -3,7 +3,7 @@
 // gráficos y los platos están en Estadísticas.
 import { Link } from 'react-router-dom'
 import { TrendingUp, TrendingDown, ChevronRight, PartyPopper, CalendarHeart, ChartColumn } from 'lucide-react'
-import { pesos, pesosCorto } from '../utils/formato'
+import { pesos } from '../utils/formato'
 
 const diaCorto = f => new Date(f + 'T12:00:00Z').toLocaleDateString('es-CO', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' })
 
@@ -58,7 +58,7 @@ export default function ResumenNegocio({ n }) {
         {c.estado === 'abierta' && c.abiertas > 0 && (
           <div className="derecha">
             <small>En mesas</small>
-            <strong>{pesosCorto(c.abiertas_total)}</strong>
+            <strong>{pesos(c.abiertas_total)}</strong>
             <span className="tenue">{c.abiertas} abierta{c.abiertas === 1 ? '' : 's'}</span>
           </div>
         )}
@@ -66,7 +66,7 @@ export default function ResumenNegocio({ n }) {
 
       {(n.evento || n.reservas) && (
         <div className="resumen-noche">
-          {n.evento && <span><PartyPopper size={14} /> {n.evento.nombre}{n.evento.cobra_cover ? ` · cover ${pesosCorto(n.evento.cover)}` : ''}</span>}
+          {n.evento && <span><PartyPopper size={14} /> {n.evento.nombre}{n.evento.cobra_cover ? ` · cover ${pesos(n.evento.cover)}` : ''}</span>}
           {n.reservas && (
             <Link to="/reservas"><CalendarHeart size={14} /> {n.reservas.cantidad} reserva{n.reservas.cantidad === 1 ? '' : 's'} · {n.reservas.personas} personas
               {n.reservas.llegaron ? ` · ${n.reservas.llegaron} llegaron` : ''}</Link>
@@ -84,7 +84,7 @@ export default function ResumenNegocio({ n }) {
 
       <Link to="/estadisticas?periodo=semana" onClick={irAEstadisticas} className="resumen-ver">
         <ChartColumn size={16} />
-        <span className="crece">Esta semana: <b>{pesosCorto(n.semana.actual)}</b> <Variacion actual={n.semana.actual} anterior={n.semana.anterior} /></span>
+        <span className="crece">Esta semana: <b>{pesos(n.semana.actual)}</b> <Variacion actual={n.semana.actual} anterior={n.semana.anterior} /></span>
         <ChevronRight size={16} className="tenue" />
       </Link>
     </section>
