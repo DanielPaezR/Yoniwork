@@ -27,8 +27,9 @@ const DE_COCINA = `COALESCE(mc.destino, 'cocina') = 'cocina'`;
 r.get('/cocina/:token', async (req, res) => {
   const n = await negocioPorToken(req.params.token);
   if (!n) return res.status(404).json({ error: 'Este enlace de cocina ya no sirve. Pide el nuevo.' });
-  // Lo pendiente. Lo que el mesero ya entregó sigue chuleado mientras a esa
-  // comanda le falte algo (si se quitara, sonaría como si la hubieran cambiado).
+  // Lo pendiente. Lo que el mesero ya entregó se sigue mandando mientras a
+  // esa comanda le falte algo: la pantalla no lo muestra, pero lo usa para la
+  // barra de avance y para no sonar como si hubieran cambiado el pedido.
   const { rows } = await pool.query(
     `SELECT i.id, i.nombre, ${ES_BEBIDA} AS es_bebida, i.cantidad, i.notas, i.opciones, i.puesto, CASE WHEN i.estado = 'entregado' THEN 'listo' ELSE i.estado END AS estado, i.listo_en, i.creado_en, i.origen, i.cambiado_en, i.cambio, i.anulado_en,
             i.cuenta_id, kr.id AS comanda_id, kr.numero, kr.creado_en AS comanda_en, k.adicional_de IS NOT NULL AS adicional,

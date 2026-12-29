@@ -4,7 +4,7 @@
 // Se sirve como página aparte (cocina.html, ver cocina.jsx)
 // para que cargue liviana: sin el resto de la app ni el service worker.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Check, Volume2, VolumeX, ZoomIn, ZoomOut, Maximize, BellRing, Bike, QrCode, UserRound, Pencil } from 'lucide-react'
+import { Volume2, VolumeX, ZoomIn, ZoomOut, Maximize, BellRing, Bike, QrCode, UserRound, Pencil } from 'lucide-react'
 import { desbloquearSonido, sonarTimbre, probarModo, elegirModo, modoSonido, diagnostico, MODOS } from '../servicios/sonido'
 import { tituloPlato } from '../servicios/platos'
 import '../cocina.css'
@@ -286,6 +286,8 @@ export default function Cocina() {
   const tiempo = m => m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`
   // Lo que se agregó cuando el pedido ya estaba en la cocina.
   const masNuevo = c => c.items.some(i => i.adicional && i.estado !== 'anulado' && minutos(i.creado_en) < 2)
+  // Lo entregado sale de la tarjeta; lo que quitaron sí se ve un momento, tachado.
+  const enTarjeta = c => c.items.filter(i => !i.es_bebida && i.estado !== 'listo')
   const porHacer = c => c.items.filter(i => i.estado === 'pendiente')
   // Izquierda: los 3 más viejos que siguen vivos. Derecha: todo lo demás.
   const enPrincipal = pendientes.filter(c => !c.cancelada).slice(0, 3)
@@ -404,11 +406,10 @@ export default function Cocina() {
               {nuevas.includes(c.clave) ? <span className="comanda-nueva">NUEVO</span> : cambios.includes(c.clave) && <span className="comanda-nueva cambio">{masNuevo(c) ? 'ADICIONAL' : 'CAMBIÓ'}</span>}
               {c.para_llevar && <div className="comanda-llevar">{c.domicilio ? (c.recogen ? '🛍️ EMPACAR · LO RECOGEN' : '🛵 EMPACAR PARA DOMICILIO') : '🥡 TODO PARA LLEVAR'}{c.para_cuando && <div>🕐 {c.para_cuando.toUpperCase()}</div>}</div>}
               <div className="comanda-avance"><i style={{ width: `${(hechos / Math.max(1, vivos(c).length)) * 100}%` }} /></div>
-              {c.items.some(i => !i.es_bebida) && <ul>
-                {juntarPlatos(c.items).map((i, k, lista) => {
+              {enTarjeta(c).length > 0 && <ul>
+                {juntarPlatos(enTarjeta(c)).map((i, k, lista) => {
                   // Los adicionales van de últimos, bajo su propio título.
                   const titulo = i.adicional && !lista[k - 1]?.adicional && <div className="ci-adicional">➕ Adicional</div>
-                  const listo = i.estado === 'listo'
                   if (i.estado === 'anulado') return (
                     <li key={i.id} className={i.adicional ? 'adicional' : ''}>{titulo}<div className="comanda-item anulado"><b className="ci-cant">{i.cantidad}</b>
                       <span className="ci-texto"><span className="ci-nombre">{platoCocina(i).nombre}</span><span className="ci-quitado">QUITARON ESTE PLATO</span></span></div></li>
@@ -416,7 +417,7 @@ export default function Cocina() {
                   return (
                     <li key={i.id} className={i.adicional ? 'adicional' : ''}>
                       {titulo}
-                      <div className={`comanda-item ${listo ? 'listo' : ''} ${esPescado(i) ? 'pescado' : ''}`}>
+                      <div className={`comanda-item ${esPescado(i) ? 'pescado' : ''}`}>
                         <b className="ci-cant">{i.cantidad}</b>
                         <span className="ci-texto">
                           <span className="ci-nombre">{esPescado(i) ? '🐟 ' : ''}{platoCocina(i).nombre}{i.puesto ? <small> · P{i.puesto}</small> : null}{i.cambiado_en && <em className="ci-cambio">CAMBIÓ</em>}</span>
@@ -427,7 +428,6 @@ export default function Cocina() {
                           {i.cambiado_en && i.cambio && <span className="ci-antes">{i.cambio}</span>}
                           {i.notas && <span className="ci-nota">{i.notas}</span>}
                         </span>
-                        {listo && <Check className="ci-check" size={24} />}
                       </div>
                     </li>
                   )
